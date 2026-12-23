@@ -1,6 +1,6 @@
 # CYDONIA
 
-An unattended campaign harness **and published dual-MI25 campaign archive** for building and tuning inference engines for **Qwen4-35B-A3B** and **Muse Glimmer 1.5 30B** on **two AMD MI25 (gfx900)** GPUs. Every campaign agent is DeepSeek Flash in DeepSeek Harness; `config.env` also sends the configured `ALT_SHARE` fraction through OpenRouter for additional agent capacity (set `ALT_SHARE=0` if you do not use OpenRouter).
+An unattended campaign harness **and published dual-MI25 campaign archive** for building and tuning inference engines for **Qwen4-35B-A3B** and **Muse Glimmer 1.5 30B** on **two AMD MI25 (gfx900)** GPUs, built on [`vega-bench/ruby-gfx900`](https://github.com/vega-bench/ruby-gfx900) (a gfx900/MI25 fork of [`G0ldd1/ruby-gfx906`](https://github.com/G0ldd1/ruby-gfx906)). Every campaign agent is DeepSeek Flash in DeepSeek Harness; `config.env` also sends the configured `ALT_SHARE` fraction through OpenRouter for additional agent capacity (set `ALT_SHARE=0` if you do not use OpenRouter).
 
 ```bash
 git clone https://github.com/pakak67/Cydonia-Dual-MI25.git cydonia && cd cydonia
@@ -15,7 +15,7 @@ Needed: your sudo password once, a DeepSeek API key with balance (found by itsel
 
 ## What happens
 
-1. **Baseline, 2 to 5 hours.** The controller builds the unmodified fork of ruby-gfx900, gates it and measures it here. From then on there is always a working engine in `run/release/current`.
+1. **Baseline, 2 to 5 hours.** The controller builds the unmodified `ruby-gfx900` fork (itself a gfx900 fork of `ruby-gfx906`), gates it and measures it here. From then on there is always a working engine in `run/release/current`.
 2. **Research swarm**, at the same time: 14 scouts, 6 verifiers, one synthesis.
 3. **Review team:** hardware, kernel, engine, quantization and workflow experts, two rounds, one adjudicator. They rewrite the eight documents in `docs/` with this rig's numbers.
 4. **Build loop:** up to ten implementers in their own git worktrees. A candidate reaches trunk only if it builds, stays correct and is at least 0.5 % faster in an interleaved A/B.

@@ -1,6 +1,6 @@
 # Cydonia Muse Glimmer 1.5 30B Engine Parts
 
-Incremental git bundle and supporting test data for the three Muse Glimmer 1.5 30B engine branches (incremental over upstream `vega-bench/ruby-gfx900` commit `bf79ba3`; includes the 4 campaign base commits up to `fb5aa18` without vendoring the base fork):
+Incremental git bundle and supporting test data for the three Muse Glimmer 1.5 30B engine branches (incremental over upstream `vega-bench/ruby-gfx900` commit `bf79ba3`, a gfx900 fork of `G0ldd1/ruby-gfx906`; includes the 4 campaign base commits up to `fb5aa18` without vendoring the base fork):
 
 - `feature/muse-gguf` (`4bb35b9`) — tiled GQA-16 attention, 2x FP16 chunked-K prefill GEMM, ConvArchive, zero-scratch pk
 - `feature/muse-int4` (`d13e98d`) — opt-in native INT4 decode kernels for dual gfx900
