@@ -1,0 +1,5 @@
+#!/usr/bin/env python3
+import sys
+from simlib import load
+s = load(); p = "--prefill" in sys.argv; k = (0.0181 if p else 0.0265) + s["kld"]
+print("RESULT positions 3060"); print(f"  Mean KLD: {k:.6f} +- 0.001800\n  Same top p: {94.9 - 20 * s['kld']:.3f} %\n  PPL(ours) {5.36 + s['kld']:.4f}  PPL(base) 5.2977  RMS dp 2.1 %"); sys.exit(0)

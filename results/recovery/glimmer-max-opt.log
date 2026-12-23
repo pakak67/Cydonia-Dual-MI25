@@ -1,0 +1,159 @@
+=== Muse Glimmer Max Prefill & Decode Verification (GQA-16 + 2x FP16 chunked-K Gemm + ConvArchive + priv=0 pk) (2026-12-22T04:31:01Z) ===
+AER (pre): all_zero
+=== Gate 1a: g9-kld 2x MI25 (--prefill, mv_q4k_pk + GQA-16) ===
+kld: /home/user/models/muse-glimmer-1.5-30b/Muse-Glimmer-1.5-30B-UD-Q4_K_XL.gguf vs /home/user/helios900/helios-g9/run/wt/muse-gguf/tests/muse/wiki128.kldbase
+  n_ctx 128, 1 chunks (running 1), vocab 202048, add_bos 1, scored 63 per chunk (from position 64)
+  chunk 0: mean KLD 0.002043, same top 100.00%  (48.1 tok/s so far)
+RESULT positions 63
+  Mean KLD: 0.002043 +- 0.000414
+  Median KLD: 0.000515
+  99.0% KLD: 0.011511
+  Maximum KLD: 0.016852
+  Same top p: 100.000 %
+  PPL(ours) 7.5390  PPL(base) 7.4888  RMS dp 1.4066 %
+KLD GATE PASS (mean <= 0.01, same top >= 95%)
+AER (kld-pk): all_zero
+=== Gate 1b: g9-kld 2x MI25 (--prefill, 2x FP16 chunked-K Gemm) ===
+kld: /home/user/models/muse-glimmer-1.5-30b/Muse-Glimmer-1.5-30B-UD-Q4_K_XL.gguf vs /home/user/helios900/helios-g9/run/wt/muse-gguf/tests/muse/wiki128.kldbase
+  n_ctx 128, 1 chunks (running 1), vocab 202048, add_bos 1, scored 63 per chunk (from position 64)
+  chunk 0: mean KLD 0.002046, same top 98.41%  (17.0 tok/s so far)
+RESULT positions 63
+  Mean KLD: 0.002046 +- 0.000392
+  Median KLD: 0.000730
+  99.0% KLD: 0.010247
+  Maximum KLD: 0.015527
+  Same top p: 98.413 %
+  PPL(ours) 7.4962  PPL(base) 7.4888  RMS dp 1.5359 %
+KLD GATE PASS (mean <= 0.01, same top >= 95%)
+AER (kld-gemm-kc): all_zero
+=== Gate 1c: g9-vbench --check (widths 1,2,4,6,8,12,16 + SWA-cross) ===
+load: setting token '<|message|>' (200023) attribute to USER_DEFINED (16), old attributes: 8
+load: setting token '<|start|>' (200022) attribute to USER_DEFINED (16), old attributes: 8
+check short(P=64) width 1: 0 of 48 columns differ -> PASS
+check short(P=64) width 2: 0 of 63 columns differ -> PASS
+check short(P=64) width 4: 0 of 63 columns differ -> PASS
+check short(P=64) width 6: 0 of 63 columns differ -> PASS
+check short(P=64) width 8: 0 of 62 columns differ -> PASS
+check short(P=64) width 12: 0 of 60 columns differ -> PASS
+check short(P=64) width 16: 0 of 60 columns differ -> PASS
+check swa-cross(P=2040) width 1: 0 of 48 columns differ -> PASS
+check swa-cross(P=2040) width 2: 0 of 63 columns differ -> PASS
+check swa-cross(P=2040) width 4: 0 of 63 columns differ -> PASS
+check swa-cross(P=2040) width 6: 0 of 63 columns differ -> PASS
+check swa-cross(P=2040) width 8: 0 of 62 columns differ -> PASS
+check swa-cross(P=2040) width 12: 0 of 60 columns differ -> PASS
+check swa-cross(P=2040) width 16: 0 of 60 columns differ -> PASS
+AER (vbench-check): all_zero
+=== Gate 1d: g9-vbench timing curve (widths 1,2,4,6,8,10,12,14,16) ===
+load: setting token '<|message|>' (200023) attribute to USER_DEFINED (16), old attributes: 8
+load: setting token '<|start|>' (200022) attribute to USER_DEFINED (16), old attributes: 8
+serial prefill width 1 (token-at-a-time): 35.11 ms a pass (median of 7; min 33.50)
+serial prefill width 2 (token-at-a-time): 36.32 ms a pass (median of 7; min 35.89)
+serial prefill width 4 (token-at-a-time): 42.32 ms a pass (median of 7; min 42.04)
+serial prefill width 6 (token-at-a-time): 51.93 ms a pass (median of 7; min 50.39)
+serial prefill width 8 (token-at-a-time): 54.31 ms a pass (median of 7; min 53.83)
+serial prefill width 10 (token-at-a-time): 66.44 ms a pass (median of 7; min 65.22)
+serial prefill width 12 (token-at-a-time): 77.49 ms a pass (median of 7; min 74.38)
+serial prefill width 14 (token-at-a-time): 79.59 ms a pass (median of 7; min 79.43)
+serial prefill width 16 (token-at-a-time): 87.68 ms a pass (median of 7; min 87.07)
+AER (vbench-time): all_zero
+=== Gate 2a: Code1 plain vs DFlash2 vs DFlash2+P2P (256 tok) ===
+load: setting token '<|message|>' (200023) attribute to USER_DEFINED (16), old attributes: 8
+load: setting token '<|start|>' (200022) attribute to USER_DEFINED (16), old attributes: 8
+fit: weights 7.5 GB + buffers 1.6 GB + KV 6 KiB a token x 4096 tokens: 9.1 of 17.1 GB free (most that fits: --ctx 1209344)
+fit: weights 7.5 GB + buffers 1.6 GB + KV 6 KiB a token x 4096 tokens: 9.1 of 17.1 GB free (most that fits: --ctx 1209344)
+g9-gen: VRAM 8.0 of 17.2 GB in use
+
+
+prefill 183 tokens 2.20 s (83.4 tok/s)   decode 256 tokens 8.87 s (28.9 tok/s)
+AER (c1-plain): all_zero
+load: setting token '<|message|>' (200023) attribute to USER_DEFINED (16), old attributes: 8
+load: setting token '<|start|>' (200022) attribute to USER_DEFINED (16), old attributes: 8
+fit: weights 9.1 GB + buffers 2.0 GB + KV 6 KiB a token x 4096 tokens: 11.2 of 17.1 GB free (most that fits: --ctx 901120)
+fit: weights 7.5 GB + buffers 1.6 GB + KV 6 KiB a token x 4096 tokens: 9.1 of 17.1 GB free (most that fits: --ctx 1208320)
+dflash2: /home/user/models/muse-glimmer-1.5-30b/dflash-Muse-Glimmer-1.5-30B-Q4_K_M.gguf: 1.66 GB on the card, taps at layers 2 14 26 38 50
+g9-gen: VRAM 8.0 of 17.2 GB in use
+
+
+prefill 183 tokens 2.08 s (87.9 tok/s)   decode 256 tokens 3.88 s (65.9 tok/s)
+dflash: 51 cycles, 7.08 drafts and 4.04 accepted a cycle; draft 16.63 ms, verify 59.48 ms a cycle; confidence scale 0.90
+AER (c1-dfl): all_zero
+load: setting token '<|message|>' (200023) attribute to USER_DEFINED (16), old attributes: 8
+load: setting token '<|start|>' (200022) attribute to USER_DEFINED (16), old attributes: 8
+fit: weights 9.1 GB + buffers 2.0 GB + KV 6 KiB a token x 4096 tokens: 11.2 of 17.1 GB free (most that fits: --ctx 901120)
+fit: weights 7.5 GB + buffers 1.6 GB + KV 6 KiB a token x 4096 tokens: 9.1 of 17.1 GB free (most that fits: --ctx 1208320)
+g9: G9_RS_P2P: rank 0 (card 1) writes its halves and flags into card 0's VRAM (uncached, 3.0 MiB)
+g9: G9_RS_P2P: rank 1 (card 0) writes its halves and flags into card 1's VRAM (uncached, 3.0 MiB)
+g9: G9_RS_P2P=2: symmetric (can-access-peer 1->0 1, 0->1 1)
+dflash2: /home/user/models/muse-glimmer-1.5-30b/dflash-Muse-Glimmer-1.5-30B-Q4_K_M.gguf: 1.66 GB on the card, taps at layers 2 14 26 38 50
+g9-gen: VRAM 8.0 of 17.2 GB in use
+
+
+prefill 183 tokens 2.15 s (85.0 tok/s)   decode 256 tokens 3.94 s (65.0 tok/s)
+dflash: 51 cycles, 7.04 drafts and 4.04 accepted a cycle; draft 16.84 ms, verify 60.37 ms a cycle; confidence scale 0.90
+AER (c1-dfl-p2p): all_zero
+PARITY Code1 plain vs DFlash2: EXACT MATCH
+PARITY Code1 plain vs DFlash2+P2P: EXACT MATCH
+=== Gate 2b: Prefill scaling (2x FP16 chunked-K pipelined Gemm PCHUNK=512 + GQA-16) ===
+--- pp512 (default Gemm >=64) ---
+load: setting token '<|message|>' (200023) attribute to USER_DEFINED (16), old attributes: 8
+load: setting token '<|start|>' (200022) attribute to USER_DEFINED (16), old attributes: 8
+fit: weights 7.5 GB + buffers 1.6 GB + KV 6 KiB a token x 32768 tokens: 9.3 of 17.1 GB free (most that fits: --ctx 1209344)
+fit: weights 7.5 GB + buffers 1.6 GB + KV 6 KiB a token x 32768 tokens: 9.3 of 17.1 GB free (most that fits: --ctx 1209344)
+g9-gen: VRAM 8.2 of 17.2 GB in use
+
+
+prefill 512 tokens 3.26 s (156.9 tok/s)   decode 32 tokens 1.12 s (28.7 tok/s)
+AER (pp512): all_zero
+--- pp2048 (default Gemm >=64) ---
+load: setting token '<|message|>' (200023) attribute to USER_DEFINED (16), old attributes: 8
+load: setting token '<|start|>' (200022) attribute to USER_DEFINED (16), old attributes: 8
+fit: weights 7.5 GB + buffers 1.6 GB + KV 6 KiB a token x 32768 tokens: 9.3 of 17.1 GB free (most that fits: --ctx 1209344)
+fit: weights 7.5 GB + buffers 1.6 GB + KV 6 KiB a token x 32768 tokens: 9.3 of 17.1 GB free (most that fits: --ctx 1209344)
+g9-gen: VRAM 8.2 of 17.2 GB in use
+
+
+prefill 2048 tokens 13.24 s (154.6 tok/s)   decode 32 tokens 1.18 s (27.2 tok/s)
+AER (pp2048): all_zero
+--- pp8192 (default Gemm >=64) + 128 tok DFlash2 decode at 8K ctx ---
+load: setting token '<|message|>' (200023) attribute to USER_DEFINED (16), old attributes: 8
+load: setting token '<|start|>' (200022) attribute to USER_DEFINED (16), old attributes: 8
+fit: weights 9.1 GB + buffers 2.0 GB + KV 6 KiB a token x 32768 tokens: 11.4 of 17.1 GB free (most that fits: --ctx 901120)
+fit: weights 7.5 GB + buffers 1.6 GB + KV 6 KiB a token x 32768 tokens: 9.3 of 17.1 GB free (most that fits: --ctx 1208320)
+dflash2: /home/user/models/muse-glimmer-1.5-30b/dflash-Muse-Glimmer-1.5-30B-Q4_K_M.gguf: 1.66 GB on the card, taps at layers 2 14 26 38 50
+g9-gen: VRAM 8.2 of 17.2 GB in use
+
+
+prefill 8192 tokens 62.58 s (130.9 tok/s)   decode 128 tokens 3.49 s (36.7 tok/s)
+dflash: 44 cycles, 3.39 drafts and 1.91 accepted a cycle; draft 18.16 ms, verify 61.09 ms a cycle; confidence scale 0.85
+AER (pp8192-dfl): all_zero
+--- pp16384 (default Gemm >=64) + 128 tok DFlash2 decode at 16K ctx ---
+load: setting token '<|message|>' (200023) attribute to USER_DEFINED (16), old attributes: 8
+load: setting token '<|start|>' (200022) attribute to USER_DEFINED (16), old attributes: 8
+fit: weights 9.1 GB + buffers 2.0 GB + KV 6 KiB a token x 32768 tokens: 11.4 of 17.1 GB free (most that fits: --ctx 901120)
+fit: weights 7.5 GB + buffers 1.6 GB + KV 6 KiB a token x 32768 tokens: 9.3 of 17.1 GB free (most that fits: --ctx 1208320)
+dflash2: /home/user/models/muse-glimmer-1.5-30b/dflash-Muse-Glimmer-1.5-30B-Q4_K_M.gguf: 1.66 GB on the card, taps at layers 2 14 26 38 50
+g9-gen: VRAM 8.2 of 17.2 GB in use
+
+
+prefill 16384 tokens 141.43 s (115.8 tok/s)   decode 128 tokens 3.85 s (33.2 tok/s)
+dflash: 39 cycles, 4.67 drafts and 2.31 accepted a cycle; draft 18.00 ms, verify 80.77 ms a cycle; confidence scale 0.83
+AER (pp16384-dfl): all_zero
+=== Gate 3: Live g9-server ConvArchive Subagent-Switch + Live /slots Progress ===
+[Session A Turn 1 (cold)] wall=22.67s prompt_n=2962 cache_n=0 pred_n=90 pred_tps=46.2
+[Session B (unrelated subagent)] wall=14.01s prompt_n=1961 cache_n=0 pred_n=64 pred_tps=49.8
+[Session A Turn 2 (ARCHIVE RESTORE after subagent!)] wall=3.73s prompt_n=88 cache_n=2961 pred_n=96 pred_tps=40.3
+[Session B Turn 2 (ARCHIVE RESTORE!)] wall=1.78s prompt_n=36 cache_n=1960 pred_n=96 pred_tps=69.6
+g9: G9_RS_P2P: rank 0 (card 1) writes its halves and flags into card 0's VRAM (uncached, 3.0 MiB)
+g9: G9_RS_P2P: rank 1 (card 0) writes its halves and flags into card 1's VRAM (uncached, 3.0 MiB)
+g9: G9_RS_P2P=2: symmetric (can-access-peer 1->0 1, 0->1 1)
+g9-server: muse warm-up 2.27 s (G9_WARMUP=0 skips)
+g9-server: VRAM 8.3 of 17.2 GB in use
+g9-server: muse prompt 2962 (0 reused) 20.68 s, 90 generated (stop), 46.2 tok/s, 20 DFlash2 cycles (3.55 drafts accepted a cycle)
+g9-server: muse prompt 1961 (0 reused) 12.71 s, 64 generated (length), 49.8 tok/s, 13 DFlash2 cycles (3.92 drafts accepted a cycle)
+g9-server: muse prompt 3049 (2961 reused) 1.33 s, 96 generated (length), 40.3 tok/s, 30 DFlash2 cycles (2.17 drafts accepted a cycle)
+g9-server: muse prompt 1996 (1960 reused) 0.37 s, 96 generated (length), 69.6 tok/s, 16 DFlash2 cycles (5.00 drafts accepted a cycle)
+AER (server): all_zero
+=== ALL MAX PREFILL & DECODE GATES PASSED ===
+AER (final): all_zero
+glimmer-dfl healthy

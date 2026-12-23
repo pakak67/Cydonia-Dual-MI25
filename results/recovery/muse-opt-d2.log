@@ -1,0 +1,63 @@
+=== PRE AER ===
+HALT: absent
+0000:06:00.0 link=8.0 GT/s PCIex16 cap=115000000 aer_cor=0 aer_fat=0 aer_nf=0
+0000:09:00.0 link=8.0 GT/s PCIex16 cap=115000000 aer_cor=0 aer_fat=0 aer_nf=0
+=== D2 CHECK: g9-vbench --check (ATTN_V2=1, SWA=32, GLOB=64) ===
+check short(P=64) width 1: 0 of 48 columns differ -> PASS
+check short(P=64) width 2: 0 of 63 columns differ -> PASS
+check short(P=64) width 4: 0 of 63 columns differ -> PASS
+check short(P=64) width 6: 0 of 63 columns differ -> PASS
+check short(P=64) width 8: 0 of 62 columns differ -> PASS
+check short(P=64) width 12: 0 of 60 columns differ -> PASS
+check short(P=64) width 16: 0 of 60 columns differ -> PASS
+check swa-cross(P=2040) width 1: 0 of 48 columns differ -> PASS
+check swa-cross(P=2040) width 2: 0 of 63 columns differ -> PASS
+check swa-cross(P=2040) width 4: 0 of 63 columns differ -> PASS
+check swa-cross(P=2040) width 6: 0 of 63 columns differ -> PASS
+check swa-cross(P=2040) width 8: 0 of 62 columns differ -> PASS
+check swa-cross(P=2040) width 12: 0 of 60 columns differ -> PASS
+check swa-cross(P=2040) width 16: 0 of 60 columns differ -> PASS
+=== D2 KLD CHECK (decode mode, ATTN_V2=1) ===
+  Mean KLD: 0.002124 +- 0.000432
+  Maximum KLD: 0.019554
+  Same top p: 98.413 %
+  PPL(ours) 7.5316  PPL(base) 7.4888  RMS dp 1.6218 %
+KLD GATE PASS (mean <= 0.01, same top >= 95%)
+=== D2 VERIFY-ARGMAX AT DEPTH=8192 (widths 1,2,4,6,8,10,12,16) ===
+--- V1_128 ---
+verify-argmax width 1 (depth 8192): 34.17 ms a pass (median of 5; min 33.98)
+verify-argmax width 2 (depth 8192): 40.50 ms a pass (median of 5; min 40.17)
+verify-argmax width 4 (depth 8192): 52.11 ms a pass (median of 5; min 51.13)
+verify-argmax width 6 (depth 8192): 66.93 ms a pass (median of 5; min 65.92)
+verify-argmax width 8 (depth 8192): 74.63 ms a pass (median of 5; min 74.53)
+verify-argmax width 10 (depth 8192): 93.13 ms a pass (median of 5; min 92.41)
+verify-argmax width 12 (depth 8192): 105.82 ms a pass (median of 5; min 105.15)
+verify-argmax width 16 (depth 8192): 132.89 ms a pass (median of 5; min 132.68)
+--- V2_32_64 ---
+verify-argmax width 1 (depth 8192): 38.37 ms a pass (median of 5; min 38.12)
+verify-argmax width 2 (depth 8192): 47.46 ms a pass (median of 5; min 46.35)
+verify-argmax width 4 (depth 8192): 53.87 ms a pass (median of 5; min 52.96)
+verify-argmax width 6 (depth 8192): 66.41 ms a pass (median of 5; min 65.92)
+verify-argmax width 8 (depth 8192): 72.47 ms a pass (median of 5; min 71.91)
+verify-argmax width 10 (depth 8192): 98.67 ms a pass (median of 5; min 98.09)
+verify-argmax width 12 (depth 8192): 108.55 ms a pass (median of 5; min 106.36)
+verify-argmax width 16 (depth 8192): 132.97 ms a pass (median of 5; min 132.88)
+--- V2_32_32 ---
+verify-argmax width 1 (depth 8192): 40.42 ms a pass (median of 5; min 39.97)
+verify-argmax width 2 (depth 8192): 52.16 ms a pass (median of 5; min 50.65)
+verify-argmax width 4 (depth 8192): 65.06 ms a pass (median of 5; min 62.16)
+verify-argmax width 6 (depth 8192): 66.43 ms a pass (median of 5; min 66.02)
+verify-argmax width 8 (depth 8192): 71.29 ms a pass (median of 5; min 70.78)
+verify-argmax width 10 (depth 8192): 103.71 ms a pass (median of 5; min 103.66)
+verify-argmax width 12 (depth 8192): 113.05 ms a pass (median of 5; min 112.38)
+verify-argmax width 16 (depth 8192): 132.87 ms a pass (median of 5; min 132.31)
+--- V2_16_32 ---
+verify-argmax width 1 (depth 8192): 44.33 ms a pass (median of 5; min 43.98)
+verify-argmax width 2 (depth 8192): 60.83 ms a pass (median of 5; min 59.43)
+verify-argmax width 4 (depth 8192): 66.50 ms a pass (median of 5; min 66.28)
+verify-argmax width 6 (depth 8192): 76.21 ms a pass (median of 5; min 75.79)
+verify-argmax width 8 (depth 8192): 80.56 ms a pass (median of 5; min 80.16)
+verify-argmax width 10 (depth 8192): 103.26 ms a pass (median of 5; min 102.83)
+verify-argmax width 12 (depth 8192): 111.45 ms a pass (median of 5; min 111.15)
+verify-argmax width 16 (depth 8192): 133.02 ms a pass (median of 5; min 132.23)
+--- V2_32_32_P2P2S ---

@@ -1,0 +1,70 @@
+=== S5 FORMAL ABBA (3 A-B-B-A blocks) | git=aa59c9e srv_sha=3531cdfafec90b39 ===
+[PRE] HALT=absent | 0000:06:00.0 8.0 GT/s PCIex16 cap=115000000 temp=24000 aer=0/0/0 | 0000:09:00.0 8.0 GT/s PCIex16 cap=115000000 temp=25000 aer=0/0/0
+--- Block A#1 ---
+  [A blk=1] Code1     : in=  214 out=256 | pf= 131.7 tok/s (TTFT  1.62s) | dec= 76.2 tok/s (p95_itl  72.2ms)
+  [A blk=1] Edit      : in=  898 out=256 | pf= 125.0 tok/s (TTFT  7.18s) | dec=235.4 tok/s (p95_itl 116.1ms)
+  [A blk=1] Prose1    : in=  208 out=256 | pf=  45.1 tok/s (TTFT  4.61s) | dec=141.1 tok/s (p95_itl  73.2ms)
+  [A blk=1] Code1_Smp : in=  214 out=128 | pf= 216.0 tok/s (TTFT  0.99s) | dec=137.3 tok/s (p95_itl  72.7ms)
+  [A blk=1] pp512     : in=  685 out= 32 | pf= 174.7 tok/s (TTFT  3.92s) | dec=  7.9 tok/s (p95_itl   0.0ms)
+  [A blk=1] pp2048    : in= 2239 out= 32 | pf= 150.6 tok/s (TTFT 14.87s) | dec=  2.1 tok/s (p95_itl   0.0ms)
+  [A blk=1] pp8192    : in= 9929 out=128 | pf= 123.6 tok/s (TTFT 80.31s) | dec= 57.0 tok/s (p95_itl 104.1ms)
+[A#1] HALT=absent | 0000:06:00.0 8.0 GT/s PCIex16 cap=115000000 temp=39000 aer=0/0/0 | 0000:09:00.0 8.0 GT/s PCIex16 cap=115000000 temp=44000 aer=0/0/0
+--- Block B#1 ---
+  [B blk=1] Code1     : in=  214 out=256 | pf= 229.1 tok/s (TTFT  0.93s) | dec= 78.4 tok/s (p95_itl  72.0ms)
+  [B blk=1] Edit      : in=  898 out=256 | pf= 155.7 tok/s (TTFT  5.77s) | dec=273.0 tok/s (p95_itl 100.5ms)
+  [B blk=1] Prose1    : in=  208 out=256 | pf=  32.2 tok/s (TTFT  6.46s) | dec= 39.4 tok/s (p95_itl   0.0ms)
+  [B blk=1] Code1_Smp : in=  214 out=128 | pf= 208.5 tok/s (TTFT  1.03s) | dec=129.5 tok/s (p95_itl  72.5ms)
+  [B blk=1] pp512     : in=  685 out= 32 | pf= 223.8 tok/s (TTFT  3.06s) | dec= 10.1 tok/s (p95_itl   0.0ms)
+  [B blk=1] pp2048    : in= 2239 out= 32 | pf= 212.1 tok/s (TTFT 10.56s) | dec=  2.9 tok/s (p95_itl   0.0ms)
+  [B blk=1] pp8192    : in= 9929 out=128 | pf= 199.9 tok/s (TTFT 49.67s) | dec= 83.4 tok/s (p95_itl  73.9ms)
+[B#1] HALT=absent | 0000:06:00.0 8.0 GT/s PCIex16 cap=115000000 temp=40000 aer=0/0/0 | 0000:09:00.0 8.0 GT/s PCIex16 cap=115000000 temp=45000 aer=0/0/0
+--- Block B#2 ---
+  [B blk=2] Code1     : in=  214 out=256 | pf= 234.4 tok/s (TTFT  0.91s) | dec= 81.4 tok/s (p95_itl  71.7ms)
+  [B blk=2] Edit      : in=  898 out=256 | pf= 160.5 tok/s (TTFT  5.60s) | dec=251.1 tok/s (p95_itl 100.5ms)
+  [B blk=2] Prose1    : in=  208 out=256 | pf=  48.3 tok/s (TTFT  4.31s) | dec=226.9 tok/s (p95_itl  71.0ms)
+  [B blk=2] Code1_Smp : in=  214 out=128 | pf=  76.4 tok/s (TTFT  2.80s) | dec=685.0 tok/s (p95_itl  29.5ms)
+  [B blk=2] pp512     : in=  685 out= 32 | pf= 219.5 tok/s (TTFT  3.12s) | dec=  9.9 tok/s (p95_itl   0.0ms)
+  [B blk=2] pp2048    : in= 2239 out= 32 | pf= 212.4 tok/s (TTFT 10.54s) | dec=  2.9 tok/s (p95_itl   0.0ms)
+  [B blk=2] pp8192    : in= 9929 out=128 | pf= 199.8 tok/s (TTFT 49.69s) | dec= 76.4 tok/s (p95_itl  75.2ms)
+[B#2] HALT=absent | 0000:06:00.0 8.0 GT/s PCIex16 cap=115000000 temp=40000 aer=0/0/0 | 0000:09:00.0 8.0 GT/s PCIex16 cap=115000000 temp=45000 aer=0/0/0
+--- Block A#2 ---
+  [A blk=2] Code1     : in=  214 out=256 | pf= 134.8 tok/s (TTFT  1.59s) | dec= 83.2 tok/s (p95_itl  72.7ms)
+  [A blk=2] Edit      : in=  898 out=256 | pf= 126.4 tok/s (TTFT  7.10s) | dec=207.7 tok/s (p95_itl 121.7ms)
+  [A blk=2] Prose1    : in=  208 out=256 | pf=  32.5 tok/s (TTFT  6.41s) | dec= 39.8 tok/s (p95_itl   0.0ms)
+  [A blk=2] Code1_Smp : in=  214 out=128 | pf=  66.1 tok/s (TTFT  3.24s) | dec= 39.2 tok/s (p95_itl   0.0ms)
+  [A blk=2] pp512     : in=  685 out= 32 | pf= 174.2 tok/s (TTFT  3.93s) | dec=  7.9 tok/s (p95_itl   0.0ms)
+  [A blk=2] pp2048    : in= 2239 out= 32 | pf= 150.7 tok/s (TTFT 14.86s) | dec=  2.1 tok/s (p95_itl   0.0ms)
+  [A blk=2] pp8192    : in= 9929 out=128 | pf= 123.8 tok/s (TTFT 80.18s) | dec= 58.3 tok/s (p95_itl 104.0ms)
+[A#2] HALT=absent | 0000:06:00.0 8.0 GT/s PCIex16 cap=115000000 temp=40000 aer=0/0/0 | 0000:09:00.0 8.0 GT/s PCIex16 cap=115000000 temp=45000 aer=0/0/0
+--- Block A#3 ---
+  [A blk=3] Code1     : in=  214 out=256 | pf= 136.1 tok/s (TTFT  1.57s) | dec= 78.9 tok/s (p95_itl  71.4ms)
+  [A blk=3] Edit      : in=  898 out=256 | pf= 125.7 tok/s (TTFT  7.15s) | dec=208.9 tok/s (p95_itl 115.2ms)
+  [A blk=3] Prose1    : in=  208 out=256 | pf=  46.4 tok/s (TTFT  4.48s) | dec=136.9 tok/s (p95_itl  72.8ms)
+  [A blk=3] Code1_Smp : in=  214 out=128 | pf=  81.2 tok/s (TTFT  2.64s) | dec=360.5 tok/s (p95_itl  71.7ms)
+  [A blk=3] pp512     : in=  685 out= 32 | pf= 171.5 tok/s (TTFT  3.99s) | dec=  7.8 tok/s (p95_itl   0.0ms)
+  [A blk=3] pp2048    : in= 2239 out= 32 | pf= 149.7 tok/s (TTFT 14.95s) | dec=  2.1 tok/s (p95_itl   0.0ms)
+  [A blk=3] pp8192    : in= 9929 out=128 | pf= 123.6 tok/s (TTFT 80.31s) | dec= 70.4 tok/s (p95_itl 104.1ms)
+[A#3] HALT=absent | 0000:06:00.0 8.0 GT/s PCIex16 cap=115000000 temp=40000 aer=0/0/0 | 0000:09:00.0 8.0 GT/s PCIex16 cap=115000000 temp=45000 aer=0/0/0
+--- Block B#3 ---
+  [B blk=3] Code1     : in=  214 out=256 | pf= 217.6 tok/s (TTFT  0.98s) | dec= 82.3 tok/s (p95_itl  72.2ms)
+  [B blk=3] Edit      : in=  898 out=256 | pf= 159.3 tok/s (TTFT  5.64s) | dec=268.6 tok/s (p95_itl 102.4ms)
+  [B blk=3] Prose1    : in=  208 out=256 | pf=  36.3 tok/s (TTFT  5.73s) | dec= 44.5 tok/s (p95_itl   0.0ms)
+  [B blk=3] Code1_Smp : in=  214 out=128 | pf=  91.0 tok/s (TTFT  2.35s) | dec=615.3 tok/s (p95_itl  72.7ms)
+  [B blk=3] pp512     : in=  685 out= 32 | pf= 224.7 tok/s (TTFT  3.05s) | dec= 10.2 tok/s (p95_itl   0.0ms)
+  [B blk=3] pp2048    : in= 2239 out= 32 | pf= 211.3 tok/s (TTFT 10.60s) | dec=  2.9 tok/s (p95_itl   0.0ms)
+  [B blk=3] pp8192    : in= 9929 out=128 | pf= 200.3 tok/s (TTFT 49.57s) | dec= 90.9 tok/s (p95_itl  77.8ms)
+[B#3] HALT=absent | 0000:06:00.0 8.0 GT/s PCIex16 cap=115000000 temp=40000 aer=0/0/0 | 0000:09:00.0 8.0 GT/s PCIex16 cap=115000000 temp=46000 aer=0/0/0
+
+=== ABBA SUMMARY (MEDIANS OF 3 BLOCKS, B vs A) ===
+Case       |    A pf    B pf  pf B/A |   A dec   B dec dec B/A |  A TTFT  B TTFT |  A p95i  B p95i
+---------------------------------------------------------------------------------------------------------
+Code1      |   134.8   229.1   1.70x |    78.9    81.4   1.03x |   1.59s   0.93s |  72.2ms  72.0ms
+Edit       |   125.7   159.3   1.27x |   208.9   268.6   1.29x |   7.15s   5.64s | 116.1ms 100.5ms
+Prose1     |    45.1    36.3   0.80x |   136.9    44.5   0.32x |   4.61s   5.73s |  72.8ms   0.0ms
+Code1_Smp  |    81.2    91.0   1.12x |   137.3   615.3   4.48x |   2.64s   2.35s |  71.7ms  72.5ms
+pp512      |   174.2   223.8   1.29x |     7.9    10.1   1.29x |   3.93s   3.06s |   0.0ms   0.0ms
+pp2048     |   150.6   212.1   1.41x |     2.1     2.9   1.41x |  14.87s  10.56s |   0.0ms   0.0ms
+pp8192     |   123.6   199.9   1.62x |    58.3    83.4   1.43x |  80.31s  49.67s | 104.1ms  75.2ms
+---------------------------------------------------------------------------------------------------------
+GEOMETRIC MEAN SPEEDUP (B vs A):  PREFILL = 1.282x (+28.2%)   DECODE = 1.258x (+25.8%)
+[POST] HALT=absent | 0000:06:00.0 8.0 GT/s PCIex16 cap=115000000 temp=40000 aer=0/0/0 | 0000:09:00.0 8.0 GT/s PCIex16 cap=115000000 temp=46000 aer=0/0/0

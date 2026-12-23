@@ -1,0 +1,271 @@
+{
+ "scout": "R11",
+ "summary": "Question: compiler/codegen behaviour on this rig. First fact: no Docker and no ROCm 6.3.4 container exist here (hg9 doctor: 'docker not usable; native ROCm at /home/user/therock-gfx900/...'); only native ROCm 7.14 clang 23.0.0git is available, so all measurements are native 7.14 and the 6.3.4 comparison could not be run.\n\nStatic (native 7.14, flags from trunk 7e7ba3f): qwen35.hip 266 kernels, 3,298,660 B code, 38 kernels with spills (992 VGPR spill stores, 980 SGPR spill stores), 12 kernels >32 KB; gemm.hip 104 kernels, 972,260 B, 7 >32 KB (all k_mmq/k_mmq3, dead by default on gfx900 because gemm_i8_default returns false); mv_gfx900.hip 83 kernels, 0 spills, 5.3-27.6 KB, VGPR 60-83. On gfx900, vgpr_spill_count = flat-scratch buffer_store count and sgpr_spill_count = v_writelane_b32 count; SGPR spills cost VALU instructions (k_gdn_pf_pre3: 227 spills + 378 reloads = 13.3 % of instructions; k_qsa_topk_r<16>: 57+148 = 8.5 %). Native clang 23 removes the old clang-17 spills in k_attn_split2<...,2/3> and k_qsa_score_b (0 spills; 22.5 KB and 7.0 KB) but is slightly worse than clang 17 on k_q4_hcdown_p code size (23,068 vs 14,552 B).\n\nWhat we tested and ruled out: global -mllvm --pragma-unroll-threshold=200 cuts 202 KB code and 438 VGPR spill stores (k_attn_split2<6,false,1,5> 37,576->25,724 B, 81->30 spills; k_qs_score 21,724->3,884 B) and stays bit-exact at width 5 (0/66 columns differ), but g9-vbench forward_n times on Qwen4 UD-Q4_K_XL row split showed no gain and ~2 % regression at widths 4 and 8 (base vs variant: width5 15.02 vs 15.02 ms, width8 18.98 vs 19.35 ms (+1.9 %), width12 23.29 vs 23.40 ms); swapping the whole rolled object into g9-lab hung pp 4096 until timeout. Also no-ops/harmful: kernarg-preload=false, enable-pre-ra-optimizations=false, misched=gcn-max-occupancy, loop-prefetch, -O2 (all nearly/byte identical); disable-post-ra and disabling misched increase code and spills; relaxed-occupancy leaves hot kernels byte-identical; lowering mv9 waves_per_eu to 2 only adds 1-2 VGPRs while raising it to 6 forces 40 VGPR caps and 218 spills; --pragma-unroll-threshold=0 on mv_gfx900 causes 116 spills in k_mv9. The amdgpu_waves_per_eu attribute is active and current mv9_wpe values are tuned.\n\nInfra: hg9 kstats silently reports '0 kernels, 0 listed' on native 7.14 because forge.profiler.kstats invokes llvm-readelf by name and LLVM 23 fails unless argv[0] contains '/'; absolute path restores 266/104/83 kernels (ticket R11-1). Full baseline build took 27 min, dominated by mv.hip's single clang-23 process (~26 min); no ccache is installed. Tickets: R11-1 fix kstats readelf path; R11-2 isolate the pp4096 hang and close/scope pragma-unroll rolling (expected score gain 0 % until measured).",
+ "findings": [
+  {
+   "claim": "Only one compiler is available on this rig: native ROCm 7.14 clang 23.0.0git (AMD clang version 23.0.0git, 52226beb...). Docker is not installed and hg9 doctor reports 'docker not usable; native ROCm at /home/user/therock-gfx900/...'; the ROCm 6.3.4 container compiler named in the task cannot be run here, so every number below is native 7.14.",
+   "evidence": [
+    "run/runtime.json: {\"runtime\":\"native\",\"rocm\":\"/home/user/therock-gfx900/lib/python3.12/site-packages/_rocm_sdk_devel\"}",
+    "hg9 doctor: WARN docker: not usable; native ROCm at /home/user/therock-gfx900/...",
+    "clang++ --version: AMD clang version 23.0.0git (https://github.com/ROCm/llvm-project.git 52226beb...+PATCHED:440716f8...)",
+    "run/wt/_trunk/build/CMakeCache.txt: CMAKE_HIP_COMPILER=/home/user/therock-gfx900/.../llvm/bin/clang++",
+    "which docker -> bash: docker: command not found"
+   ],
+   "kind": "measured",
+   "confidence": 1.0,
+   "applies_to_gfx900": true,
+   "effect": "All codegen conclusions apply to native clang 23; ROCm 6.3.4 behaviour is untested on this machine."
+  },
+  {
+   "claim": "hg9 kstats silently reports zero kernels on native ROCm 7.14 because forge.profiler.kstats invokes 'llvm-readelf' without an absolute path and LLVM 23's llvm-readelf fails with 'could not find path component of main program: llvm-readelf' when argv[0] has no slash. Passing the absolute path in the same session yields 266/104/83 kernels for qwen35/gemm/mv_gfx900 code objects.",
+   "evidence": [
+    "forge/profiler.py:96 def kstats(code_object, readelf: str = \"llvm-readelf\"); lines 98 and 108 run [readelf, ...] via subprocess",
+    "forge/cli.py:355 loads forge.profiler.kstats(Path(out)) with no readelf argument inside a shell whose PATH is $ROCM_PATH/llvm/bin:$PATH",
+    "Direct test with PATH set: kstats via PATH -> 0 kernels; llvm-readelf via PATH -> rc 1 'could not find path component of main program', absolute path -> rc 0 AMD LLVM version 23.0.0git",
+    "End-to-end: HG9_WT=run/scratch/R11/kwt hg9 kstats --all src/models/qwen3.8-27b/qwen35.hip -> '0 kernels, 0 listed' (rc 0, 69 s, 3,869,872 B kstats.co produced) in run/scratch/R11/kwt_kstats.log",
+    "With readelf='/home/user/therock-gfx900/lib/python3.12/site-packages/_rocm_sdk_devel/llvm/bin/llvm-readelf': 266 kernels qwen35, 104 gemm, 83 mv_gfx900"
+   ],
+   "kind": "measured",
+   "confidence": 1.0,
+   "applies_to_gfx900": true,
+   "effect": "hg9 kstats is unusable until fixed; a run without --all would cache {} as the trunk baseline under run/profile/kstats-*.json."
+  },
+  {
+   "claim": "Native clang 23 treats the attention kernels much better than the clang 17 numbers in sources/digests/ruby-gfx900.md: k_attn_split2<6,false,1,3> is 219 VGPR / 0 spill stores / 22,516 B (digest: 256 VGPR / 401 spills / 30,424 B); k_attn_split2<6,false,1,2> is 203 / 0 / 15,636 B (digest 256 / 189 / 20,108); k_qsa_score_b<4> is 143 VGPR / 0 spills / 7,044 B (digest 256 / 208 / 11,136). k_attn_split2<6,false,1,5> is similar (256 / 81 spills / 256 B scratch / 37,576 B vs digest 256 / 66 / 38,516) and k_q4_hcdown_p<1,2> has larger code (128 / 138 spills / 348 B scratch / 23,068 B vs digest 128 / 140 / 14,552).",
+   "evidence": [
+    "sources/digests/ruby-gfx900.md table of static facts (clang 17 / Ubuntu HIP 5.7, compiled in the cloud)",
+    "run/scratch/R11/co/exp/q_base.kstats.json: 266 kernels from native clang 23 device compile of qwen35.hip at 7e7ba3f",
+    "run/scratch/R11/co/exp/q_base.co.cmd and co/exp/q_base.done: rc 0 in 78.2 s with trunk's flags",
+    "c++filt of the q_base entries: k_attn_split2<6,false,1,3> 219/0/0/0/30168/22516; <6,false,1,2> 203/0/0/0/20112/15636; <6,false,1,5> 256/81/256/0/50280/37576; k_qsa_score_b<4> 143/0/0/0/16384/7044; k_q4_hcdown_p<1,2> 128/138/348/0/6688/23068"
+   ],
+   "kind": "measured",
+   "confidence": 0.85,
+   "applies_to_gfx900": true,
+   "effect": "Do not port reservations based on the old clang 17 spill numbers; re-measure with native 7.14."
+  },
+  {
+   "claim": "On gfx900 the code-object metadata spill counts mean stores to flat scratch / VGPR-spill slots, not bytes: .vgpr_spill_count equals the number of buffer_store instructions through the flat-scratch descriptor, and .sgpr_spill_count equals the number of v_writelane_b32 instructions (gfx9 SGPR spills are packed into a VGPR, not scratch memory). scratch bytes are .private_segment_fixed_size.",
+   "evidence": [
+    "LLVM AMDGPUUsage.md (fetched from llvm.org / raw.githubusercontent.com): .sgpr_spill_count = 'Number of stores from a scalar register to a register allocator created spill location'; .vgpr_spill_count same for vector; .private_segment_fixed_size = fixed private address space per work-item",
+    "llvm-objdump of k_attn_split2<6,false,1,5>: 81 buffer_store + 88 buffer_load through s[44:47] (flat scratch) matches metadata vspill=81, scratch=256",
+    "llvm-objdump of k_qsa_topk_r<16>: 2 buffer_store/1 buffer_load through s[96:99] matches vspill=2, scratch=8; 57 v_writelane_b32 matches sspill=57",
+    "v_writelane counts equal sspill for k_ffn<Q5K,Q6K> (39), k_ffm<Q5K,Q5K,3> (77), k_gdn_pf_pre3 (227)"
+   ],
+   "kind": "measured",
+   "confidence": 0.95,
+   "applies_to_gfx900": true,
+   "effect": "kstats vspill/sspill count spill instructions; multiply by execution frequency to judge cost, do not read them as bytes."
+  },
+  {
+   "claim": "SGPR pressure on gfx900 is paid in VALU instructions: k_gdn_pf_pre3 has sgpr=100, sspill=227 and 378 v_readlane + 227 v_writelane = 605 of 4,536 instructions (13.3%), code 25,108 B; k_qsa_topk_r<16> has sgpr=104, sspill=57 and 148 v_readlane = 205 of 2,425 instructions (8.5%), code 12,828 B; k_ffn variants have sgpr=100, sspill=27..39; k_ffm<...,1> has sgpr=100, sspill=26..28.",
+   "evidence": [
+    "run/scratch/R11/co/exp/q_base.kstats.json entries k_gdn_pf_pre3 (sgpr 100, sspill 227, code 25108), k_qsa_topk_r<16> (104,57,12828), rs::k_ffn (100,27..39), rs::k_ffm<...,1> (100,26..28)",
+    "llvm-objdump -d co/qwen35_base.co: k_gdn_pf_pre3<128,8> 227 v_writelane_b32 + 378 v_readlane_b32, max SGPR index 95; k_qsa_topk_r<16> 57 v_writelane + 148 v_readlane + 36 v_readfirstlane",
+    "run/engine/src/models/qwen3.8-27b/qwen35.hip:950-956: k_gdn_pf_pre3 takes 22 scalar/pointer arguments plus CodePf prefetch state"
+   ],
+   "kind": "measured",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "SGPR spills are an instruction-count cost in prefill GDN and QSA top-k; no tested compiler flag reduced them."
+  },
+  {
+   "claim": "Baseline native 7.14 code size of qwen35.hip: 266 kernels, 3,298,660 B total, 38 kernels with spills (992 VGPR spill stores, 980 SGPR spill stores), 12 kernels above 32 KB: k_q4_gu_g<...,8> 89,992-140,264 B (4 variants), k_hc_up_h<12,8> 51,048 B, k_attn_split2<6,true,1,5> 45,376 B, k_attn_split2<6,false,1,5> 37,576 B, rs::k_ffn 33,184-35,568 B (4 variants), k_attn_split2<6,true,1,4> 32,852 B.",
+   "evidence": [
+    "run/scratch/R11/co/exp/q_base.kstats.json; printed summary: kernels 266 total_code 3298660 total_vspill 992 total_sspill 980 >32KB 12 with_spills 38",
+    "run/scratch/R11/exp/stat.py output and sorted list of base >32KB kernels",
+    "run/engine/src/models/qwen4-35b-a3b/qwen4_rsplit.inc:81-132: comment that gfx900 cold i-cache line costs ~0.25 us and k_ffn's unrolled Q6_K down reached 47 KB over the 32 KB i-cache"
+   ],
+   "kind": "measured",
+   "confidence": 0.95,
+   "applies_to_gfx900": true,
+   "effect": "Several hot K-quant/attention kernels remain over the 32 KB instruction-cache boundary."
+  },
+  {
+   "claim": "Two of the huge >32 KB families are not on the single-chat row-split path: k_q4_gu_g (89,992-140,264 B) is the decode_batch B>1 grouped expert kernel (qwen4_slots.inc:271,285,403; q4_cols / q4-slotsmax path), and k_hc_up_h<12,8> (51,048 B) is only reached when the mixer does not take the fnk path (qwen4_host.inc:194,257-265; on gfx900 row split q4_hc_fn() defaults to NMAX=16 so nt<=16 uses k_hcfn/k_hcx). Also k_ffn (33-36 KB) is bypassed by default: G9_RS_FFM defaults to 1 and fcol selects rs::k_ffm<...,1/2/3> (qwen4_rsplit.inc:1241-1252).",
+   "evidence": [
+    "run/engine/src/models/qwen4-35b-a3b/qwen4_slots.inc:271 comment 'decode_batch B > 1 reads each expert's gate/up rows once', line 285 k_q4_gu_g, line 403 single Q4_GUG(...,8) instantiation",
+    "run/engine/src/models/qwen4-35b-a3b/qwen4_host.inc:25 q4_hc_fn returns NMAX on gfx900; line 194 fnk expression; lines 257-265 k_hc_up_h dispatch",
+    "run/engine/src/models/qwen4-35b-a3b/qwen4_rsplit.inc:1241-1244 G9_RS_FFM default 1 and G9_FFM_K selects k_ffm<...,1/2/3>",
+    "run/scratch/R11/co/exp/q_base.kstats.json: k_ffm<...,1> code 21,800-22,816 B, 0 vspill, sgpr 100/sspill 26-28"
+   ],
+   "kind": "read in source",
+   "confidence": 0.8,
+   "applies_to_gfx900": true,
+   "effect": "Do not spend a code-size ticket on k_q4_gu_g or k_hc_up_h for single-slot scoring; k_ffm<...,1> is the decode FFN kernel to watch."
+  },
+  {
+   "claim": "k_attn_split2 grows steeply with query columns NQ because acc[6*NQ][4] is per-thread: f16 KV NQ=1 127 VGPR/0 spills/8,752 B; NQ=2 203/0/15,636; NQ=3 219/0/22,516; NQ=4 256 VGPR/6 spill stores/28 B scratch/29,152; NQ=5 256/81/256 B/37,576. q8_0 KV is worse: NQ=4 256/86/348 B/32,852; NQ=5 256/317/1,044 B/45,376. The source caps AQN at 5 with the comment 'their local memory: 8 do not fit' (qwen35.hip:3250).",
+   "evidence": [
+    "run/scratch/R11/co/exp/q_base.kstats.json entries for k_attn_split2<6,false,1,1..5> and <6,true,1,3..5>",
+    "run/engine/src/models/qwen3.8-27b/qwen35.hip:1599-1611 template and local arrays; line 3250 constexpr int AQN = 5",
+    "run/scratch/R11/co/qwen35_base.co disassembly: k_attn_split2<6,false,1,5> 81 buffer_store + 88 buffer_load through flat scratch s[44:47]"
+   ],
+   "kind": "measured",
+   "confidence": 0.95,
+   "applies_to_gfx900": true,
+   "effect": "Width 4/5 verify attention is the only attention variant with spills; NQ=1 decode is clean (127 VGPR, 0 spills)."
+  },
+  {
+   "claim": "A global pragma-unroll cap rewrites large parts of qwen35.hip: -mllvm --pragma-unroll-threshold=0 and =200 give identical results (46 kernels changed): total code 3,298,660 -> 3,096,464 B, VGPR spill stores 992 -> 554, kernels >32 KB 12 -> 9. Biggest: k_attn_split2<6,true,1,5> 45,376 -> 28,964 B and 317 -> 0 spills; <6,false,1,5> 37,576 -> 25,724 B and 81 -> 30 spills; k_qs_score<4,4,1> 21,724 -> 3,884 B; k_qs_e<11> 25,120 -> 8,540 B (gains 5 VGPR and 8 SGPR spills); k_hc_up_h<12,8> 51,048 -> 40,644 B (VGPR 102 -> 127); rs::k_ffm<Q5K,Q5K,3> 30,652 -> 25,696 B and sspill 77 -> 45. Higher thresholds roll fewer kernels: =500 changes 40 (total code 3,159,172 B, vspill 688; k_attn_split2<6,true,1,5> 42,720 B/60 spills), =1000 changes 26 (3,190,732 B, vspill 654; k_attn_split2<6,true,1,5> 37,796 B/0 spills; k_qs_score 5,752 B with 30 SGPR spills).",
+   "evidence": [
+    "run/scratch/R11/co/exp/q_unroll200.kstats.json vs q_base.kstats.json; q_unroll200.co built by exp/run_one.sh with extra -mllvm --pragma-unroll-threshold=200",
+    "co/exp/q_unroll200.done rc 0 in 71.4 s; q_unroll0.co and q_unroll200.co kstats identical (46 changed, total 3,096,464 B, vspill 554)",
+    "co/exp/q_th500.kstats.json: 40 changed, total_code 3159172, total_vspill 688; q_th1000.kstats.json: 26 changed, total_code 3190732, total_vspill 654",
+    "printed summary base vs unroll200: kernels 266 total_code 3298660->3096464 total_vspill 992->554 total_sspill 980->968 >32KB 12->9"
+   ],
+   "kind": "measured",
+   "confidence": 0.95,
+   "applies_to_gfx900": true,
+   "effect": "Static metrics improve sharply, but see the runtime finding: it does not translate into speed."
+  },
+  {
+   "claim": "Global --pragma-unroll-threshold=200 gives no speed gain and slightly regresses width 4/8 on this rig (Qwen4-35B-A3B UD-Q4_K_XL, G9_RSPLIT=0,1, G9_KV_HOST=1, g9-vbench forward_n passes, ctx 4096, median of 8): width 5 15.02 -> 15.02 ms; width 6 15.99 -> 15.93; width 8 18.98 -> 19.35 (+1.9 %); width 12 23.29 -> 23.40. A second run (reps 6) at widths 1,2,3,4,5,8: base 8.97, 10.80, 12.44, 14.36, 14.58, 18.53 ms vs variant 9.09, 10.77, 12.43, 14.71, 14.61, 18.95 ms (width 4 +2.4 %, width 8 +2.3 % slower). --check width 5: 0 of 66 columns differ, PASS (bit-exact).",
+   "evidence": [
+    "run/scratch/R11/lab/gpu_run1.sh run under hg9 gpu: output 'width 5: 15.02 ... width 8: 18.98' base and 'width 5: 15.02 ... width 8: 19.35' var, 'check width 5: 0 of 66 columns differ -> PASS'",
+    "run/scratch/R11/lab/gpu_run2.sh (vbench linked with O3 mv.hip.o): base widths 1,2,3,4,5,8 = 8.97, 10.80, 12.44, 14.36, 14.58, 18.53; var = 9.09, 10.77, 12.43, 14.71, 14.61, 18.95",
+    "log files: run/logs/agent-gpu/1219-093139-2628030.log and 1219-094232-2720293.log (first part)"
+   ],
+   "kind": "measured",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "Rule out the global pragma-unroll threshold flag; rolled loops cost ILP more than the spill/code savings return."
+  },
+  {
+   "claim": "Swapping the whole q_unroll200.code object into g9-lab (swapall, 266 kernels) and running pp 4096 on the row split hung the job until hg9 gpu killed it at 560 s, whereas the unswapped baseline pp 4096 took 2.52 s warm (1,623.9 tok/s; cold first run 4.56 s). The culprit kernel was not isolated; do not adopt the variant or enable the flag without isolating it.",
+   "evidence": [
+    "run/scratch/R11/lab/gpu_run2.sh output: 'pp4096 run 0: 4.5572 s (898.8 tok/s); run 1: 2.5223 s (1623.9 tok/s)'; after 'swapped 266 kernels' the next '> pp 4096 2' produced no reply before timeout",
+    "hg9 gpu log line: [exit -15, TIMED OUT, 560 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1219-094232-2720293.log]",
+    "same log shows swapall printed 'loaded ... 7 device globals synced ... swapped 266 kernels' then hang"
+   ],
+   "kind": "measured",
+   "confidence": 0.85,
+   "applies_to_gfx900": true,
+   "effect": "Treat the whole-variant prefill result as failed; isolate family-by-family if QSA rolling is ever revisited."
+  },
+  {
+   "claim": "Several backend flags are complete no-ops on these kernels under native clang 23: -mllvm --amdgpu-kernarg-preload=false and --amdgpu-enable-pre-ra-optimizations=false produce a byte-identical 3,869,872 B qwen35 code object (0 kernels changed); on mv_gfx900.hip --amdgpu-kernarg-preload=false, --misched=gcn-max-occupancy and --amdgpu-loop-prefetch=true produce 0 changed kernels. -O2 vs -O3 on qwen35.hip changes only 122 kernels with identical spill counts and ~2 KB total code difference; -DG9_MV9_WPE=2 changes nothing because no such macro exists (mv9_wpe is hard-coded at mv_gfx900.hip:226).",
+   "evidence": [
+    "co/exp/q_base.co, q_preload0.co, q_preraoff.co all exactly 3,869,872 B; stat.py diff reports 0 changed kernels",
+    "co/exp/mv_base2.stats.txt vs mv_preload0/mv_misched/mv_lp: 83 kernels, 0 changed or new",
+    "co/exp/q_o2.stats.txt: 122 changed, top code deltas -216 B (k_hc_up_h<12,8>) to +72 B (rs::k_ffm), spill counts unchanged",
+    "co/exp/mv_wpe2 first attempt with -DG9_MV9_WPE=2: 0 changed; run/engine/src/kernels/mv_gfx900.hip:226 defines mv9_wpe(int nt) without reading any macro"
+   ],
+   "kind": "measured",
+   "confidence": 0.95,
+   "applies_to_gfx900": true,
+   "effect": "Do not queue tickets for these flags; the frontend default pipeline already ignores/changes nothing."
+  },
+  {
+   "claim": "KG-scheduling/-scheduling flags that do change code do not give a uniform win: --amdgpu-schedule-relaxed-occupancy=true changes 75 qwen35 kernels but the hot row-split ones (k_attn_split2<6,false,1,4/5>, rs::k_ffm, k_gdn_pf_pre3, k_qsa_topk_r<16>) are byte-identical, while k_qs_score<4,4,1> moves sgpr 57->100 with 3 new sspill; --amdgpu-disable-unclustered-high-rp-reschedule=true changes 86 kernels, making k_attn_split2<6,true,1,4> worse (86->103 spill stores, +1 KB code) while k_q4_down improves (154->145 spills, -1.3 KB); --disable-post-ra (+11.6 KB total, same spills) and --enable-misched=false (+9.3 KB, vspill 992->1143, k_attn_split2<6,true,1,5> 317->425 spills) are neutral to worse.",
+   "evidence": [
+    "co/exp/q_relax.stats.txt and kstats comparison: hot kernels identical, total code 3298660->3298360, vspill 992->973, sspill 980->983",
+    "co/exp/q_noresched.stats.txt: k_attn_split2<6,true,1,4> 256/103/416/34848/33136 was 256/86/348/34848/32852; k_q4_down was 154->145 spills",
+    "co/exp/q_nopostra.stats.txt: 199 changed, total_code 3298660->3310304, spills unchanged; q_nomisched: 245 changed, total_code 3307936, vspill 992->1143"
+   ],
+   "kind": "measured",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "Keep the default scheduler and register allocator; no scheduling flag is a safe blanket win."
+  },
+  {
+   "claim": "The amdgpu_waves_per_eu attribute is active and the source's mv9_wpe values are tuned: mv_gfx900.hip:226 returns 4 waves/EU for NT<=4 and 3 for NT>4. Editing it to return 2 raises k_mv9 VGPR counts by 1-2 (e.g., k_mv9<24,2> 82->83, <16,1> 74->75) with no code change; returning 6 caps VGPRs at 40 and causes spills in 43 kernels (k_mv9<21,2>: 79 VGPR/0 spills/25,176 B -> 40 VGPR/218 spills/216 B scratch/29,100 B; k_mv9<15,2>: 73/0/18,664 -> 40/211/320/23,720). mv_fast.inc:10 uses G9_FAST_WPE=4 (<=64 VGPR) and G9_FASTN_WPE=2; mmqk_pk.inc:109,172 uses waves_per_eu(2) on 64-thread blocks.",
+   "evidence": [
+    "co/exp/mv_wpe2.co vs mv_base2.kstats.json: 25 changed kernels, k_mv9 VGPRs +1..2, 0 spills",
+    "co/exp/mv_wpe6.co vs mv_base2.kstats.json: 43 changed, k_mv9<21,2> 40/218/216/21504/29100 was 79/0/0/21504/25176, k_mv9<15,2> 40/211/320/15360/23720",
+    "run/engine/src/kernels/mv_gfx900.hip:226-228, mv_fast.inc:9-10,600-612, mmqk_pk.inc:109,172"
+   ],
+   "kind": "measured",
+   "confidence": 0.95,
+   "applies_to_gfx900": true,
+   "effect": "Do not lower/raise these hints without measuring; 6 destroys mv9, 2 only grants 1-2 more VGPRs."
+  },
+  {
+   "claim": "Capping pragma unrolling on mv_gfx900.hip is harmful: -mllvm --pragma-unroll-threshold=0 changes 44 of 83 kernels, halves k_mv9 code for small widths but introduces heavy spills (k_mv9<20,2>: 78 VGPR/0 spills/23,284 B -> 84 VGPR/116 spills/1,280 B scratch/12,432 B; k_mv9<17,2>: 75/0/20,756 -> 84/91/1,280/11,688; k_mv9<21,1>: 79/0/23,060 -> 120/0/1,024/10,140).",
+   "evidence": [
+    "co/exp/mv_unroll0.stats.txt vs mv_base2.stats.txt (44 changed or new; listed kernels)",
+    "co/exp/mv_unroll0.co built with extra -mllvm --pragma-unroll-threshold=0, rc 0 13.0 s"
+   ],
+   "kind": "measured",
+   "confidence": 0.95,
+   "applies_to_gfx900": true,
+   "effect": "The unrolled loop structure in mv9 is deliberate; do not apply global unroll caps to mv_gfx900.hip."
+  },
+  {
+   "claim": "gemm.hip's large kernels are dead on the default gfx900 path: 104 kernels, 972,260 B total, 7 kernels >32 KB (k_mmq/k_mmq3 at 61,028-63,704 B, up to 128 VGPR/15 spill stores/64 B scratch, 5-7 spills each), but gemm_i8_default() returns false on gfx900 (gemm.hip:1415-1427), so default prefill uses fp16 dequant + rocBLAS or k_gemm_hk (85 VGPR/0 spills/7,324 B) and packed mmqk_pk (k_mmqk_lp 94 VGPR/0 spills/12,124 B; k_mmqk_lp6 95/0/11,664). The gfx900 data kernels are 0-vspill sized 3.4-10.7 KB.",
+   "evidence": [
+    "run/scratch/R11/co/gemm_base.kstats.json (104 kernels, 7 >32 KB, 6 kernels with spills) and co/gemm_base.co built in 22.6 s",
+    "run/scratch/R11/co/gemm_base.kstats.json entries pkm::k_mmqk_lp<16,4> 94/0/0/0/12124, pkm::k_mmqk_lp6<16,4> 95/0/0/0/11664, k_gemm_hk 85/0/0/10240/7324",
+    "run/engine/src/kernels/gemm.hip:1415-1427 gemm_i8_default(): strncmp(pr.gcnArchName, \"gfx900\", 6) != 0",
+    "run/engine/src/kernels/gemm.hip:903 k_mmq, 1106 k_mmq3 dispatch at lines 1653-1662"
+   ],
+   "kind": "read in source",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "k_mmq/k_mmq3 code bloat and spills do not affect the gfx900 score unless G9_GEMM_I8=1 is forced."
+  },
+  {
+   "claim": "Build cost is dominated by mv.hip and there is no ccache on this host: baseline trunk build took 08:59 to 09:26 (27 min; log 192 targets), with mv.hip's single clang-23 process running ~26 min (README in digest estimated ~40 min); our own full mv.hip compile at -O0 took 279 s and at -O1 was still running after 654 s, while device-only qwen35.hip takes 71-79 s, full qwen35.hip.o 81 s, gemm.hip 22.6 s and mv_gfx900.hip device-only 14.8 s. 'which ccache' finds none and run/ccache is 4 KB.",
+   "evidence": [
+    "run/logs/build/trunk-7e7ba3f0.log: [192/192] ... at 09:26 after starting 08:59",
+    "ps: clang-23 compiling mv.hip elapsed 1538 s while qwen35.hip.o already existed; mv_O1.log still empty at 654 s; mv_O0.log real 4m39s",
+    "co/exp/q_base.done 78.2 s, q35_unroll.log 1m21.195s, co/gemm_base.time 22.637s, co/exp/mv_base.done 14.8s",
+    "which ccache -> no-ccache; du -sh run/ccache -> 4.0K"
+   ],
+   "kind": "measured",
+   "confidence": 0.95,
+   "applies_to_gfx900": true,
+   "effect": "Fresh worktree builds pay ~27 min per worktree; caching unchanged mv.hip objects would speed every later ticket."
+  }
+ ],
+ "tickets": [
+  {
+   "id": "R11-1",
+   "title": "Fix hg9 kstats llvm-readelf lookup on native ROCm 7.14",
+   "kind": "measure",
+   "lane": "infra",
+   "exact": true,
+   "expected_gain_pct": 0,
+   "confidence": 1.0,
+   "cost": "S",
+   "files": [
+    "forge/profiler.py",
+    "forge/cli.py"
+   ],
+   "why": "Every hg9 kstats run on this rig currently prints '0 kernels, 0 listed': forge/profiler.py:96 defaults readelf='llvm-readelf', and LLVM 23's binary exits rc 1 with 'could not find path component of main program: llvm-readelf' when argv[0] has no slash. A full compile to 3.87 MB kstats.co still produced zero rows (run/scratch/R11/kwt_kstats.log), and the non---all path would cache {} as the trunk baseline in run/profile. Passing an absolute path in the same session returns 266/104/83 kernels.",
+   "how": "Agents are forbidden to edit forge, so the controller applies this: in forge/profiler.py kstats(), resolve readelf to an absolute path before subprocess.run: if readelf has no '/', use os.path.join(os.environ.get('ROCM_PATH','/opt/rocm'),'llvm','bin','llvm-readelf') when that file exists, else shutil.which(readelf); or simpler, in forge/cli.py _co() line 355 call kstats(Path(out), readelf=os.path.join(os.environ.get('ROCM_PATH','/opt/rocm'),'llvm','bin','llvm-readelf')). Keep the existing parser (it handles the clang 23 YAML fields .vgpr_count/.vgpr_spill_count/.sgpr_count/.group_segment_fixed_size and symtab sizes). Check for a poisoned cache file run/profile/kstats-7e7ba3f0*-qwen35.json of size ~2 bytes and remove it only if it contains {}.",
+   "accept": "`HG9_WT=<worktree> hg9 kstats --all src/models/qwen3.8-27b/qwen35.hip` prints '266 kernels, 266 listed' (not '0 kernels'), and `hg9 kstats --all src/kernels/mv_gfx900.hip` prints 83 kernels; `hg9 kstats --all src/kernels/gemm.hip` prints 104. A no-change worktree reports '0 changed or new'.",
+   "risks": "If the parser is changed, keep the metadata semantics: vspill/sspill are spill-store counts, scratch is private_segment bytes. Do not delete other agents' cache files.",
+   "priority": 95
+  },
+  {
+   "id": "R11-2",
+   "title": "Isolate the pp4096 hang of the rolled-kernel variant and close or scope pragma-unroll rolling",
+   "kind": "measure",
+   "lane": "infra",
+   "exact": true,
+   "expected_gain_pct": 0,
+   "confidence": 0.85,
+   "cost": "M",
+   "files": [
+    "src/models/qwen3.8-27b/qwen35.hip",
+    "src/models/qwen4-35b-a3b/qwen4_qsa.inc",
+    "src/models/qwen4-35b-a3b/qwen4_qsread.inc",
+    "src/kernels/mv_gfx900.hip"
+   ],
+   "why": "Global -mllvm --pragma-unroll-threshold=200 cuts qwen35 total code 3,298,660->3,096,464 B, VGPR spills 992->554 and kernels >32 KB 12->9 (k_attn_split2<6,false,1,5> 37,576->25,724 B and 81->30 spills; k_qs_score<4,4,1> 21,724->3,884 B; k_qs_e<11> 25,120->8,540 B), and is bit-exact at width 5 (0/66 columns differ). But on this rig g9-vbench width 5/6/8/12 gave 15.02/15.99/18.98/23.29 ms base vs 15.02/15.93/19.35/23.40 ms variant (no gain, width 8 ~2 % slower), and swapping all 266 rolled kernels into g9-lab hung pp 4096 until the 560 s lease timeout (baseline warm pp4096 2.52 s). Before anyone queues a rolling ticket for pp8192 (weight 15 % of the score), the hang must be attributed and the QSA kernels (only used past 2051 tokens) measured alone.",
+   "how": "1) Build a device code object with build_co.sh src/models/qwen3.8-27b/qwen35.hip out.co plus '-mllvm --pragma-unroll-threshold=200' (native clang 23; ~71 s). 2) Use the lab tree in run/scratch/R11/lab/build/bin/g9-lab or build g9-lab in a worktree (note: scripts/lab.sh wraps scripts/run.sh, which needs Docker and cannot be used on this native rig; invoke g9-lab directly under `hg9 gpu --max 400 -e G9_RSPLIT=0,1 -e G9_KV_HOST=1`). 3) For each family in k_qs_score, k_qs_e, k_qsa_score, k_qsa_score_b, k_gdn_commit, k_ffm, k_q4_down, k_attn_split2, start a fresh g9-lab with `--ctx 8192 --idle-exit 10` and feed via stdin: `ref 2; swapall out.co <family>; pp 4096 1; check; quit`, wrapped in `timeout 40` so a hang is caught. Record which family fails to return. 4) For every non-hanging family, run interleaved `pp 4096 2` and `pp 8192 1` with swap and with revert all (reps >=2) and confirm `check` bit-equality. 5) If and only if a kernel shows a reproducible gain, scope the source change to that kernel's loops with `#pragma unroll 1` in that function (do not add a global -mllvm flag to CMakeLists.txt, and do not touch mv_gfx900.hip, where --pragma-unroll-threshold=0 causes up to 116 spills in k_mv9).",
+   "accept": "Either (a) one kernel family is named as the cause of the pp4096 hang and excluded, and no family gives >0.5 % on pp4096/pp8192, closing the rolling line with a recorded no-gain result; or (b) a targeted source change gives a measured gain on pp2048/pp8192 with `hg9 exact` PASS and identical g9-lab check, ready for the normal gate. No global -mllvm --pragma-unroll-threshold is added to CMakeLists.txt.",
+   "risks": "A kernel deadlock can occupy the GPU for the full lease; always wrap each g9-lab invocation in timeout and check the GPU is free afterwards. The hang might be in the swap harness rather than the compiler; run the baseline swap (unchanged .co) as a control. Do not enable -ffast-math or change -ffp-contract, which would break bit-exactness.",
+   "priority": 55
+  }
+ ],
+ "open_questions": [
+  "Is the pp4096 hang caused by a specific rolled kernel (k_qs_score/k_qs_e/k_qsa_score/k_gdn_commit/k_ffm) or by g9-lab's swapall harness? Per-family swaps with short timeouts are needed.",
+  "Could rolling only k_qs_score<4,4,1> and k_qsa_score_b<4> (21.7->3.9 KB, 7.0->2.8 KB) speed pp8192 QSA selection (15 % of score) without the k_qs_e spill increase (+5 vspills, +8 sspill)? Cannot be answered until the hang is isolated.",
+  "Can the 227 SGPR spill stores + 378 v_readlane in hot prefill kernel k_gdn_pf_pre3 be reduced by changing its 22-argument signature to a small struct or constant-memory block? No tested compiler flag changed its SGPR count (preload0/preraoff no-op, pragma-unroll leaves it untouched).",
+  "Does splitting a 5-token verify into groups of 4+1 (AQN=4) beat the single k_attn_split2<6,false,1,5> launch (256 VGPR, 81 spills, 37.6 KB) by using the clean NQ=3/2 kernels (219/203 VGPR, 0 spills, 22.5/15.6 KB), at the cost of one extra attention launch and combine per layer?",
+  "Do windowed/hidden LLVM options not tried here (e.g. -mllvm --amdgpu-scalar-ir-passes=false, a module-level amdgpu-waves-per-eu flag, or -mllvm -amdgpu-early-inline-all) change SGPR/VGPR spills on qwen35.hip? They were only checked for acceptance on a trivial kernel.",
+  "Why does the build compile 7 gemm.hip k_mmq/k_mmq3 kernels of 61-63 KB with spills when gemm_i8_default() excludes gfx900? Guarding them with #ifndef G9_GFX900 would cut compile time and code-object size but has no runtime score effect expected.",
+  "With no ccache installed (run/ccache 4 KB) and mv.hip taking ~26 min per clean build, how can the controller share unchanged object files (especially mv.hip.o) across worktrees to cut the 27 min baseline build?"
+ ]
+}

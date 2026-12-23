@@ -1,0 +1,6 @@
+# hg9-build: the ROCm 6.3.4 image the gfx900 fork is measured with, plus the build tools it lacks
+ARG BASE=rocm/dev-ubuntu-24.04:6.3.4-complete
+FROM ${BASE}
+RUN apt-get update && apt-get install -y --no-install-recommends cmake ninja-build ccache g++ gcc make git python3 numactl util-linux \
+    && rm -rf /var/lib/apt/lists/*
+ENV CMAKE_PREFIX_PATH=/opt/rocm

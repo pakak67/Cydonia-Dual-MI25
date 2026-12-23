@@ -1,0 +1,73 @@
+=== Muse Glimmer 1.5 30B llama.cpp Vulkan Baseline (2026-12-22T00:48:01Z) ===
+--- AER (pre) ---
+0000:06:00.0: all_zero
+0000:09:00.0: all_zero
+--- Temps & Power (pre) ---
+hwmon3: cap=115W edge=22C junc=23C mem=25C
+hwmon4: cap=115W edge=23C junc=26C mem=26C
+=== Stopping qwen4-f0 for benchmark window ===
+VRAM idle: 06=7MiB 09=7MiB
+
+=== 1. llama-bench: 2x MI25 Vulkan (-sm layer -fa 1) ===
+ggml_vulkan: Found 2 Vulkan devices:
+ggml_vulkan: 0 = AMD Radeon Instinct MI25 (RADV VEGA10) (radv) | uma: 0 | rebar: 1 | fp16: 1 | bf16: 0 | fp4: 0 | warp size: 64 | shared memory: 65536 | int dot: 0 | matrix cores: none
+ggml_vulkan: 1 = AMD Radeon Instinct MI25 (RADV VEGA10) (radv) | uma: 0 | rebar: 1 | fp16: 1 | bf16: 0 | fp4: 0 | warp size: 64 | shared memory: 65536 | int dot: 0 | matrix cores: none
+| model                          |       size |     params | backend    | ngl |  fa |            test |                  t/s |
+| ------------------------------ | ---------: | ---------: | ---------- | --: | --: | --------------: | -------------------: |
+| muse-glimmer 30B Q4_K - Small  |  14.60 GiB |    27.85 B | Vulkan     |  99 |   1 |           pp512 |        111.93 ± 0.48 |
+| muse-glimmer 30B Q4_K - Small  |  14.60 GiB |    27.85 B | Vulkan     |  99 |   1 |          pp2048 |        166.63 ± 0.60 |
+| muse-glimmer 30B Q4_K - Small  |  14.60 GiB |    27.85 B | Vulkan     |  99 |   1 |           tg128 |         13.35 ± 0.07 |
+
+build: cbd1574 (1)
+VRAM idle: 06=7MiB 09=7MiB
+
+=== 2. llama-bench: 2x MI25 Vulkan (-sm row -fa 1) ===
+ggml_vulkan: Found 2 Vulkan devices:
+ggml_vulkan: 0 = AMD Radeon Instinct MI25 (RADV VEGA10) (radv) | uma: 0 | rebar: 1 | fp16: 1 | bf16: 0 | fp4: 0 | warp size: 64 | shared memory: 65536 | int dot: 0 | matrix cores: none
+ggml_vulkan: 1 = AMD Radeon Instinct MI25 (RADV VEGA10) (radv) | uma: 0 | rebar: 1 | fp16: 1 | bf16: 0 | fp4: 0 | warp size: 64 | shared memory: 65536 | int dot: 0 | matrix cores: none
+llama_model_load: error loading model: device Vulkan0 does not support split buffers
+llama_model_load_from_file_impl: failed to load model
+llama_bench: error: failed to load model '/home/user/models/muse-glimmer-1.5-30b/Muse-Glimmer-1.5-30B-UD-Q4_K_XL.gguf'
+| model                          |       size |     params | backend    | ngl |     sm |  fa |            test |                  t/s |
+| ------------------------------ | ---------: | ---------: | ---------- | --: | -----: | --: | --------------: | -------------------: |
+row bench exited 1
+VRAM idle: 06=7MiB 09=7MiB
+
+=== 3. llama-bench: 1x MI25 Vulkan (-sm none -mg 1 -fa 1) ===
+ggml_vulkan: Found 2 Vulkan devices:
+ggml_vulkan: 0 = AMD Radeon Instinct MI25 (RADV VEGA10) (radv) | uma: 0 | rebar: 1 | fp16: 1 | bf16: 0 | fp4: 0 | warp size: 64 | shared memory: 65536 | int dot: 0 | matrix cores: none
+ggml_vulkan: 1 = AMD Radeon Instinct MI25 (RADV VEGA10) (radv) | uma: 0 | rebar: 1 | fp16: 1 | bf16: 0 | fp4: 0 | warp size: 64 | shared memory: 65536 | int dot: 0 | matrix cores: none
+| model                          |       size |     params | backend    | ngl |   main_gpu |     sm |  fa |            test |                  t/s |
+| ------------------------------ | ---------: | ---------: | ---------- | --: | ---------: | -----: | --: | --------------: | -------------------: |
+| muse-glimmer 30B Q4_K - Small  |  14.60 GiB |    27.85 B | Vulkan     |  99 |          1 |   none |   1 |           pp512 |        105.65 ± 0.15 |
+| muse-glimmer 30B Q4_K - Small  |  14.60 GiB |    27.85 B | Vulkan     |  99 |          1 |   none |   1 |          pp2048 |        102.22 ± 0.13 |
+| muse-glimmer 30B Q4_K - Small  |  14.60 GiB |    27.85 B | Vulkan     |  99 |          1 |   none |   1 |           tg128 |         11.23 ± 0.01 |
+
+build: cbd1574 (1)
+VRAM idle: 06=7MiB 09=7MiB
+
+=== 4. llama-server 2x MI25 plain (no DFlash2) ===
+  prompt_n=155 (73.5 t/s) | pred_n=16 (13.0 t/s) | draft_n=None acc=None | out=''
+Code prompt:
+  prompt_n=38 (44.9 t/s) | pred_n=256 (13.0 t/s) | draft_n=None acc=None | out='```cpp\n#include <iostream>\n#include <unordered_map>\n#include <list>\n#include <cassert>\n#include <string>\n\ntemplate <type'
+Prose prompt:
+  prompt_n=30 (39.9 t/s) | pred_n=256 (13.0 t/s) | draft_n=None acc=None | out='PCIe Gen3 x16 provides about 15.75 GB/s of bandwidth in each direction, or roughly 31.5 GB/s total, with relatively high'
+VRAM idle: 06=7MiB 09=7MiB
+
+=== 5. llama-server 2x MI25 + DFlash2 (-md dflash-Q4_K_M -ngld 99) ===
+  prompt_n=155 (77.9 t/s) | pred_n=16 (12.1 t/s) | draft_n=18 acc=9 | out=''
+Code prompt:
+  prompt_n=38 (42.6 t/s) | pred_n=256 (16.3 t/s) | draft_n=231 acc=178 | out='```cpp\n#include <iostream>\n#include <unordered_map>\n#include <list>\n#include <cassert>\n#include <string>\n\ntemplate <type'
+Prose prompt:
+  prompt_n=30 (39.5 t/s) | pred_n=256 (12.6 t/s) | draft_n=297 acc=155 | out='PCIe Gen3 x16 provides about 15.75 GB/s of bandwidth in each direction, or roughly 31.5 GB/s total, with relatively high'
+VRAM idle: 06=7MiB 09=7MiB
+=== Done (2026-12-22T00:53:56Z) ===
+VRAM idle: 06=7MiB 09=7MiB
+--- AER (post) ---
+0000:06:00.0: all_zero
+0000:09:00.0: all_zero
+--- Temps & Power (post) ---
+hwmon3: cap=115W edge=28C junc=31C mem=31C
+hwmon4: cap=115W edge=34C junc=41C mem=37C
+=== Restarting qwen4-f0 in tmux ===
+qwen4-f0 healthy again on 127.0.0.1:8080

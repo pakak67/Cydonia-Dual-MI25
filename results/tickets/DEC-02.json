@@ -1,0 +1,67 @@
+{
+ "ticket": {
+  "id": "DEC-02",
+  "title": "k_ffn under 32 KB of code, with no reload inside the weight stream",
+  "kind": "code",
+  "lane": "decode",
+  "exact": true,
+  "expected_gain_pct": 3.0,
+  "why": "The FFN is 2.47 of 8.94 ms in plain decode and 5.66 of 14.37 ms at 5 columns. Compiled with clang 17 (not this rig's compiler) the largest k_ffn variant has about 36.7 KB of code, more than the 32 KB instruction cache. Upstream's k_ffn5 (f245ef0) gained +4.5 % plain and +3 to 4 % with MTP by moving row bases into SGPRs and unrolling less.",
+  "how": "1. `hg9 kstats` and `hg9 profile parts` on trunk; note VGPRs, spills, scratch and code size of every rs::k_ffn and k_ffm variant in use. 2. Read `git show upstream-pin:src/models/qwen4-35b-a3b/rs_ffn5.inc`. Do not copy it: the fork's k_ffn is newer (G9_RS_FFN_COL, G9_RS_ORD, G9_RS_SHH) and uses the emulated dot product. 3. Take the technique: `__builtin_amdgcn_readfirstlane` on the wave index and on each item's expert id where all lanes agree, so that row bases become scalar; unroll by 2 instead of 4; roll the column loop. 4. After each step compare `hg9 kstats` and `hg9 quick decode`. Keep the order of every floating-point operation.",
+  "accept": "The gate's own A/B: at least +0.5 % on the score, no metric down more than 1 %. `hg9 exact` passes at every width.",
+  "risks": "readfirstlane on a value that differs between lanes is silently wrong: prove each one from the code.",
+  "files": [
+   "src/models/qwen4-35b-a3b/qwen4_rsplit.inc"
+  ]
+ },
+ "result": {
+  "status": "blocked",
+  "summary": "Blocked by /var/lib/study/HALT ('2026-12-20T05:11:53Z 0000:09:00.0 mem unreadable', still latched at 10:56 UTC): docs/directive.md v2 forbids GPU work, including hg9 exact/quick/ab/profile/gpu, until the owner recovers the cards and clears HALT. CPU-only work is committed as 4549f40 on t/DEC-02 (clean worktree, cut from trunk fb5aa18): (1) k_ffm (the default FFN kernel: T-105/spec:96 note that G9_RS_FFM defaults to 1, so k_ffn is bypassed except G9_RS_FFM=0 and the Q8_0 MTP head) now indexes its chunk table, per-wave buffers and hidden records with the scalar readfirstlane(tid/64) instead of the vector tid/64, and at FM=3 recomputes the down row-group base at its use instead of hoisting and spilling it; that path is behind G9_RS_FFM_W (default 1; 0 = previous vector wave index + hoisted base, still building as k_ffm<...,0> and keeping the old FM3 spill). (2) k_ffn fits under 32 KB in every variant: the down phase keeps its (column, row group) item table in LDS so the output and shared-expert passes avoid runtime integer divisions, kq_sb_r rolls its 2 sub-blocks, FfnArgs stride fields are uint32 with a host <4 GiB check, and debug counter loops stay rolled. No FP expression, width or order changed. Rig clang 23.0.0git kstats (from forge.profiler.kstats on build/kstats.co with absolute llvm-readelf; hg9 kstats itself prints 0 kernels): k_ffm FM1 21,048-21,864 B (was 21,800-22,816), FM3 26,348-27,528 B (was 27,884-30,652), all 12 k_ffm variants 0 VSPILL / 0 scratch bytes (was 2-6 VSPILL / 12-24 B scratch on 3 FM3 variants); k_ffn 29,316-32,048 B (was 31,776-35,568), 0 VSPILL / 0 scratch. hg9 build OK in 87 s (CPU-only). Exactness evidence without GPU: the 12 k_ffm NW=1 kernels have identical static FP-op counts to trunk; k_ffn static FP-count deltas come only from rolling the sub-block loop (fewer static copies) and removing integer-division routines that lowered to FP reciprocal/conversion instructions; exhaustive CPU check of the k_ffn down item mapping old vs new over all C=1..24, ORD 0/1, two 0/1, dcol 0/1 (67,584 cases) is identical; new/old uint64 address terms equal for all non-negative 32-bit ids/strides (200k random + boundary, bad=0) and the largest Qwen4 expert matrix is 860,160 B << 4 GiB. Not run because of HALT: hg9 exact, hg9 quick decode, hg9 ab, hg9 profile, hg9 kstats diff; no gate number is claimed. Expected gain is an unmeasured guess of +0.4 % score (T-105 caps the FFN code/spill lever at 0.2-0.4 %); the ticket's 3 % premise came from clang 17's 36.7 KB k_ffn/reloads, which clang 23 trunk already had at 31.8-35.6 KB with 0 VSPILL/0 scratch, and k_ffn is bypassed by default. Next step: gate t/DEC-02 after HALT clears and record the result in docs/env.md:225.",
+  "exact": true,
+  "switch": "G9_RS_FFM_W",
+  "expected_gain_pct": 0.4,
+  "evidence": [
+   "HALT at 2026-12-20T10:56:18Z: `ls -l /var/lib/study/HALT` -> 49 B root file, `cat` -> `2026-12-20T05:11:53Z 0000:09:00.0 mem unreadable`; docs/directive.md:3,5,9,27,37 forbid any GPU job (including hg9 exact/quick/ab/gpu) while HALT exists; forge/gpu.py:401-403 blocks every lease.",
+   "Commit 4549f40 on t/DEC-02: `git status --short` empty; `git show --stat` = docs/env.md +1, src/models/qwen4-35b-a3b/qwen4_rsplit.inc +77/-37; branch cut from trunk fb5aa18.",
+   "CPU build: `hg9 build` in /home/user/helios900/helios-g9/run/wt/DEC-02 -> `BUILD OK in 87 s (full log: .../build-hg9.log)`; build/bin/g9-api-test,g9-gen,g9-kld,g9-server,g9-vbench exist. No GPU lease was requested.",
+   "`hg9 kstats` still prints `0 kernels, 0 changed or new` (bare llvm-readelf bug, forge/profiler.py:96-108). Calling forge.profiler.kstats(Path('build/kstats.co'), readelf=.../rocm_sdk_devel/llvm/bin/llvm-readelf) gives 29 ffn/ffm kernels: all 12 NW=1 (default) k_ffm have vspill 0, scratch 0, sgpr 100/104, VGPR 127-128, LDS 15024/20024/25024.",
+   "Final clang 23 kstats, k_ffm NW=1 (FM1/FM2/FM3 code bytes): TG=Q4_K TD=Q5_K 21184/23540/26348; Q4_K/Q6_K 21556/24380/26840; Q5_K/Q5_K 21048/23872/27064; Q5_K/Q6_K 21864/24344/27528. Trunk baseline: FM1 21800/22368/22248/22816, FM2 24636/25364/25228/25664, FM3 28364/27884/30652/29384 (FM3 Q4_K/Q5_K 2 VSPILL 12 B scratch, Q5_K/Q5_K 6 VSPILL 24 B scratch at baseline; Q4_K/Q6_K/Q5_K/Q6_K FM3 0 VSPILL in baseline).",
+   "Final kstats k_ffn: TG/TD Q4_K/Q5_K 29340 B, Q4_K/Q6_K 31996, Q5_K/Q5_K 29920, Q5_K/Q6_K 32048, Q8_0/Q8_0 29316; all 0 VSPILL/0 scratch, VGPR 127, SGPR 100, LDS 28384 (baseline 31776-35568 B, 0 VSPILL/0 scratch). NW=0 arm exists in the same code object (e.g. k_ffm<Q4_K,Q5_K,3,false> 26840 B, 2 VSPILL, 12 B scratch), so G9_RS_FFM_W selects the old k_ffm codegen without affecting the default arm.",
+   "ISA check on /tmp/dec02_final.isa vs /tmp/dec02-trunk.isa: all 12 k_ffm NW=1 kernels have identical static FP-instruction counts to trunk (v_add_f32/v_mul_f32/v_cvt_* included; 0 differing families); all 12 NW=1 and all 5 k_ffn kernels contain no buffer_load/buffer_store/scratch_load/scratch_store (no VGPR spill reload in the weight stream). k_ffn static FP-count reductions (e.g. v_rcp_iflag_f32 18->5, v_cvt_u32_f32 18->5, v_cvt_f32_ubyte0 9->2) are integer-division lowering removed by the LDS item table, plus the rolled kq_sb_r sub-block loop; the source diff changes no FP expression.",
+   "CPU proof of k_ffn down indexing: exhaustive simulation over C=1..24, ORD=0/1, two=0/1, dcol=0/1 of old it_t/it_r vs new ng16 shifts and LDS item table for all block/item/output indices printed `checked 67584 bad 0`; source lines: qwen4_rsplit.inc:375,402,500,509,517,534,543.",
+   "CPU proof of address math: new `(uint64_t)(uint32_t)idx * uint32_stride` equals old `(size_t)idx * size_t_stride` for all non-negative 32-bit ids/strides (200000 random + boundary cases, bad=0; max Qwen4 expert matrix 860,160 B < 4 GiB); host guard at qwen4_rsplit.inc:1246-1247 returns false (existing unsupported path) if any stride exceeds 0xFFFFFFFF.",
+   "readfirstlane safety by source: k_ffm computes wv = tid/64 (a wave constant: tid = 64*w + lane, all 64 lanes have w), sw = __builtin_amdgcn_readfirstlane(wv) therefore returns w on every lane; wq = NW ? sw : wv (qwen4_rsplit.inc:781-785) is identical at every use (lv, chunk count, rg/ru, lh records). ffn_no_hoist (qwen4_rsplit.inc:586) is an empty asm '+s' that returns the same int rd; addresses are unchanged (qwen4_rsplit.inc:943,958).",
+   "Not run because HALT blocks every GPU lease: hg9 exact, hg9 quick decode, hg9 quick prefill, hg9 ab, hg9 profile, hg9 gpu. exact=true is claimed by construction (indexing/address/unroll/debug-loop only, no FP expression change) but GPU exactness and speed remain unverified until the follow-up gate after recovery; docs/env.md:225 marks G9_RS_FFM_W default 1, status experimental, with the kstats numbers."
+  ],
+  "lessons": [
+   "HALT has blocked every GPU lease since 05:11 UTC; only CPU work (clang compile via hg9 build / hg9 kstats and source/ISA analysis) was possible, so no hg9 exact/quick/ab number exists and the ticket is blocked rather than done.",
+   "Ticket DEC-02's clang-17 premise is stale on this rig: clang 23 trunk already had k_ffn 31,776-35,568 B with 0 VSPILL/0 scratch and k_ffm active FM1/FM2 0 VSPILL; T-105/spec:96 retarget DEC-02 to default k_ffm because G9_RS_FFM defaults to 1 (k_ffn only runs with G9_RS_FFM=0 and the Q8_0 MTP head).",
+   "Scalar wave indexing (readfirstlane(tid/64)) plus recomputing the FM=3 down base at its use (ffn_no_hoist) removed all VGPR spills and scratch from k_ffm (was 2-6 VSPILL / 12-24 B scratch on three FM3 variants) and cut code 3-5 %; the NW=0 switch arm still shows the old FM3 2 VSPILL/12 B scratch, confirming the toggle works.",
+   "k_ffn fits 32 KB by moving down-phase (column,row-group) mapping to an LDS table (removing runtime integer-division expansions including FP reciprocal/cvt helpers), rolling the kq_sb_r sub-block loop, making strides uint32, and keeping debug counter loops rolled; 29,316-32,048 B, all 0 VSPILL/0 scratch.",
+   "A k-outer / column-inner rewrite of fm_kq and fm_q6 added +2.6 to +5.5 KB code and raised SGPR spills from 57 to 128 (FM3) with no VGPR spill gain; backed out. Rolling q6k_blk_r's h loop made dynamic w[] indexing and 224 B scratch spills (+2 KB code); backed out. Do not repeat those loop nestings.",
+   "`hg9 kstats` printing 0 kernels is the known bare-llvm-readelf bug; parse build/kstats.co with forge.profiler.kstats and the absolute $ROCM_PATH/llvm/bin/llvm-readelf, comparing code/vgpr/vspill/sgpr/sspill/scratch/lds."
+  ],
+  "follow_ups": [
+   {
+    "title": "Gate DEC-02 G9_RS_FFM_W after HALT clears",
+    "kind": "code",
+    "lane": "decode",
+    "exact": true,
+    "expected_gain_pct": 0.4,
+    "confidence": 0.4,
+    "cost": "S",
+    "files": [
+     "src/models/qwen4-35b-a3b/qwen4_rsplit.inc",
+     "docs/env.md"
+    ],
+    "seed_branch": "t/DEC-02",
+    "priority": 90,
+    "source": "DEC-02",
+    "why": "Branch t/DEC-02 (4549f40) makes default k_ffm use the scalar wave index and removes the FM3 down-base spill, and brings every k_ffn variant under the 32 KB instruction cache (kstats: k_ffm FM1 21,048-21,864 B, FM3 26,348-27,528 B, 0 VSPILL/0 scratch on all 12; k_ffn 29,316-32,048 B, 0 VSPILL/0 scratch), with exactness preserved by construction and CPU mapping/address tests. All GPU checks (hg9 exact/quick/ab) were blocked by /var/lib/study/HALT, so the gate has never run; T-105 caps the expected score gain at 0.2-0.4 %.",
+    "how": "After the owner clears /var/lib/study/HALT and T-140/T-141 pass, in run/wt/DEC-02 (or a fresh worktree from t/DEC-02) run hg9 build; hg9 exact (must pass: widths and greedy code/prose/edit text identical to trunk); hg9 quick decode; hg9 ab once (second pair if near +0.5 %). Also run hg9 quick decode or hg9 ab with G9_RS_FFM_W=0 to confirm the old k_ffm path is the slower/spilling arm. If it wins, record the local ms/pass and tok/s in docs/env.md:225 and change status from experimental to default; if it does not win, report no_gain with the numbers and either set the default 0 or drop the branch.",
+    "accept": "hg9 exact passes at every width; gate A/B score >= +0.5 % with no metric down more than 1 %; docs/env.md G9_RS_FFM_W row carries the rig measurement.",
+    "risks": "The change is unmeasured on GPU; code-size/spill reductions may be neutral or slower in practice, and the expected score gain is below the 3 % originally hoped for. FM2<Q4_K/Q5_K> and FM2<Q5_K/Q5_K> still have 2-3 SGPR v_readlane reloads in load-containing loops (no VSPILL/scratch); Q5_K/Q5_K FM3 is blk.40 only and not loaded with --mtp-file. Must wait for HALT recovery; do not run any GPU check before T-140/T-141."
+   }
+  ]
+ }
+}

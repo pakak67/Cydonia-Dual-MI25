@@ -1,0 +1,14 @@
+cmd: /home/user/therock-gfx900/lib/python3.12/site-packages/_rocm_sdk_devel/llvm/bin/clang++ -DG9_GFX900 -DGGML_USE_CPU -DGGML_USE_HIP -DUSE_PROF_API=1 -D__HIP_PLATFORM_AMD__=1 -D__HIP_ROCclr__=1 -I/home/user/helios900/helios-g9/run/wt/T-157/src/core -I/home/user/helios900/helios-g9/run/wt/T-157/src/kernels -I/home/user/helios900/helios-g9/run/wt/T-157/src/models/qwen3.8-27b -I/home/user/helios900/helios-g9/run/wt/T-157/src/models/qwen4-35b-a3b -I/home/user/helios900/helios-g9/run/wt/T-157/src/models/inkling-2-mini -I/home/user/helios900/helios-g9/run/wt/T-157/src/models/qwen3-embed -I/home/user/helios900/helios-g9/run/wt/T-157/src/text -I/home/user/helios900/helios-g9/run/wt/T-157/third_party/llama.cpp/ggml/include -I/home/user/helios900/helios-g9/run/wt/T-157/third_party/llama.cpp/include -I/home/user/helios900/helios-g9/run/wt/T-157/third_party/llama.cpp/common -I/home/user/helios900/helios-g9/run/wt/T-157/third_party/llama.cpp/ggml/src -I/home/user/helios900/helios-g9/run/wt/T-157/third_party/llama.cpp/ggml/src/ggml-cuda -I/home/user/helios900/helios-g9/run/wt/T-157/third_party/llama.cpp/ggml/src/../include -I/home/user/helios900/helios-g9/run/wt/T-157/third_party/llama.cpp/src/../include -O3 -DNDEBUG -std=gnu++17 --offload-arch=gfx900 -fPIC -O3 -Wno-unused-result -Wno-unused-function -Wno-pass-failed -x hip --cuda-device-only --no-gpu-bundle-output -o /home/user/helios900/helios-g9/run/scratch/T-157/gemm.co /home/user/helios900/helios-g9/run/wt/T-157/src/kernels/gemm.hip
+rc: 0
+seconds: 22.1
+stdout:
+
+stderr:
+/home/user/helios900/helios-g9/run/wt/T-157/src/kernels/gemm.hip:902:82: warning: the 'amdgpu_num_vgpr' attribute is deprecated; use 'amdgpu_waves_per_eu' instead [-Wdeprecated-declarations]
+  902 | __global__ void __launch_bounds__(256) __attribute__((amdgpu_waves_per_eu(2, 2), amdgpu_num_vgpr(128)))
+      |                                                                                  ^
+/home/user/helios900/helios-g9/run/wt/T-157/src/kernels/gemm.hip:1105:82: warning: the 'amdgpu_num_vgpr' attribute is deprecated; use 'amdgpu_waves_per_eu' instead [-Wdeprecated-declarations]
+ 1105 | __global__ void __launch_bounds__(256) __attribute__((amdgpu_waves_per_eu(2, 2), amdgpu_num_vgpr(128)))
+      |                                                                                  ^
+2 warnings generated when compiling for gfx900.
+

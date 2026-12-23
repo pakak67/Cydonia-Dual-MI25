@@ -1,0 +1,11 @@
+{
+ "type": "object",
+ "required": ["ok", "problems"],
+ "properties": {
+  "ok": {"type": "boolean"},
+  "problems": {"type": "array", "maxItems": 60, "items": {
+   "type": "object", "required": ["file", "problem", "fix"],
+   "properties": {"file": {"type": "string", "maxLength": 80}, "problem": {"type": "string", "minLength": 10, "maxLength": 900}, "fix": {"type": "string", "minLength": 5, "maxLength": 900}}
+  }}
+ }
+}

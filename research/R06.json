@@ -1,0 +1,226 @@
+{
+ "scout": "R06",
+ "summary": "MI-Scream has no kernel that is evidenced faster than the fork's same-job gfx900 kernel; the fork has already superseded the ideas or ruled them out. Its README's DP4A premise is false: the gfx900 build is HIP and p100_compat.h's vmad/xmad asm is behind __CUDA_ARCH__, so every dp4a_x call compiles to fnx_dp4a_c (scalar byte products), and dense.cuh's per-T xmad/vmad/compiler masks are inert. k_hc is 38.7 us at T=1 and 66.4 us at T=3 (exact ssp; 61.8 us float ssp) in hc_bench at 125 W on PER720, while fork k_q4_hcf is 29.1 us/call at nt=1 (rolled, 0 spills) and k_hcw/k_hcx/k_hcfn use packed 16-bit dots, 110-128 VGPRs and no spills. k_q8s averages 47.8 us/dispatch (mixed shapes) versus fork mv9's single-read fp32-MAC kernel (0 spills, 3.6-19.2 KB; 16-col Q6_K lm head 1141 us vs ~3900 us). Fork k_ffn/k_ffm fuse router+experts+shared+exchange in 64-block launches and keep Q6_K's 210-byte block instead of MI-Scream's P100 106-byte half-block repack. MI-Scream's 4-block-per-head k_gdn_core is the split fork measured and dropped (1.3% slower decode, 5c1b0aa). k_ring averages 23.5 us/dispatch; fork's k_ts_sum uses 8 parallel blocks and G9_TS_G gave +1.7% decode. Host settings: MI-Scream relies on kernel cmdline intel_iommu=on iommu=pt pcie_aspm=off (RAM->card 1.25->3.4 GB/s on its box), ulimit -c 0, avoiding GPU_MAX_HW_QUEUES=16, 100 ms host-thread spin, NUMA off (no gain), and kernel copies only for event-dependent staging. On this machine those cmdline flags are absent and card IOMMU groups are DMA-FQ, but rig host<->device rates are already 6.9-14.1 GB/s, fork's row split uses host buffers (no peer writes), and reboots are restricted; fork already sets core=0/memlock, GPU_FORCE_BLIT_COPY_SIZE=64, HSA_USERPTR_FOR_PAGED_MEM=0, spins 2 ms in TsWorker, uses kernels for small exchanges and the copy engine for large ones. One fork weakness surfaced: k_hcw launches 60 blocks and runs up only on blocks 0..31, leaving blocks 32..59 half-idle and 4 CUs unused, while MI-Scream spreads H_UPS=64 over 64 blocks. Ticket R06-1 proposes a profiled, KLD-gated 64-block up-split (2 lanes/row or 32-row repack); expected ~1.5% score if half of the ideal ~25% k_hcw cut survives.",
+ "findings": [
+  {
+   "claim": "MI-Scream's README and kernel comments claim gfx900 has DP4A, but its gfx900 build never uses a dot instruction: p100_compat.h's vmad/xmad asm blocks are guarded by __CUDA_ARCH__ and fall back to fnx_dp4a_c (four scalar signed-byte products), so every dp4a_x call in dense.cuh and hc.cuh compiles to the C form on HIP, and the per-window xmad/vmad/compiler masks in dense.cuh are inert on gfx900.",
+   "evidence": [
+    "run/ref/mi-scream/README.md:68: 'gfx900 has the DP4A int8 dot product and the P100 has none'",
+    "run/ref/mi-scream/engine/p100_compat.h:23-31 and 34-55: fnx_dp4a_vmad/xmad asm only under #if defined(__CUDA_ARCH__), else return fnx_dp4a_c(a,b,c); 58-62 maps __dp4a to those functions",
+    "run/ref/mi-scream/build.sh:15-16: -x hip --offload-arch=gfx900 ... -DFNX_HIP=1 (no __CUDA_ARCH__)",
+    "run/ref/mi-scream/engine/src/dense.cuh:49-60: q8s_x/q8s_tc select xmad/vmad/compiler per T, but kernels.cu:79 calls __dp4a only in the non-FNX_DP4A_FORMS branch, so all forms go through p100_compat.h's fallback",
+    "run/ref/mi-scream/docs/gfx900-profiling.md:447: 'gfx900 has no dot4, so the integer dots are emulated in exact int32'",
+    "sources/digests/rig-facts.md:32: 'No dp4a (v_dot4) ... An int8 dot product costs about six instructions. MI-Scream's README says gfx900 has DP4A; it does not.'"
+   ],
+   "kind": "read in source",
+   "confidence": 0.96,
+   "applies_to_gfx900": true,
+   "effect": "MI-Scream's dense (k_q8s) and HC (k_hc) kernels have an instruction-count disadvantage; the fork's g9_sdot4 (SDWA v_mul_i32_i24 + v_add3) and packed v_pk_mad_u16/fp32-MAC paths are the right gfx900 answer. Do not port k_q8s/k_hc as written."
+  },
+  {
+   "claim": "For the same HC-mixer job at nt=1 the fork's kernel is faster than MI-Scream's k_hc: fork k_q4_hcf measures 29.1 us/call after rolling (33.7 before) with 0 spills, and k_hcw<1..4> has 110-113 VGPRs and no spills (16.6-20.0 KB code), while MI-Scream's k_hc is 38.7 us at T=1 and 66.4 us at T=3 (exact ssp; 61.8 us float ssp) in its own hc_bench at 125 W. MI-Scream needs 320 threads/128 VGPRs/one 320-thread block per CU, 64-block grid and 112 down shares walked over 64 blocks; the fork uses 512 threads (8 waves), 60 blocks, packed 16-bit dots, rolled loops and g9_code_pf/g9_lsync.",
+   "evidence": [
+    "run/ref/mi-scream/docs/gfx900-profiling.md:338: after row T=1 38.7 us, T=3 61.9 us (float ssp build); README.md:52-60: 320-thread block, 128 VGPRs, zero spill, 66.4 us at T=3 (exact ssp)",
+    "run/ref/mi-scream/engine/src/hc.cuh:21-43,178-179: H_RG=4/H_TPRU=8, 320 threads, launch_bounds(H_DT,1), H_BLOCKS=112; 223-242 exact double ssp reduction",
+    "engine commit 51f5b40: k_q4_hcf 33.7 -> 29.1 us a call; no-draft decode 86.5 -> 88.3 tok/s",
+    "engine commit 1fdca6f: G9_HCF_XF activations-before-weights/up-after-barrier arrival: hc norm 14.4 -> 10.0 us, no-draft decode 91.6 -> 95.8 tok/s",
+    "engine commit bc08083: k_hcw<1..4> 512 threads, 110-113 VGPRs, no spills, 16.6/17.8/19.0/20.0 KB code; qwen4_mixn.inc:290-298,373",
+    "engine commit 004955d: k_hcfn rolled column loops 24-68 KB -> 17 KB, MTP code 144.2 -> 147.5 tok/s"
+   ],
+   "kind": "reported by others",
+   "confidence": 0.86,
+   "applies_to_gfx900": true,
+   "effect": "No ticket to port k_hc. Numbers are from two different MI25 machines/caps (MI-Scream 2xMI25 125 W PER720; fork 2xMI25 250 W author box), so the controller should re-measure; the read-in-source reasons (C-fallback dots, packed 16-bit dots, rolled code, no-spill geometry) explain the gap."
+  },
+  {
+   "claim": "MI-Scream's exact-sum ssp makes k_hc slower, not faster: the serial FP64 chain measured 127.6 us at T=3 (decode 79.65 vs 90.83 tok/s for the float-ssp arm), and the lane-parallel exact reduction only brought it to 66.4 us vs 61.8 us for float ssp. The fork's HC kernels already use a fixed-order float reduction per kernel variant and gate bit-identical outputs, so there is no speed reason to adopt it.",
+   "evidence": [
+    "run/ref/mi-scream/README.md:54-62: exact-sum serial FP64 127.6 us; lane-parallel exact sum 66.4 us at T=3; float-ssp row split 61.8/61.9 us",
+    "run/ref/mi-scream/docs/scream-qwen4-gfx900.md:724-725: serial FP64 chain on 'a card whose FP64 rate is a sixteenth of its FP32'; 736-739 table 142.6 -> 66.4 us, decode 79.77 -> 92.5 tok/s",
+    "run/ref/mi-scream/engine/src/hc.cuh:223-242: one warp per row over r2[T][H_SL], five-step double shuffle tree"
+   ],
+   "kind": "reported by others",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "Keep the fork's float block sums/reductions. If determinism across block sizes is ever required, the exact warp-tree adds 4.6 us/call at T=3 over float ssp on another MI25; it is not a speed candidate."
+  },
+  {
+   "claim": "MI-Scream's Q8_0 dense kernel k_q8s is not faster than the fork's gfx900 matvecs: its traced average is 47.8 us per dispatch (702.8 ms / 14,692 calls including k_q8s_ab) on the 79.3 tok/s build, it runs 256 threads with 1/2/4 rows a warp and attempts xmad/vmad forms that are inert on HIP; the fork's k_mv9 converts Q8_0 weights to fp32 once per superblock and does one v_mac_f32 per weight and column against scalar unpacked activations, with 0 VGPR spills and 3.6-19.2 KB code, giving 49/55/83 us for 6144x2048 at 5/8/16 columns, 24/30/51 us for 2048x2048, 51/60/94 us for an attention layer's five matrices, and 1141 us for the 16-column Q6_K lm head (was ~3900 us).",
+   "evidence": [
+    "run/ref/mi-scream/docs/gfx900-profiling.md:257: k_q8s + k_q8s_ab 702.8 ms, 29.7%, 14,692 calls (163.0/6,924 = 23.54 us for k_ring is separate); arithmetic 702.8 ms/14,692 = 47.84 us",
+    "run/ref/mi-scream/engine/src/dense.cuh:6,79-208,210-214: Q8S_THREADS=256, q8s_block with dp4a_x, k_q8s",
+    "run/ref/mi-scream/engine/src/kernels.cu:73-81: dp4a_x uses fnx_dp4a_xmad/vmad/c; all three are fnx_dp4a_c under HIP (p100_compat.h:23-56)",
+    "engine commit 5a5d470: mv9 Q8_0/BF16/Q6_K lm-head microbench us table, 0 VGPR spills, 0 scratch, 3.6-19.2 KB code; bit-identical; Q8_0 used from 5 columns on (3 below 64 row groups)",
+    "engine/src/kernels/mv_gfx900.hip:1-9,139-189,227-267: Q8_0 v4 fp32-MAC design and k_mv9; 269-425 Q6_K lm head k_lm9"
+   ],
+   "kind": "reported by others",
+   "confidence": 0.82,
+   "applies_to_gfx900": true,
+   "effect": "No ticket for k_q8s. Caveat: MI-Scream's 47.8 us is a mixed-shape average at 125 W and the fork microbench is at 250 W; the per-instruction design difference (C-fallback int8 dots vs fp32 MAC with scalar activations) is not shape-dependent."
+  },
+  {
+   "claim": "MI-Scream's expert-row path is not competitive with the fork's fused 64-block FFN kernels: k_moe_rows_w + k_moe_rows_d average 39.7 us per dispatch (274.7 ms / 6,924) and inherit P100's 32-lane warp layout and 106-byte Q6_KH half-block repack (a 1,696-byte row = 26.5 64-byte lines), a repack justified by P100's 48 KB LDS that MI-Scream itself notes is unmeasured and misaligned on a 64 B-line/64 KB-LDS gfx900. The fork runs a layer's router, routed+shared experts and exchange in one 64-block launch (k_ffn/k_ffm), keeps Q6_K one 210-byte block a row (v4 tail), uses packed 16-bit dots and L2-ordered expert repeats: k_ffn 78 us/layer at one column, k_ffm 3/4/5 columns 122.6/151.5/157.8 us/layer, 1-column FFN 2.47 ms/pass.",
+   "evidence": [
+    "run/ref/mi-scream/docs/gfx900-profiling.md:258: k_moe_rows_w + _d 274.7 ms, 11.6%, 6,924 calls; arithmetic 274.7/6,924 = 39.67 us",
+    "run/ref/mi-scream/engine/src/p100_moe_rows.cuh:386-400,414-501: 32-lane row kernel, FNX_ROWS_W layout; docs/scream-qwen4-gfx900.md:683-701: P100 T_Q6_KH repack for 48 KB LDS, gfx900 has 64 KB LDS and 64 B line, two candidates unmeasured",
+    "engine/src/models/qwen4-35b-a3b/qwen4_rsplit.inc:1-10: k_ffn fuses router, experts, shared and exchange in 64-block launch; qwen4_rsplit.inc:256-... k_ffn<Q4_K/Q5_K/Q6_K>",
+    "engine commit 67210a6: k_ffn 85 -> 78 us/layer one column, decode 93.4 -> 95.0 tok/s; env.md:205: Q6_K keeps one 210-byte block a row",
+    "engine commit 518386d: k_ffm FFN ms/pass 1 col 2.47, 2 3.58, 3 4.49, 4 5.11, 5 5.87; commit f5e4c4b: k_ffn 3/4/5 cols 128.9/164.2/177.5 -> 122.6/151.5/157.8 us/layer"
+   ],
+   "kind": "reported by others",
+   "confidence": 0.8,
+   "applies_to_gfx900": true,
+   "effect": "No ticket to port MI-Scream row kernels or its Q6_KH repack."
+  },
+  {
+   "claim": "MI-Scream's 4-blocks-per-v-head GDN kernel is the design the fork already measured and dropped: k_gdn_core uses GDN_Q=4 blocks of 128 threads per head (512 threads total across four blocks) with an atomic counter and the last block performing the gated RMS norm from global scratch, averaging 36.3 us per call in MI-Scream's trace (90.1 ms / 2,484). The fork's k_gdn_head is one 512-thread block per v head keeping the head in registers/shared memory, and commit 5c1b0aa measured the 4-block split with last-block atomic as identical output but ~1.3% slower decode (UD 38.6 -> 38.1, Huihui 35.3 -> 34.8 tok/s); state prefetch alone took k_gdn_head 20.9 -> 19.7 us/call (d6d69f0).",
+   "evidence": [
+    "run/ref/mi-scream/engine/src/gdn_core.cuh:17-20: GDN_Q=4, GDN_QC=HS/4, GDN_THREADS=GDN_QC*4=128; 30, 193-199 last block via atomicAdd then norm; 141-143 rolled T loop",
+    "run/ref/mi-scream/docs/gfx900-profiling.md:261: k_gdn_core 90.1 ms, 3.8%, 2,484 calls; 90.1/2,484 = 36.27 us",
+    "engine/src/models/qwen3.8-27b/qwen35.hip:246-256,411-419: k_gdn_head one 512-thread block per v head, 8 launches -> 1",
+    "engine commit 5c1b0aa: 'Measured and dropped: k_gdn_head columns split over 4 blocks a head (last block by atomic counter): identical output but ~1.3 % slower decode'",
+    "engine commit d6d69f0: k_gdn_head state prefetch bit-identical, 20.9 -> 19.7 us a call"
+   ],
+   "kind": "reported by others",
+   "confidence": 0.88,
+   "applies_to_gfx900": true,
+   "effect": "Rule out porting k_gdn_core's block split. The d6d69f0 hardware is not named in the commit; the 5c1b0aa A/B is on the fork author's box, so confirm on this rig if the GDN head is ever revisited."
+  },
+  {
+   "claim": "MI-Scream's fused router k_router_route is not shown faster than the fork's router path: it averages 34.8 us per dispatch (120.6 ms / 3,462) and bundles router logits, top-8 selection, job building and shared-expert q8s blocks in 256 threads with 32-lane warp reductions; the fork fuses router+route in k_q4_router (36.5 -> 18.3 us/call, but that A/B is labelled MI50 in commit 282e856, not MI25) and in the row split inside 64-block k_ffn/k_ffm with a BF16 copy of the router rows.",
+   "evidence": [
+    "run/ref/mi-scream/docs/gfx900-profiling.md:260: k_router_route 120.6 ms, 5.1%, 3,462 calls; 120.6/3,462 = 34.84 us",
+    "run/ref/mi-scream/engine/src/moe.cuh:345-420,420-560: k_router_route 256 threads, RR_WPR=2, shared-expert blocks, topk/jobs/cache plan",
+    "engine commit 282e856: k_q4_router 36.5 -> 18.3 us a call, followed by 'Measured (MI50 ...)' for its end-to-end A/B",
+    "engine/src/models/qwen4-35b-a3b/qwen4_rsplit.inc:184-255: ffn_router/ffn_route in k_ffn with B16 BF16 copy; qwen4_dec.inc:867-917 k_q4_router"
+   ],
+   "kind": "derived",
+   "confidence": 0.55,
+   "applies_to_gfx900": true,
+   "effect": "No ticket. The only 18.3 us number is from MI50; the structural evidence (g9_sum64/DPP reductions, BF16 router rows, single fused launch) points the same way, so a MI25 A/B is only needed if R01's decode map makes the router a top item."
+  },
+  {
+   "claim": "MI-Scream's cross-card exchange is slower than the fork's: k_ring averages 23.54 us per dispatch (163.0 ms / 6,924; 6.9% of decode) and uses tagged 64-bit fp16-pair words in pinned host memory with 4..40 blocks (grid formula max(4, min(40, (T*NP/NCARD+255)/256))). The fork's row split also goes through pinned host memory with no P2P, but k_ts_sum spreads a decode token's 2048-float sum over 8 blocks of 256 (G9_TS_G=256) and stays fp32/bit-exact; G9_TS_G alone improved decode 92.4 -> 94.0 tok/s, i.e. ~0.184 ms/token, or ~4.6 us saved per 2048-float sum if there is one per layer (40/token) -- a derived estimate that puts the fork's per-exchange latency well below MI-Scream's 23.5 us.",
+   "evidence": [
+    "run/ref/mi-scream/docs/gfx900-profiling.md:259: k_ring 163.0 ms, 6.9%, 6,924 calls; 163.0/6,924 = 23.54 us",
+    "run/ref/mi-scream/engine/src/kernels.cu:924-983: k_ring fp16 pair + 32-bit tag in one 64-bit word; 1738-1770: ring_sum grid formula and k_ring/k_ring_a2a/k_ring_a2a_push",
+    "engine/src/models/qwen3.8-27b/tsplit.inc:9-11,17-45: host-memory all-reduce, k_ts_sum; 316-342: dispatching k_ts_sum with G9_TS_G=256, up to 8 blocks",
+    "engine/docs/env.md:204: G9_TS_G 256, 8 parallel PCIe round trips, row split decode 92.4 -> 94.0 tok/s; engine commit 9c49ab8",
+    "engine/src/models/qwen3.8-27b/tsplit.inc:47-75,77-151,217-360: TsComm/host pinned buffers, k_ts_sum_own, k_ts_suml (fp16 only for long sums)"
+   ],
+   "kind": "derived",
+   "confidence": 0.6,
+   "applies_to_gfx900": true,
+   "effect": "No ticket to port k_ring's tagged fp16 words: it would round decode exchanges the fork keeps exact, and its measured latency is higher. The 4.6 us/call derived from G9_TS_G depends on one sum per layer; flag as an estimate."
+  },
+  {
+   "claim": "MI-Scream relies on host kernel limits that are not active on this machine but whose measured benefit may not transfer: its GUIDE and hip-gfx900 README require kernel cmdline 'intel_iommu=on iommu=pt pcie_aspm=off' for RAM->card copies 1.25 -> 3.4 GB/s. This machine's /proc/cmdline contains none of those parameters; both MI25 IOMMU groups are type DMA-FQ (not identity) and pcie_aspm policy is 'default'. Yet rig measurements show host->device 6.90/7.08 GB/s on GPU0 (x8) and 13.51/14.13 GB/s on GPU1 (x16), already above MI-Scream's post-fix 3.4 GB/s, and the fork's row split uses pinned host buffers (no peer memory writes), so translated IOMMU is harmless; reboots are limited to card failures by the directive.",
+   "evidence": [
+    "run/ref/mi-scream/docs/GUIDE.md:49-52 and hip-gfx900/README-gfx900.md:36-37: kernel cmdline intel_iommu=on iommu=pt pcie_aspm=off, RAM->card 1.25 -> 3.4 GB/s; ulimit -c 0",
+    "command: cat /proc/cmdline -> BOOT_IMAGE=/vmlinuz-7.0.0-48-generic ... (no intel_iommu/iommu=pt/pcie_aspm); sysfs iommu_group/type for 0000:06:00.0 and 0000:09:00.0 = DMA-FQ; /sys/module/pcie_aspm/parameters/policy = [default] performance powersave powersupersave",
+    "results/host.json:13-33,50,56,60: cards on NUMA0, path_width 8/16, power cap 150 W, cmdline '', amdgpu aspm -1, policy default",
+    "sources/digests/rig-facts.md:11-12: host to device / device to host 6.90/7.08 and 13.51/14.13 GB/s; with copy engine off 5.70/6.48 GB/s host to device",
+    "run/ref/mi-scream/engine/src/model.cpp:92-117,166-172: identity-IOMMU check required only when !FNX_HOSTRING; build.sh:11 sets -DFNX_HOSTRING=1",
+    "engine/src/models/qwen3.8-27b/tsplit.inc:9-11,258-294: fork's all-reduce goes through pinned host memory, no peer copies"
+   ],
+   "kind": "measured",
+   "confidence": 0.93,
+   "applies_to_gfx900": true,
+   "effect": "Record as a host finding/possible operator action, not a campaign ticket: the cmdline cannot be changed without a reboot, current measured copy rates already exceed MI-Scream's post-fix number, and fork's row split already avoids peer writes. A future reboot could A/B pcie_aspm=off/iommu=pt only if prefill exchange or host-KV copies become the bottleneck."
+  },
+  {
+   "claim": "MI-Scream's other host tricks are either already in the fork or measured neutral/dead on gfx900: it spins the second card's host thread up to FNX_POOL_SPIN_MS=100 ms because a sleeping thread wakes 50-100 us late; it leaves FNX_NUMA_RING and FNX_NUMA_EXPERTS off (no measurable gain); FNX_P100_DMA=1 (copy-engine miss path) hangs gfx900; GPU_MAX_HW_QUEUES=16 fails with HSA out of resources; rocprofv3 works but rocprof-compute refuses gfx900, and kernel tracing deadlocks the prompt-path ring unless the engine is a clean-exit copy. The fork already spins 2 ms in TsWorker, sets GPU_FORCE_BLIT_COPY_SIZE=64 and HSA_USERPTR_FOR_PAGED_MEM=0 in device.h, passes --ulimit core=0 and unlimited memlock in scripts/run.sh, and has both cards on NUMA node 0.",
+   "evidence": [
+    "run/ref/mi-scream/docs/SWITCHES.md:158,162,169-170: FNX_POOL_SPIN_MS=100 (sleep wakes 50-100 us later); FNX_HC_F16 -7%; FNX_NUMA_EXPERTS/RING no gain",
+    "run/ref/mi-scream/engine/src/engine_common.cu:137-142: host spin comment and env_int(FNX_POOL_SPIN_MS,100); docs/GUIDE.md:74-77: P100_DMA hangs, GPU_MAX_HW_QUEUES=16 HSA error, rocprofv3 deadlocks prompt ring",
+    "run/ref/mi-scream/docs/gfx900-profiling.md:27-35,114-124,230-234: rocprofv3 1.5.2 works, rocprof-compute refuses gfx900, _Exit prevents CSV, MemoryMax=140G needed for load",
+    "engine/src/models/qwen3.8-27b/tsplit.inc:383-401: TsWorker spins 2 ms then cv wait; commit b3aadab turned G9_RS_BAL spin off default (flat in 1216-034729)",
+    "engine/src/core/device.h:15-37: GPU_FORCE_BLIT_COPY_SIZE=64 and HSA_USERPTR_FOR_PAGED_MEM=0 default logic; engine/scripts/run.sh:13: --ulimit core=0 --ulimit memlock",
+    "results/host.json:13,26 and command cat /sys/class/... iommu_group/type: both cards NUMA 0, DMA-FQ"
+   ],
+   "kind": "read in source",
+   "confidence": 0.88,
+   "applies_to_gfx900": true,
+   "effect": "No ticket; list as already-covered host settings. The only unverified fork default is the 2 ms spin vs MI-Scream's 100 ms, but fork's own spin A/B was flat and decode posts every few ms."
+  },
+  {
+   "claim": "The copy-strategy difference resolves in the fork's favour for its workload: MI-Scream replaced SDMA with GPU kernels for prompt expert staging because a copy-engine copy waiting on another stream's event crawls on gfx900 (prefill 37 s -> 8.4 s), with FNX_STAGE_COPY default 'batch 6'. The fork already keys on both failure modes: GPU_FORCE_BLIT_COPY_SIZE=64 makes <=64 KB host-device copies shader blits so ROCm's >16 KB SDMA path does not stall a busy stream ~2 ms, G9_RS_DMA uses kernels below 128 KiB and the copy engine for larger exchanges on the same stream, and commit ca08cd4 notes a kernel writes host memory at a third of the link rate. For Qwen4 all experts are resident, so MI-Scream's staging path has nothing to stage on this model.",
+   "evidence": [
+    "run/ref/mi-scream/hip-gfx900/README-gfx900.md:15-18: prefill.cu HIP path copies expert stage by GPU kernels (copy-engine copy waiting on another stream event crawls; 37 s -> 8.4 s)",
+    "run/ref/mi-scream/engine/src/prefill.cu:756-790: FNX_STAGE_COPY modes sdma/kick/kernel/batch, default batch 6",
+    "run/ref/mi-scream/docs/scream-qwen4-gfx900.md:205-209,302: FNX_STAGE_COPY stages only missing experts; Qwen4 has 0 of 10,240 in RAM, so moot",
+    "engine/src/core/device.h:15-18 and commit 1749b3b: ROCm sends >16 KB copies via SDMA which stalls a busy stream ~2 ms; blit threshold 64 KB",
+    "engine/src/models/qwen4-35b-a3b/qwen4_rsplit.inc:1123-1150: G9_RS_DMA threshold; engine/docs/env.md:201",
+    "engine commit ca08cd4: large row-split exchanges use the copy engine because a kernel writes host memory at a third of the link's rate"
+   ],
+   "kind": "read in source",
+   "confidence": 0.86,
+   "applies_to_gfx900": true,
+   "effect": "No ticket for a kernel-vs-SDMA change; both projects found the same gfx900 copy-engine stall and the fork's blit threshold plus DMA threshold already cover small and large copies."
+  },
+  {
+   "claim": "MI-Scream's prefill kernels do not provide an evidenced win over the fork's prefill path: its whole-model prefill is 1,162 tok/s at 4K on 2xMI25 at 125 W (1,521 tok/s at 150 W in the README's summary), built from P100-derived prompt kernels (k_hcb_prep/prep4/lo/mixinj/mix_h, p100_moe/p100_iq_gemm) whose DP4A dots also fall back to the C form on HIP; the fork's Wave 8/9 prefill uses rocBLAS fp16 GEMMs, packed 16-bit mmqk_pk experts and split-token mixers, reaching pp4096 1,803 tok/s and pp8192 1,742 tok/s on 2xMI25 at 250 W (0ba9018/0e6b139). The caps differ, so this is a source-level no-win, not an equal-cap measurement.",
+   "evidence": [
+    "run/ref/mi-scream/README.md:13-19,68-69: 4K prefill 1,162 tok/s at 125 W; matched 150 W summary 1,521 tok/s; prefill clock-bound",
+    "run/ref/mi-scream/engine/src/prefill.cu:119-290: k_hcb_prep/prep4/lo/mixinj/mix_h prompt HC kernels; p100_moe.cu / p100_iq_gemm.cuh prompt expert kernels; p100_compat.h fallback applies",
+    "run/ref/mi-scream/docs/scream-qwen4-gfx900.md:683-701: P100 Q6_KH packing is wrong for gfx900 64 KB LDS/64 B line",
+    "engine commit 0e6b139: pp2048 1291/1715/1901, pp4096 1205/1621/1803, pp8192 1182/1573/1742 tok/s (Wave8 / before / with G9_HC_PF, 2xMI25 250 W)",
+    "engine commit 0ba9018 and docs/env.md:103-107: G9_GEMM_F16/GEMM_KC/GEMM_HK fp16 prefill GEMMs on gfx900; b51577b mmqk_pk packed 16-bit MoE prefill"
+   ],
+   "kind": "reported by others",
+   "confidence": 0.62,
+   "applies_to_gfx900": true,
+   "effect": "No ticket to port MI-Scream prefill kernels. A same-cap prefill A/B is already R02's question; MI-Scream's kernels are P100-derived and use the same C-fallback dots."
+  },
+  {
+   "claim": "There is one concrete fork weakness exposed by MI-Scream's HC layout: fork k_hcw launches 60 blocks (512 threads = 8 waves, 4 SIMDs) with down on blocks 0..59 and up only on blocks b < Q4_E/64 = 32, so blocks 0..31 carry 4 down + 4 up waves while blocks 32..59 carry only down waves (then peer inject/return) and 4 of MI25's 64 CUs are idle; MI-Scream's k_hc puts H_UPS=N/32 = 64 up shares over a 64-block grid so every block shares the up half. In the fork's v4 layout a block's 64 channels match a 64-row Q8 superblock, so splitting the up half into 64 blocks needs either a 32-row repack or 2 lanes per row; only the 2-lane (or repacked 32-channel) form shortens the per-SIMD up wave, because a 6-wave block of full-cost waves still puts two waves on two of four SIMDs.",
+   "evidence": [
+    "engine/src/models/qwen4-35b-a3b/qwen4_mixn.inc:382-383,460-494,611-613: up = b < Q4_E/64 (32), 32 up blocks x 4 waves; blocks 32..59 branch to peer and return (467-468,536-538)",
+    "engine/src/models/qwen4-35b-a3b/qwen4_host.inc:126-129: k_hcw launched <<<60,512>>>; 156-158 k_q4_hcf only for output mixer",
+    "run/ref/mi-scream/engine/src/hc.cuh:30,309-325,415-418,502-515: H_UPS=N/32=64 up shares over grid~64 blocks; H_TPRU=8 lanes a column, 32 columns a share, all 4 streams per lane loop",
+    "run/ref/mi-scream/docs/gfx900-profiling.md:272: '174 launches a round'; README.md:46,52-60: k_hc 30.2% of decode, 81 calls a token",
+    "engine commit bc08083 and env.md:81: k_hcw 512 threads, 110-113 VGPRs, no spills; 29.1 us/call k_q4_hcf at nt=1 (51f5b40)",
+    "engine/src/models/qwen4-35b-a3b/qwen4_mixn.inc:630-641: k_hcx needs its own arrival counter because a counter off a multiple of gridDim hangs; k_hcw at 533 shares g9_hcfn_arrive with the 60-block k_hcfn"
+   ],
+   "kind": "derived",
+   "confidence": 0.78,
+   "applies_to_gfx900": true,
+   "effect": "Proposed as ticket R06-1: profile k_hcw phases first (G9_HCF_TS=2), then a KLD-gated 64-block up-split experiment; expected score gain ~1.5 % if half of the ideal ~25 % k_hcw reduction survives."
+  }
+ ],
+ "tickets": [
+  {
+   "id": "R06-1",
+   "title": "k_hcw: 64-block up half with two lanes a row (or 32-row repack), KLD-gated",
+   "kind": "code",
+   "lane": "decode",
+   "exact": false,
+   "expected_gain_pct": 1.5,
+   "confidence": 0.32,
+   "cost": "L",
+   "files": [
+    "src/models/qwen4-35b-a3b/qwen4_mixn.inc",
+    "src/models/qwen4-35b-a3b/qwen4_host.inc",
+    "src/core/repack.cpp",
+    "src/core/model.cpp",
+    "docs/env.md"
+   ],
+   "why": "No-draft decode after G9_HCF_XF is 95.8 tok/s = 10.44 ms/token (1fdca6f); there are 81 HC mixer calls a token (51f5b40), and the row-split default sends 80 inject mixers to k_hcw<1> at 60 blocks (qwen4_host.inc:126-129,157-158) plus 1 to k_q4_hcf. At fork's own 29.1 us/call (51f5b40) the 81 calls are ~2.0-2.4 ms = 19-23 % of a token. k_hcw's 512-thread block is 8 waves on 4 SIMDs: blocks 0..31 carry 4 down + 4 up waves, blocks 32..59 carry only 4 down waves and exit after peer inject, and 4 of 64 CUs are idle (qwen4_mixn.inc:382-383,460-494,536-538). MI-Scream's k_hc spreads H_UPS=64 up shares over a 64-block grid (hc.cuh:30,415-418). With 64 blocks each handling 32 channels x 4 streams and 2 lanes per row (each lane 2 of the 4 q8v4 superblocks), the busiest SIMD issues 1 down + 1 half-cost up wave instead of 1 down + 1 full up wave: up to 25 % off k_hcw in an issue-bound model. If half survives HBM/occupancy, 10-12 % off ~20 % of the token = 2.0-2.4 % decode = 1.2-1.5 % of the score (decode 60 %, prefill unaffected). A one-lane 128-thread/block arm is bit-identical but leaves 6 full-cost waves per block, which still gives two SIMDs two waves, so only the 2-lane (rounding) arm can reach the 1.5-wave/SIMD shape.",
+   "how": "1) Measure first, cost S: run a decode/MTP pass with G9_HCF_TS=2 on both cards (the timer is in qwen4_host.inc:104-152 and prints min/mean/max us for yl/down/arrive/grid/lo/end/swap/u.norm/u.yu/u.dots for k_hcw). Stop if u.norm+u.yu+u.dots is under ~30 % of the k_hcw call or if blocks 32..59 are not underloaded; without that evidence the gain does not exist.\n2) Read k_hcw at qwen4_mixn.inc:290-620 and its launchers at qwen4_host.inc:91-153. Keep the down phase on blocks b<60 exactly as now (bx=b%5, by=b/5, s=by/3, p=by%3, NI, wl=lane&3 for bx=4, V4/Q8 superblock loads, red/part layout). Guard norm and down loads/dots with b<60; blocks 60..63 have no down but must execute the same g9_lsync sequence and an arrival at the grid barrier so all 64 blocks advance one generation.\n3) Barrier trap: k_hcw currently uses g9_hcfn_arrive (qwen4_mixn.inc:533-541), which is shared with the 60-block k_hcfn; a counter whose launches have different gridDim breaks target=(a/G+1)*G (k_hcx gives the exact failure at qwen4_mixn.inc:630-641). Add a separate __device__ unsigned long long g9_hcw_arrive (zero-initialised), use gridDim.x=64 only in k_hcw, and keep k_hcfn/k_hcx counters untouched.\n4) Up phase, 2-lane arm: in k_hcw's sw>=4 branch replace up=b<32, c=b*64+lane with 64 blocks: each block b owns 32 channels (c = b*32 + q with q=lane>>1 in wave sw=4+us, us=0..3), and lanes with h=lane&1 each load superblocks j=2h and 2h+1 of that row (2 q8v4_load/hcw_dot calls instead of 4; same q8v4_dot per-superblock arithmetic, combine h=0 and h=1 with a one-bit shfl/dpp add into g). Store gs[q][us][channel] from even lanes; keep the existing sum over the 4 streams in the same shared gs order, then sigmoid/mix/R update/q8_1 output as now for that channel. Because each channel still sums 4 stream entries in the same order but each stream's up dot is (s0+s1)+(s2+s3) instead of ((s0+s1)+s2)+s3, output is not bit-identical: mark exact=false and gate on KLD. If a bit-identical arm is wanted first, use one lane per row with 2 active up waves/block on 64 blocks (32 channels x 4 streams = 128 active threads); it is exact but the wave arithmetic predicts little gain.\n5) Weight layout decision: the fork's Q8_0 v4 superblock is 64 rows x 64 values (17 words/row-lane), so 32 channels per block does not fit a 64-row group. Either (a) add a fork-private 32-row repacked layout for hc_* up weights at load (repack.cpp/model.cpp; only the up tensors, keep down as is), or (b) keep the 64-row superblock and have the block pair for channels [2g*32,2g*32+31] and [2g*32+32,2g*32+63] each read the same superblock: the second read hits L2, but total up weight traffic rises and must be measured. Option (a) is cleaner: pack each 32-channel group so a block's 4 waves load rows q directly; q8v4_dot's arithmetic stays identical.\n6) HcCs swap/peer layout: X.mine/other slots use 64 channels/block today (HC_CAP=8*64+64=576; qwen4_host.inc:205-207, qwen4_mixn.inc:583-605,611-618). Change to 32 channels x 8 columns + 32 injects per block (288 ints; stride 576 still fits 64*576=36864 < 65536). Blocks 32..59 are no longer free for peer inject (they now do up); move peer inject to blocks 60..63, which have no down: each of 4 blocks x 512 threads loops over pt < X.np (<=7) columns of Q4_HC*Q4_E/4 = 2048 float4 (2048 lanes, one pass per column) after their up/barrier point, or split the loop across all blocks with spare lanes. Keep the same __threadfence_system/flag sequence and deadline.\n7) Update hcw_out/A.qo/A.yf/X.mine writers to the 32-channel/64-block index and validate the X.on==1 and X.on==2 (G9_HC_OWN) paths separately; keep old k_hcw under a G9_HC_W-like switch or git revert for A/B.\n8) Acceptance: first confirm the profile in step 1. Then build and run hg9 quick/exact (exact expected to report differences only if the 2-lane arm is on; if the exact arm was chosen it must stay 0); run hg9 ab interleaved and g9-kld: require score +0.5 % or more, no metric down >1 %, decode KLD step within +0.003 and GSM8K within 2 points; report decode and prefill separately. If gain is below noise or KLD moves too far, keep the profile and close as no_gain.",
+   "accept": "G9_HCF_TS=2 profile showing k_hcw up share and block skew before the change; A/B score +0.5 % or more with no metric down >1 %; KLD step <= +0.003 and GSM8K within 2 points for the 2-lane rounding arm; exact mode reports 0 differing columns for the one-lane arm if built; prefill unchanged within noise; same replies/serves checked by the normal gates.",
+   "risks": "The 2-lane up split changes floating association in the HC up dot, so bit-exact tests (check-n) will differ and the KLD gate binds; the repack or L2-sharing of the up weights adds load-time or traffic cost; HcCs swap/peer layout is error-prone (flags, 64-block counter, G9_HC_OWN); if k_hcw is latency-bound rather than SIMD-issue-bound, 64 blocks with half the up work per block may give little; MI-Scream's own k_hc is still 38.7 us at T=1/66.4 us at T=3, so only the fork-specific balance, not MI-Scream's kernel, is the bet.",
+   "priority": 55,
+   "source": "R06",
+   "early": false,
+   "depends": []
+  }
+ ],
+ "open_questions": [
+  "MI-Scream and fork numbers were taken on different MI25 machines and caps (MI-Scream 125 W PER720; fork 250 W author box); same-rig A/B via hg9 is still required for k_hc/k_q4_hcf and for the k_hcw up-split.",
+  "The fork's k_q4_hcf 29.1 us/call is for nt=1 on the hcf path; the default row split uses k_hcw<1> at nt=1, whose isolated per-call time is not stated in the repo. G9_HCF_TS=2 can measure it directly.",
+  "Does k_hcw's busiest SIMD actually serialize one down + one up wave (issue-bound), or do the two waves overlap enough (latency-bound) that the proposed 64-block/2-lane split gains little? The profile in R06-1 answers this before a rewrite.",
+  "The 4.6 us/call saving implied by G9_TS_G (92.4 -> 94.0 tok/s) assumes one k_ts_sum per layer (40/token); confirm the per-token count with G9_PARTS or a trace before comparing exchange budgets.",
+  "The fork commit 5c1b0aa (GDN 4-block split 1.3% slower) and d6d69f0 (19.7 vs 20.9 us) do not name the GPU; verify on this rig before revisiting GDN head partitioning.",
+  "Is MI-Scream's 1,162 tok/s 4K prefill @125 W (1,521 @150 W) slower or faster than the fork at the same 150 W cap on this rig? Different caps prevent a same-machine comparison from the sources alone."
+ ]
+}

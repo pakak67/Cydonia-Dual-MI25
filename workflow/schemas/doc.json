@@ -1,0 +1,9 @@
+{
+ "type": "object",
+ "required": ["files", "changes"],
+ "properties": {
+  "files": {"type": "array", "minItems": 1, "maxItems": 8, "items": {"type": "string"}},
+  "changes": {"type": "array", "minItems": 1, "maxItems": 60, "items": {"type": "string", "minLength": 10, "maxLength": 700}},
+  "unresolved": {"type": "array", "maxItems": 20, "items": {"type": "string", "maxLength": 700}}
+ }
+}

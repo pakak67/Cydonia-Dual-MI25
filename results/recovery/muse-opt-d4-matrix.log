@@ -1,0 +1,43 @@
+=== PRE AER ===
+HALT: absent
+0000:06:00.0 link=8.0 GT/s PCIex16 cap=115000000 aer_cor=0 aer_fat=0 aer_nf=0
+0000:09:00.0 link=8.0 GT/s PCIex16 cap=115000000 aer_cor=0 aer_fat=0 aer_nf=0
+=== UNIT TESTS (CPU) ===
+PASS required: no tool-call-root rule -> empty
+PASS required: an already mandatory rule -> empty
+PASS: 66 checks, 0 failed
+PASS ring rewind: high=2600 -> 2087 rejected after rollback
+Skipping model-backed template checks (pass Muse GGUF path as argv[1])
+PASS: 15 checks, 0 failed
+=== 1. CODE1 PLAIN vs DFLASH2 (chat, -n 256) ===
+[Code1 plain] prefill 208 tokens 2.11 s (98.3 tok/s)   decode 256 tokens 7.28 s (35.2 tok/s)
+[Code1 dflash2] prefill 208 tokens 2.08 s (99.9 tok/s)   decode 256 tokens 3.77 s (68.0 tok/s)
+dflash: 53 cycles, 6.70 drafts and 3.85 accepted a cycle; draft 16.94 ms, verify 54.11 ms a cycle; confidence scale 0.92
+PARITY Code1 plain vs DFlash2: EXACT MATCH
+--- Code1 DFlash2 + DFLASH_GEMM=1 ---
+prefill 208 tokens 2.48 s (83.9 tok/s)   decode 256 tokens 8.65 s (29.6 tok/s)
+dflash: 20 cycles, 10.45 drafts and 5.70 accepted a cycle; draft 167.03 ms, verify 84.62 ms a cycle; confidence scale 0.94
+--- Code1 DFlash2 + P2P_SHORT (G9_RS_P2P=2 G9_RS_P2P_LONG=0) ---
+prefill 208 tokens 2.10 s (99.1 tok/s)   decode 256 tokens 3.76 s (68.1 tok/s)
+dflash: 53 cycles, 6.74 drafts and 3.85 accepted a cycle; draft 17.01 ms, verify 53.92 ms a cycle; confidence scale 0.92
+=== 2. SAMPLED PARITY & SPEED (temp=0.6 top_k=40 seed=7, -n 128) ===
+[Sampled plain] prefill 208 tokens 2.07 s (100.3 tok/s)   decode 128 tokens 3.83 s (33.4 tok/s)
+[Sampled dflash2-topk] prefill 208 tokens 2.12 s (98.3 tok/s)   decode 128 tokens 1.58 s (81.2 tok/s)
+dflash: 19 cycles, 9.42 drafts and 5.74 accepted a cycle; draft 16.41 ms, verify 66.57 ms a cycle; confidence scale 0.92
+PARITY Sampled(temp=0.6,top_k=40) plain vs DFlash2-topk: EXACT MATCH
+=== 3. PROSE1 DFLASH2 (tests plain-decode fallback on low acceptance, -n 256) ===
+prefill 202 tokens 2.11 s (95.8 tok/s)   decode 256 tokens 4.44 s (57.7 tok/s)
+dflash: 69 cycles, 5.12 drafts and 2.72 accepted a cycle; draft 17.05 ms, verify 47.25 ms a cycle; confidence scale 0.96
+=== 4. 8192 & 16384 DFLASH2 (-n 128) ===
+--- 8192 DFlash2 ---
+g9-gen: VRAM 8.2 of 17.2 GB in use
+prefill 8192 tokens 45.82 s (178.8 tok/s)   decode 128 tokens 2.46 s (52.1 tok/s)
+dflash: 27 cycles, 4.78 drafts and 3.19 accepted a cycle; draft 18.15 ms, verify 53.07 ms a cycle; confidence scale 1.04
+--- 16384 DFlash2 ---
+g9-gen: VRAM 8.2 of 17.2 GB in use
+prefill 16384 tokens 94.22 s (173.9 tok/s)   decode 128 tokens 1.72 s (74.5 tok/s)
+dflash: 18 cycles, 8.78 drafts and 6.17 accepted a cycle; draft 18.11 ms, verify 77.26 ms a cycle; confidence scale 0.97
+=== POST AER ===
+HALT: absent
+0000:06:00.0 link=8.0 GT/s PCIex16 cap=115000000 aer_cor=0 aer_fat=0 aer_nf=0
+0000:09:00.0 link=8.0 GT/s PCIex16 cap=115000000 aer_cor=0 aer_fat=0 aer_nf=0

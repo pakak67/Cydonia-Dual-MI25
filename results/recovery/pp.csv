@@ -1,0 +1,6 @@
+trial,commit,cut,mtp,adapt,chunk,mismatches,pp512,pp2048,pp8192
+pp-01,122e279,"1,0:23",auto,default,default,0,668.13,871.32,1024.59
+pp-02,83675a3,"1,0:23",auto,default,512,0,648.72,886.75,983.24
+pp-03,ffa40f9,"1,0:23",auto,default,768,0,667.31,873.13,983.02
+pp-04,1f33de3,"1,0:23",auto,default,1024,0,664.22,873.3,1018.85
+pp-05,122e279,"1,0:23",auto,default,default,0,668.68,878.63,1021.2

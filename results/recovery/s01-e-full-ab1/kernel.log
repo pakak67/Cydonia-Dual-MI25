@@ -1,0 +1,1 @@
+Dec 21 21:12:48 mi25-host kernel: workqueue: kfd_process_wq_release [amdgpu] hogged CPU for >10000us 11 times, consider switching to WQ_UNBOUND

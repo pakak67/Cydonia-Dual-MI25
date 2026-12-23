@@ -1,0 +1,375 @@
+{
+ "scout": "R08",
+ "summary": "R08, dense-path bytes. Authoritative file header (forge/gguf.py on Qwen4-35B-A3B-UD-Q4_K_XL, rev 400b9113): 3.2803 GB/token; by_class gdn/attn projections 1.378, routed experts 0.6858, lm head 0.4172, hc mixers 0.3723, shared expert 0.1362, gdn state r+w 0.1258, router 0.086, ple 0.0421, indexer 0.0288, gdn small 0.0081. Main-layer dense weight matrices (blk.0..39, excluding experts) are 2.437 GB; + GDN state 0.126 GB = 2.563 GB = 78% of a token's bytes. CORRECTION: the dense path is ALREADY mostly Q8_0, not floats: attn_qkv_gate 802.16 MB Q8_0, ssm_out 267.39 MB Q8_0, attention q/k/v/out 289.67 MB Q8_0, hc mixers 363.76 MB Q8_0 (162 matrices; Q8_0 0.3638 GB in forge types), shared expert 133.69 MB Q8_0, lm head 417.18 MB Q6_K, router F32 83.89 MB, PLE key+value 41.94 MB BF16, indexer 26.21 MB BF16. Earlier-findings' 'hyper-connection mixers float 0.364 GB' is wrong (Q8_0); backlog QNT-01's 12-bit/8-bit plan is moot: 8-bit is the stored format, 12-bit would be 1.41x larger, only sub-8-bit (Q6_K/Q5_K/Q4_K/IQ4_XS) saves bytes. Mirrored (read by both cards) per tsplit rs_slice: hc mixers (0.364 GB/card = 0.914 ms/pass at 398.15 GB/s/card), router (engine reads an exact BF16 copy 41.94 MB/card = 0.106 ms), PLE (41.94 MB/card = 0.105 ms), indexer (26.21 MB/card = 0.066 ms). Split tensors (GDN, attention, head, shared expert) are read once in aggregate across the two cards; ms below use 796.3 GB/s aggregate (split) or 398.15 GB/s per card (mirrored), and include the 2x mirrored traffic. Best reductions: GDN attn_qkv_gate Q8_0->Q6_K saves 182.85 MB (5.57% of token bytes, 0.230 ms/pass ceiling); +ssm_out Q6_K saves 60.95 MB (0.077 ms), total 243.8 MB = 0.306 ms/pass = 3.4% of an external 9.09 ms (110 tok/s) pass -> ~2.0% score weighted 60% decode. HC up matrices (hc_attn_up+hc_ffn_up, 178.26 MB/card) Q8_0->Q6_K saves 40.63 MB/card = 0.102 ms/pass ceiling (0.20 ms at current ~2 ms/0.364 GB mixer effective rate); all four mixers Q6_K save 82.92 MB/card = 0.208 ms (0.41 ms effective). LM head Q6_K->Q5_K saves 67.54 MB = 0.085 ms ceiling (0.089 ms at measured 378 GB/s/card); Q4_K saves 131.11 MB = 0.165 ms (0.174 ms). Attention Q6_K saves 66 MB (0.083 ms) but breaks attn_mv9's 5-matrix single launch (cost ~0.09 ms at 1 col) -> no net win without a mixed-type mv9 kernel; shared expert Q6_K saves 30.5 MB (0.038 ms); router/PLE/indexer/state are <=0.08 ms each and/or accuracy-risky. Accuracy evidence: Unsloth Qwen4 table vs BF16: UD-Q4_K_XL mean KLD 0.0375 (accuracy 95.0 vs BF16 95.3), UD-Q5_K_M 0.0292 (ships attn_qkv_gate Q6_K), UD-Q5_K_XL 0.0278 (attn_qkv_gate Q8_0), UD-IQ4_XS 0.0532 (ships attn_qkv_gate Q5_K + hc up Q6_K), UD-IQ3_S 0.0664 (ships attention/shared-expert Q6_K, ssm_out Q5_K, hc up Q6_K, lm head stays Q6_K), UD-Q6_K_XL 0.0247, UD-Q8_K_XL 0.0171. Each recipe was confirmed from downloaded GGUF headers. Expected KLD vs the frozen UD-Q4_K_XL reference: attn_qkv_gate Q6_K <=+0.0014 (UD-Q5_K_M vs UD-Q5_K_XL diff, which also includes a 570 MB expert reduction); Q5_K/head<Q6_K not shipped by Unsloth, so must be gated by g9-kld (budget +0.004 first quant step, +0.010 total). Load-time conversion: Q8_0->Q6_K at load is possible but double-quantizes (llama.cpp warns requantization can severely reduce quality); new GGUF from local BF16 + published imatrix_unsloth.gguf_file is the accuracy-safe route. Prefill on gfx900 uses fp16 dequant + rocBLAS (int8 path off), dq_supported already includes Q6_K; prefill gain is unmeasured/small. Tickets: GDN Q6_K + kernel (2.0% score), mixer up Q6_K (1.0%), lm head Q5_K/Q4_K after KLD (0.7%), and a cheap KLD ladder measure.",
+ "findings": [
+  {
+   "claim": "UD-Q4_K_XL header bytes: 3.2803 GB/token total; main-layer dense weight matrices are 2.437 GB and with the F32 GDN recurrent state (0.126 GB read+write) are 2.563 GB = 78.1% of the token; routed experts are 0.686 GB (20.9%). The main dense matrices are: attn_qkv_gate 802.16 MB, ssm_out 267.39 MB, attention q/k/v/out 289.67 MB, lm head 417.18 MB, hc mixers 363.76 MB, shared expert 133.69 MB, router (F32) 83.89 MB, PLE key+value 41.94 MB, indexer 26.21 MB, GDN small 8.13 MB.",
+   "evidence": [
+    "python3 forge/gguf.py on UD-Q4_K_XL -> run/scratch/R08/ceilings_udq4.json: gb_per_token 3.2803, by_class_gb gdn/attention 1.378, experts 0.6858, lm head 0.4172, hc mixers 0.3723, shared expert 0.1362, state 0.1258, router 0.086, ple 0.0421, indexer 0.0288, gdn small 0.0081",
+    "sources/digests/earlier-findings.md:5-19: 3.25 GB, dense path about 80%",
+    "run/scratch/R08/gguf_list.py parse of Qwen4-35B-A3B-UD-Q4_K_XL-0000{1,2}-of-00002.gguf: 912 tensors, per-class byte sums above (blk.0..39)",
+    "run/engine/forge/gguf.py:18-22 class regexes and 92-115 state formula (32 heads x 128 x 128 x4 x2 x30 = 125.83 MB)"
+   ],
+   "kind": "derived",
+   "confidence": 0.95,
+   "applies_to_gfx900": true,
+   "effect": "Establishes the per-class byte budget; only 2.44 GB of dense weights can be shrunk, experts/state are separate targets."
+  },
+  {
+   "claim": "CORRECTION to earlier-findings/QNT-01: in UD-Q4_K_XL the hyper-connection mixers, GDN projections, attention projections and shared expert are already Q8_0, not float. hc mixers = 0.36376 GB Q8_0 (162 tensors: 40 layers x hc_attn_down_inject 90.522 MB + hc_ffn_down_inject 90.522 MB + hc_attn_up 89.129 MB + hc_ffn_up 89.129 MB + output_hc_down/up 4.456 MB); the 41st/MTP block blk.40 uses Q5_K (5.8 MB) and is only read on draft steps. QNT-01's '12 or 8 bits' is therefore moot: 8.5 bpw is already the stored format; 12-bit would grow the mixers by 41%.",
+   "evidence": [
+    "forge/gguf.py run output types: hc mixers Q8_0 0.3638, F32 0.0027, Q5_K 0.0058",
+    "scratch/R08/udq4_tensors.json parse: blk.0.hc_attn_down_inject.weight Q8_0 [8192,260] 2263040 B; hc_ffn_down_inject Q8_0; hc_attn_up Q8_0 [256,8192] 2228224 B; hc_ffn_up Q8_0",
+    "engine src/models/qwen4-35b-a3b/qwen4_host.inc:68-69 requires Wd.L.type == GGML_TYPE_Q8_0 && Wu.L.type == GGML_TYPE_Q8_0 for the fused mixer",
+    "qwen4_mixn.inc:1-2,42,69,177,193,241,463,787,796: k_hcfn/k_hcw/k_hcx all load q8v4_load 17-word Q8_0 blocks and dot q8v4_dot",
+    "sources/digests/ninfer-all.md:10 'Hyper-connection weights in 12 bits (lossless here) or 8 bits' refers to a different file/engine"
+   ],
+   "kind": "measured",
+   "confidence": 0.95,
+   "applies_to_gfx900": true,
+   "effect": "Drops the 12-bit/8-bit QNT-01 premise; only sub-8-bit formats (Q6_K=6.5625, Q5_K=5.5, Q4_K=4.5, IQ4_XS=4.25 bpw) can reduce bytes, each requiring new mixer kernel decode."
+  },
+  {
+   "claim": "In row split, hc mixers, router, PLE key/value and indexer projections are mirrored and read in full by both cards, while GDN/attention/head/shared-expert matrices are cut and read once in aggregate. Mixers alone are 0.3638 GB/card -> 0.914 ms/pass at the measured 398.15 GB/s per-card pure-read rate; router engine reads an exact BF16 copy 41.94 MB/card (0.106 ms/pass), PLE 41.94 MB/card (0.105 ms), indexer 26.21 MB/card (0.066 ms).",
+   "evidence": [
+    "src/models/qwen3.8-27b/tsplit.inc:436-454 rs_slice: attn_q/k/v, attn_output/ssm_out (G9_RS_KO), experts and output.weight are cut; hc_*, ffn_gate_inp, ple_* and indexer.* fall through to mirrored; non-blk tensors return {}",
+    "src/models/qwen3.8-27b/qwen35.hip:2487-2493 engine treats merged GDN tensor views under cut; qwen4_rsplit.inc:1194-1206 router BF16 copy (G9_RS_BF16 default on, engine reads 1 MB/layer/card)",
+    "sources/digests/ruby-gfx900.md:24 'Mirrored on both cards: the hyper-connection mixers and the routers. Each card reads all of them.'",
+    "sources/digests/rig-facts.md:16 HBM pure read mean 398.15 GB/s a card; results/host.json cards 2x MI25 15.984 GiB"
+   ],
+   "kind": "derived",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "Every mirrored byte cut counts twice across the two cards' HBM traffic; ms/pass for mirrored tensors = delta_bytes_per_card / 398.15 GB/s."
+  },
+  {
+   "claim": "GDN attn_qkv_gate (30 layers, K=2048, N=12288 full, 0.80216 GB Q8_0 = 24.5% of token bytes) options: Q6_K 0.61931 GB (-0.18285 GB, -22.8%, 0.230 ms/pass at 796.3 GB/s, 5.57% of token bytes); Q5_K 0.51904 GB (-0.28312 GB, 0.356 ms, 8.63%); Q4_K 0.42467 GB (-0.37749 GB, 0.474 ms, 11.51%); IQ4_XS 0.40108 GB (-0.40108 GB, 0.504 ms, 12.23%). Unsloth ships attn_qkv_gate Q6_K in UD-Q5_K_M (whole-model mean KLD 0.0292 vs BF16) and Q5_K in UD-IQ4_XS/UD-IQ3_S (0.0532/0.0664), never Q4_K or below; UD-Q5_K_XL with attn_qkv_gate Q8_0 is 0.0278. All are split across cards (read once aggregate).",
+   "evidence": [
+    "run/scratch/R08/udq4_tensors.json: 30 tensors blk.*.attn_qkv_gate.weight Q8_0 [2048,12288], total 802.16 MB",
+    "src/models/qwen3.8-27b/tsplit.inc:503-504 ts_slice attn_qkv_gate {1,kd}; qwen35.hip:2490-2491 row views; repack/mv math: Q6_K 210/256 vs Q8_0 34/32 bytes/weight ratio 0.77206, Q5_K 0.64706, Q4_K 0.52941, IQ4_XS 0.5",
+    "Unsloth Qwen4 docs table https://unsloth.ai/docs/models/qwen4: UD-Q4_K_XL 0.0375, UD-Q5_K_M 0.0292, UD-Q5_K_XL 0.0278, UD-IQ4_XS 0.0532, UD-IQ3_S 0.0664 mean KLD vs BF16, accuracy 95.0 vs BF16 95.3 for UD-Q4_K_XL",
+    "Downloaded HF headers (unsloth/Qwen4-35B-A3B-GGUF main, rev 400b9113): UD-Q5_K_M gdnproj Q6_K 619.3 MB + Q8_0 271.6 MB; UD-Q5_K_XL Q8_0 1073.7 MB; UD-IQ4_XS Q5_K 519.0 MB + Q8_0 271.6 MB; UD-IQ3_S Q5_K 692 MB",
+    "tools/quantize/quantize.cpp:66-70 bpw table and src/llama-quant.cpp:977-980 ffn_down boost 6.0, output boost 3.0, attn_v 1.25"
+   ],
+   "kind": "reported by others",
+   "confidence": 0.85,
+   "applies_to_gfx900": true,
+   "effect": "Best single dense byte reduction: Q6_K attn_qkv_gate is shipped by Unsloth at 5-bit; Q5_K is shipped at 4/3-bit (more KLD risk)."
+  },
+  {
+   "claim": "GDN ssm_out (30 layers, K=4096,N=2048 full; per card cut by columns G9_RS_KO; 0.26739 GB Q8_0): Q6_K 0.20644 GB (-0.06095 GB, 0.077 ms/pass, 1.86% of token); Q5_K 0.17302 GB (-0.09437 GB, 0.119 ms, 2.88%); Q4_K 0.14156 GB (-0.12583 GB, 0.158 ms); IQ4_XS 0.13369 GB (-0.13369 GB, 0.168 ms). Unsloth keeps ssm_out Q8_0 in UD-IQ4_XS (4-bit) and lowers it to Q5_K only in UD-IQ3_S (3-bit); Q6_K is not shipped there but is strictly between those.",
+   "evidence": [
+    "scratch/R08/udq4_tensors.json: 30 blk.*.ssm_out.weight Q8_0 [4096,2048], total 267.39 MB",
+    "src/models/qwen3.8-27b/tsplit.inc:444,507 ssm_out cut {0,kd}, G9_RS_KO default MoE; qwen35.hip:3099-3132 out_gdn/rs_kcut",
+    "HF Unsloth headers: UD-IQ4_XS ssm_out Q8_0 267.4 MB; UD-IQ3_S ssm_out Q5_K 173.0 MB; UD-Q5_K_M ssm_out Q8_0 267.4 MB",
+    "Unsloth docs table same KLD values as above"
+   ],
+   "kind": "reported by others",
+   "confidence": 0.75,
+   "applies_to_gfx900": true,
+   "effect": "Adds 0.077 ms/pass (Q6_K) at low expected loss; combine with attn_qkv_gate Q6_K in one GGUF for 0.306 ms/pass."
+  },
+  {
+   "claim": "Attention q/k/v/output (10 dense layers, 0.28967 GB Q8_0) Q6_K would save only 0.06603 GB (0.083 ms/pass ceiling) but breaks attn_mv9, which fuses q/k/v Q8_0 + indexer BF16 q/k (five matrices) into one gfx900 launch per attention layer (qwen35.hip:2941-2960; commit 5a5d470 measured 42 us vs 64 us at 1 column for the 5-matrix launch). Losing that fusion costs roughly 10 layers x 3 launches x ~3 us = ~0.09 ms/pass, cancelling the byte saving at 1 column. Unsloth lowers attention to Q6_K only at UD-IQ3_S (KLD 0.0664), keeping Q8_0 through UD-IQ4_XS.",
+   "evidence": [
+    "scratch/R08/udq4_tensors.json: attn_q/k/v/output Q8_0 total 289.67 MB (blk.0..39)",
+    "src/models/qwen3.8-27b/qwen35.hip:2941-2960 attn_mv9 requires Q/K/V match mv9_ok_q8 and indexer A/B mv9_ok_bf, else returns without fusing",
+    "git -C run/engine show 5a5d470: attention layer, 5 matrices 64 -> 42 us at 1 column; Q8_0 one-column already runs at memory speed",
+    "HF Unsloth header UD-IQ3_S: attn_q/k/v/output Q6_K 223.6 MB; UD-IQ4_XS: all Q8_0 289.7 MB"
+   ],
+   "kind": "derived",
+   "confidence": 0.8,
+   "applies_to_gfx900": true,
+   "effect": "Rules out attention Q6_K as a standalone gain on gfx900 without extending attn_mv9 to Q6_K; low priority."
+  },
+  {
+   "claim": "LM head output.weight is 0.41718 GB Q6_K (12.7% of token bytes), split by rows (208.6 MB/card). It already streams at 378 GB/s per card: 0.552 ms/pass measured for half the rows (commit 5a5d470; lm9 kernel). Q5_K saves 67.54 MB (0.085 ms/pass at 796.3 GB/s; 0.089 ms at measured 378 GB/s/card); Q4_K saves 131.11 MB (0.165 ms; 0.174 ms); IQ4_XS saves 147.01 MB (0.185 ms; 0.194 ms). Unsloth's main output.weight stays Q6_K in every 3-6 bit UD quant (UD-Q4_K_XL, UD-Q4_K_S, UD-Q3_K_XL, UD-IQ4_XS, UD-IQ4_NL, UD-IQ3_S all Q6_K; Q4_K_M/Q5_K_*/Q6_K use Q8_0), so below-Q6_K loss is unpublished and must be measured. Existing mv.hip ROW kernels take at most 4 columns per launch, so MTP widths 5..24 would re-read the head unless lm9 is extended.",
+   "evidence": [
+    "scratch/R08/udq4_tensors.json output.weight Q6_K [2048,248320] 417.18 MB; other variants' headers output.weight types Q6_K/Q8_0 417.2/540.3 MB",
+    "git -C run/engine show 5a5d470: lm head half rows 574 -> 552 us at 1 column, 378 GB/s/card; k_lm9 1..16 columns reads weights once",
+    "src/kernels/mv_gfx900.hip:269-283,427-452,452 lm9_ok requires W.L.row && Q6_K && K==2048 && N%64==0; lm9_pack repacks in place; 453-471 lm9 dispatch",
+    "src/kernels/mv.hip:561-587 ROW columns per launch cmax = 4 for K<=8192; 543-546 row Q6_K launch",
+    "src/models/qwen3.8-27b/qwen35.hip:4330-4338 rs_lm calls lm9 when lm9_"
+   ],
+   "kind": "derived",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "Q6_K->Q5_K/Q4_K is 0.6%/1.1% score potential but accuracy risk is high relative to published recipes; measure KLD before lm9 work."
+  },
+  {
+   "claim": "Hyper-connection up matrices (hc_attn_up + hc_ffn_up) are 2 x 89.13 MB = 0.17826 GB per card of the 0.36376 GB mixers; they are mirrored, so Q8_0->Q6_K saves 40.63 MB/card = 0.102 ms/pass at 398.15 GB/s/card (or ~0.20 ms/pass at the ~2 ms/0.364 GB current mixer effective rate of ~200 GB/s/card; earlier-findings estimates 1.8 ms for 81 calls). All four mixer matrices to Q6_K save 82.92 MB/card = 0.208 ms/pass ceiling (0.41 ms at effective rate). Unsloth ships exactly hc_attn_up and hc_ffn_up Q6_K in UD-IQ4_XS and UD-IQ3_S while keeping hc_attn_down_inject and hc_ffn_down_inject Q8_0 even at 3-bit; down_inject fall has no public evidence. 81 mixer calls per token (2 x 40 + output_hc).",
+   "evidence": [
+    "scratch/R08/udq4_tensors.json hc breakdown: hc_attn_down_inject Q8_0 90.522 MB, hc_ffn_down_inject Q8_0 90.522 MB, hc_attn_up Q8_0 89.129 MB, hc_ffn_up Q8_0 89.129 MB (blk.0..39)",
+    "HF headers: UD-IQ4_XS hc_attn_up/hc_ffn_up Q6_K 68.81 MB each, down_inject Q8_0 90.52 MB each; UD-IQ3_S identical hc pattern; UD-Q8_K_XL keeps hc up BF16 and down_inject Q8_0",
+    "src/models/qwen4-35b-a3b/qwen4_host.inc:538-617 q4_body calls hc_pre twice per layer plus output_hc_; git show 51f5b40 '81 calls a token'; earlier-findings.md:36 1.8 ms mixers",
+    "tsplit.inc:436-454 hc_* not cut -> mirrored; rig-facts.md:16 398.15 GB/s per card"
+   ],
+   "kind": "reported by others",
+   "confidence": 0.8,
+   "applies_to_gfx900": true,
+   "effect": "Q6_K up-only is the safest mixer cut (Unsloth recipe), ~0.7-1.3% score; all four Q6_K ~1.5-2.7% but needs KLD evidence for down_inject."
+  },
+  {
+   "claim": "Mixer Q6_K kernel requirements: every decode mixer kernel hardcodes Q8_0 v4 layout (q8v4_load<17>, q8v4_dot) for both Wd and Wu: qwen4_dec.inc:23,38 helpers; k_q4_hcf at 286-470 (Wu load 304, dots 392/461); k_q4_hcdown/k_q4_hcup 130-250; k_q4_hcdown_p/k_q4_hcup_p 498-620; qwen4_mixn.inc k_hcfn:42-260 (Wu load 193, dot 241/252), k_hcw:373-590 (Wu load 463), k_hcx:643-800 (785-796). Up input K is hc_rank=256, so each output row is one 256-weight Q6_K block = 53 dwords in v4 tail layout (Q4K<Q6_K>::W=105 for 2 blocks; tail example qwen4_rsplit.inc:1167-1170; existing packed-16-bit Q6_K helper q6k_blk_r at qwen4_rsplit.inc:133-165 and fm_q6 at 649-690, plus lm9 lm_dec/lm_dot at mv_gfx900.hip:304-324). Current up loads 4 superblocks x 17 words = 68 words; Q6_K needs 53 words, so registers can drop if a rolled Q6_K dot is used, but code size/instruction fetch must stay <32 KB (commits 004955d, 51f5b40, 1f41105).",
+   "evidence": [
+    "src/models/qwen4-35b-a3b/qwen4_mixn.inc:42,69,177,193,241,252,463,787,796",
+    "src/models/qwen4-35b-a3b/qwen4_dec.inc:23,38,286-304,392,461,498,577",
+    "src/models/qwen4-35b-a3b/qwen4_rsplit.inc:133-165 q6k_blk_r, 649-690 fm_q6, 1167-1170 Q6_K tail layout comment",
+    "src/kernels/mv_gfx900.hip:304-324 lm_dec/lm_dot packed 16-bit Q6_K products; 1-7 says one v_mac per weight, no v_dot4 on gfx900",
+    "sources/digests/rig-facts.md:32-37 no dp4a/MFMA, 32 KB icache, spills wait on outstanding loads; git show 004955d rolled k_hcfn loops 24-68 KB -> 17 KB, MTP code 144.2 -> 147.5 tok/s",
+    "git show 51f5b40 k_q4_hcf 33.7 -> 29.1 us a call; git show 1f41105 k_ffn 137 -> 97 us a layer when loops rolled"
+   ],
+   "kind": "read in source",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "Concrete kernel work is confined to decode mixer kernels; prefill qwen4_hcpf.inc uses gemm_->run_h which already accepts Q6_K via dq_supported."
+  },
+  {
+   "claim": "Shared expert (ffn_gate/up/down_shexp, 0.13369 GB Q8_0, cut across cards) Q6_K saves 0.03047 GB = 0.038 ms/pass (0.93% token), Q5_K 0.04718 GB = 0.059 ms. Row split's q4_moe_rs only accepts Q8_0 for shared expert (`ok(..., shared)`: t==Q8_0 || (!shared && K-quant), qwen4_rsplit.inc:1159-1164), and qwen4_dec.inc fused q4_moe assumes Q8_0 shared (lines 646-860); Q6_K shared expert needs k_ffn<...>/k_ffm and q4_moe template changes for a <0.04 ms gain. Unsloth only lowers shared expert to Q6_K at UD-IQ3_S (KLD 0.0664); keeps Q8_0 at 4/5/6-bit.",
+   "evidence": [
+    "scratch/R08/udq4_tensors.json shared expert Q8_0 133.69 MB; HF header UD-IQ3_S shared Q6_K 103 MB, UD-IQ4_XS/Q4_K_XL Q8_0 134 MB",
+    "src/models/qwen4-35b-a3b/qwen4_rsplit.inc:1159-1164 ok() shared expert type restriction",
+    "src/models/qwen4-35b-a3b/qwen4_dec.inc:646-860 TS==GGML_TYPE_Q8_0 shared expert branches",
+    "Unsloth docs mean KLD table (UD-IQ3_S 0.0664 vs UD-Q4_K_XL 0.0375, all dense+expert changes)"
+   ],
+   "kind": "read in source",
+   "confidence": 0.85,
+   "applies_to_gfx900": true,
+   "effect": "Low priority; not worth kernel work alone, could be bundled later if Q6_K kernel exists."
+  },
+  {
+   "claim": "Small dense classes do not justify kernel/quant risk: router is F32 in file (83.89 MB) but the engine already makes an exact BF16 copy at load (G9_RS_BF16, qwen4_rsplit.inc:1194-1206; all 41 layers pass the zero-low-half test) so it reads 41.94 MB/card mirrored = 0.106 ms/pass; Q8_0 copy would save only 0.049 ms/pass and risks changing top-8 routes (llama.cpp never quantizes ffn_gate_inp: src/llama-quant.cpp:303-304). PLE ple_key+ple_value BF16 41.94 MB/card mirrored =0.105 ms/pass; Q8_0 saves 0.049 ms/pass; Unsloth keeps ple_key/value BF16 in all UD quants, though Q8_0 engram table has same KLD as BF16 in its table (0.0352 vs 0.0352). Indexer q/k BF16 26.21 MB/card mirrored =0.066 ms/pass; Q8_0 saves 0.031 ms/pass and breaks attn_mv9's BF16 job condition (qwen35.hip:2951-2958). GDN state F32 r+w 0.12583 GB split =0.158 ms/pass; FP16/BF16 state halves it to 0.079 ms/pass but spec/architecture-spec:707 says recurrence FP32, storage FP16 only opt-in, and long-generation drift is a risk.",
+   "evidence": [
+    "scratch/R08/udq4_tensors.json: router 83.89 MB F32; ple_key 33.55 MB BF16 + ple_value 8.39 MB BF16; indexer q_proj 23.07 MB + k_proj 5.77 MB BF16; state formula 125.83 MB",
+    "src/models/qwen4-35b-a3b/qwen4_rsplit.inc:1194-1206 router BF16 copy; src/models/qwen3.8-27b/qwen35.hip:2951-2958 attn_mv9 BF16 checks; qwen4_host.inc:519-524,861 indexer BF16 mv_f32",
+    "llama.cpp src/llama-quant.cpp:303-304 ffn_gate_inp never quantized; tools/quantize/quantize.cpp:74-75 COPY/FTYPE table",
+    "sources/helios/architecture-spec.md:707 'Recurrence is FP32 with FP32 state (storage FP16 only with --gdn-state-fp16 opt-in, not default)'",
+    "Unsloth Qwen4 docs engram table: BF16 table KLD 0.0352 vs Q8_0 0.0352, Q5_1 0.0358; UD headers show PLE/indexer kept BF16"
+   ],
+   "kind": "derived",
+   "confidence": 0.85,
+   "applies_to_gfx900": true,
+   "effect": "Rules out router/PLE/indexer/state as standalone tickets; total saving <0.15 ms/pass with accuracy/implementation risk."
+  },
+  {
+   "claim": "Published accuracy is reported whole-model (experts+engram), not per tensor class: Unsloth Qwen4 (11 sets; accuracy 300q x4): UD-Q4_K_XL mean KLD 0.0375, top-1 93.20%, accuracy 95.0% vs BF16 95.3%; UD-Q5_K_M 0.0292, UD-Q5_K_XL 0.0278, UD-IQ4_XS 0.0532 (accuracy 95.2%), UD-IQ3_S 0.0664 (94.7%), UD-Q3_K_XL 0.0569, UD-Q6_K_XL 0.0247, UD-Q8_K_XL 0.0171. HF discussion #65 (RTX PRO 6000, llama.cpp b13005, IQ4_NL engram, KV q4_0, ~200K tokens) vs BF16: Q8_0 trunk 0.043, UD-Q5_K_XL 0.045, UD-Q4_K_XL 0.050, UD-IQ4_XS 0.063, UD-Q3_K_XL 0.067. Avalon README (RX 7900 XT, 5x1000 tokens) vs BF16: UD-Q4_K_XL KL 0.0723 top-1 91.27%; Avalon hybrid (5-bit experts, Q8_0 dense) KL 0.0621 top-1 92.39%. Qwen3.6-27B MLX 8/6/4-bit KLD 0.0028/0.0037/0.0227, PPL 4.812/4.809/4.821 (other model).",
+   "evidence": [
+    "https://unsloth.ai/docs/models/qwen4 (fetched 2026-12-19, saved scratch/R08/unsloth_qwen4.html.txt): Mean KLD/top-1/accuracy tables and engram table",
+    "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/discussions/65 (fetched saved scratch/R08/hf_disc65.html): controls and KLD curve table",
+    "local /home/user/avalon-gfx900/README.md:166-181, 363-386 quality tables",
+    "https://unsloth.ai/docs/models/qwen3.6 (fetched saved scratch/R08/models_qwen3.6.html.txt): Qwen3.6-27B MLX 8/6/4-bit KLD and PPL table",
+    "llama.cpp src/llama-quant.cpp:761-779 raon1_mini comment dense attention/shared expert carry low-bit loss; 977-980 boosts ffn_down 6x, output 3x, attn_v 1.25x"
+   ],
+   "kind": "reported by others",
+   "confidence": 0.85,
+   "applies_to_gfx900": true,
+   "effect": "Dense Q8_0 part of UD-Q4_K_XL is already near the Q8_0 trunk; the large whole-model KLD deltas between UD quants come mainly from experts and engram. Per-dense-class KLD deltas are small and must be measured against the frozen baseline."
+  },
+  {
+   "claim": "Derived per-change KLD bounds vs the frozen UD-Q4_K_XL llama.cpp reference: (a) attn_qkv_gate Q8_0->Q6_K costs <=+0.0014 mean KLD: UD-Q5_K_M (attn_qkv_gate Q6_K, 570 MB fewer expert bytes than UD-Q5_K_XL) has 0.0292 vs UD-Q5_K_XL's 0.0278, while all other dense tensors, head (Q8_0) and engram (Q5_1) match; the +0.0014 is an upper bound on both the dense and expert reductions. (b) UD-IQ4_XS vs UD-IQ4_NL (+0.0058 KLD: 0.0532 vs 0.0474) combines attn_qkv_gate Q5_K + hc up Q6_K (323.7 MB dense saved) with an 806 MB expert reduction (17448 vs 18254 MB), so Q5_K attn_qkv_gate alone is likely +0.002..+0.004 but not resolved by public data. (c) UD-IQ3_S vs UD-Q3_K_XL (+0.0095: 0.0664 vs 0.0569) combines attention/shared Q6_K, ssm_out Q5_K, attn_qkv_gate Q5_K, hc up Q6_K with a 621 MB expert reduction (15519 vs 16140 MB): upper bound for all these dense changes together. (d) lm head below Q6_K is not shipped in any 3-6 bit UD quant; expected loss is a guess: Q5_K +0.001..+0.003, Q4_K +0.003..+0.006, to be measured. Gate limits: quant first step +0.004 KLD, cumulative +0.010 since baseline (docs/spec.md:69; config.env KLD_STEP/KLD_TOTAL).",
+   "evidence": [
+    "Unsloth Qwen4 docs table and downloaded headers: UD-Q5_K_M 0.0292 vs UD-Q5_K_XL 0.0278; UD-IQ4_XS 0.0532 vs UD-IQ4_NL 0.0474; UD-IQ3_S 0.0664 vs UD-Q3_K_XL 0.0569",
+    "scratch/R08 expert byte sums: IQ4_XS 17448 MB vs IQ4_NL 18254 MB; IQ3_S 15519 MB vs Q3_K_XL 16140 MB; dense differences computed from per-tensor type header",
+    "docs/spec.md:67-76 KLD gate and +0.004/+0.010 quantization budget; config.env ACCEPT_GAIN=0.005, KLD_STEP=0.003, KLD_TOTAL=0.006",
+    "src/models/qwen4-35b-a3b/qwen4_rsplit.inc:1153-1189 and qwen35.hip:4330-4338 engine code paths for those tensors"
+   ],
+   "kind": "derived",
+   "confidence": 0.65,
+   "applies_to_gfx900": true,
+   "effect": "Attn_qkv_gate Q6_K and mixer up Q6_K are low-risk; Q5_K dense and head below Q6_K need a KLD measurement before kernel investment."
+  },
+  {
+   "claim": "New-GGUF recipe preserving UD-Q4_K_XL experts: local BF16 /home/user/models/qwen4-bf16/BF16/Qwen4-35B-A3B-BF16-0000{1,2,3}-of-00003.gguf (rev 3260a77d, 112.8 GB) has the same tensor names/dims as UD-Q4_K_XL (912 tensors; first shard 446) and already stores router/norms F32. Unsloth publishes imatrix_unsloth.gguf_file (389 MB) in unsloth/Qwen4-35B-A3B-GGUF. llama-quantize supports --imatrix and --tensor-type-file (regex_search on lowercased name, first match wins; tools/quantize/quantize.cpp:396-445; src/llama-quant.cpp:190-218,805-819) and --keep-split. TRAP: COPY sets only_copy, making tensor_allows_quantization return false (src/llama-quant.cpp:289), so COPY cannot coexist with quantizing overrides; build a type file pinning all UD tensor types from the UD header and prefix override lines for changed dense tensors. Engine requires router F32 (qwen35.hip:3366-3368); do not quantize it. Register with `hg9 add-model gdn-q6 PATH` (forge/cli.py:409-422), set \"model\":\"gdn-q6\" in engine hg9/config.json. Local llama.cpp source /home/user/llama.cpp (tools/quantize), binary build-vulkan/bin/llama-quantize; CPU quantize only.",
+   "evidence": [
+    "scratch/R08/bf16_shard1_tensors.json parse: 446 tensors, router F32 e.g. blk.13.ffn_gate_inp.weight F32 [2048,256]; names/dims match UD",
+    "/home/user/models/qwen4-bf16/REVISION: rev 3260a77d; /home/user/models/qwen4-udq4/REVISION: rev 400b9113",
+    "HF tree JSON scratch/R08/hf_tree_unsloth_qwen4.json: imatrix_unsloth.gguf_file 389173984 B; engram files BF16/Q8_0/Q5_1/IQ4_NL",
+    "tools/quantize/quantize.cpp:124-168 usage (--imatrix, --tensor-type-file, --output-tensor-type, --allow-requantize); src/llama-quant.cpp:289 only_copy return false; 207-218 regex_search first match",
+    "forge/cli.py:409-422 add-model; run/engine/hg9/config.json model field; run/engine/src/models/qwen3.8-27b/qwen35.hip:3366-3368 router raw fp32 requirement"
+   ],
+   "kind": "read in source",
+   "confidence": 0.85,
+   "applies_to_gfx900": true,
+   "effect": "Gives implementers a concrete route to change only selected dense tensors while keeping UD experts and engram; check KLD because a different llama.cpp build may quantize experts slightly differently than Unsloth."
+  },
+  {
+   "claim": "Load-time conversion vs new GGUF: engine loads weights via Weights::load (src/core/model.cpp:20-111), choosing layout via pick_layout and packing v4/ROW/R4 (src/core/repack.cpp:122-151). Load-time Q8_0->Q6_K for target dense tensors is possible (decode Q8_0 blocks on host, re-quantize to Q6_K with ggml's quantize_row_q6_K) and avoids a 36 GB GGUF, but is double quantization; llama.cpp tools/quantize/README.md warns --allow-requantize 'can severely reduce quality compared to quantizing from 16bit or 32bit'. For Q6_K the extra loss is likely small (Q8_0 noise is ~0.2-0.4% vs Q6_K ~1%) but unmeasured; for Q5_K/Q4_K prefer new GGUF from BF16+imatrix. Exact/lossless load-time conversions already present: router F32->BF16 exact copy (qwen4_rsplit.inc:1194-1206) and IR4 lossless for IQ3/IQ2 (repack.h:44-56); R4 does not apply to Q8_0. PLE/indexer BF16->Q8_0 could be load-time too but saves only 0.08 ms/pass combined.",
+   "evidence": [
+    "src/core/model.cpp:20-111 Weights::load and v4_pack call; src/core/repack.cpp:122-151 v4_pack; src/kernels/repack.h:44-56 R4 type list",
+    "tools/quantize/README.md: Options --allow-requantize warning; src/llama-quant.cpp:289 only_copy; config.env LANE_QUANT=1",
+    "src/models/qwen4-35b-a3b/qwen4_rsplit.inc:1194-1206 router BF16 copy; qwen4_host.inc:519-524 indexer BF16 mv_f32",
+    "scratch/R08/gguf_list.py parse: UD-Q4_K_XL has only Q8_0/F32/Q5_K/Q4_K/Q6_K/BF16/IQ4_NL/F16, no IQ2/IQ3 types for R4"
+   ],
+   "kind": "derived",
+   "confidence": 0.8,
+   "applies_to_gfx900": true,
+   "effect": "New GGUF from BF16 with Unsloth imatrix is the accuracy-safe default; load-time Q8_0->Q6_K is a quick A/B fallback that must also pass KLD."
+  },
+  {
+   "claim": "Prefill on gfx900 needs no new kernel for Q6_K/Q5_K/Q4_K dense weights: gemm_i8_default is false on gfx900 so prefill uses fp16 dequant + rocBLAS (gemm.hip:1415-1437); dq_supported includes Q4_K/Q5_K/Q6_K/IQ4_XS (gemm.hip:373-381); k_dq/k_dqt have Q6_K (gemm.hip:134-140,410-421); qwen4 prefill GDN/attention/head call mvm/Gemm::run_multi with dq_supported (qwen35.hip:3661,2985-3010). Only Q8_0 v4 has specialized k_dq_q8v4 (gemm.hip:398); Q6_K uses generic k_dq/k_dqt (reads 22.8% fewer bytes but more decode ops), so prefill effect is unmeasured and could be small positive or neutral; use G9_GEMM_PROF/G9_GEMM_SYNC to split dequant vs GEMM. Int8 MMQ (k_mmq) and mmqk_pk expert kernels are not used for these dense matrices on gfx900.",
+   "evidence": [
+    "src/kernels/gemm.hip:1415-1437 gemm_i8_default returns false on gfx900; 1453 int8_path; 373-381 dq_supported; 134-140 G9_DQ(Q6_K); 398 k_dq_q8v4 only Q8_0; 410-421 k_dqt dispatch",
+    "src/models/qwen3.8-27b/qwen35.hip:2998-3011 mv() chooses gemm_->run when nt>mv_cols_; 3661 layer_gdn_pf uses mvm; 2985-2996 mvm",
+    "src/models/qwen4-35b-a3b/qwen4_hcpf.inc:73-78 prefill mixers use gemm_->run_h with dq_supported check",
+    "docs/env.md:92-108 prefill switches G9_GEMM_F16/KC/HK and G9_GEMM_PROF"
+   ],
+   "kind": "read in source",
+   "confidence": 0.85,
+   "applies_to_gfx900": true,
+   "effect": "Prefill risk is low; expected prefill score gain is not counted in ticket arithmetic until measured."
+  },
+  {
+   "claim": "Layout/kernel traps for a gfx900 Q6_K dense matvec: pick_layout currently chooses ROW for Q6_K by default (row_possible true for K%256==0; mv.hip:334-353,313-330); q4_qkvz_mat returns nullptr when Wm->L.row, disabling the merged attn_qkv_gate matvec (qwen4_host.inc:892-930; layer_gdn_n:3594-3607 falls back to two mv calls); mvq8n/mvq use mv_q8 (qwen35.hip:3017-3035,2970-2976). Forcing v4 globally via G9_LAYOUT=v4 would also make output.weight v4 and break lm9_ok's W.L.row requirement (mv_gfx900.hip:452) and lm9_load. The generic v4 k_mv_q8<Q6_K,1> uses mv_q8_body's wv[W] with W=105 dwords (mv.hip:94-110) and has no Fast<Q6_K> specialization (mv_fast.inc has Fast IQ3/IQ2/IQ4XS/Q8_0 only, lines 39-262; dispatch_note in mv.hip:561-587 splits columns >4 for ROW). A dedicated v4 Q6_K kernel must read 1..24 columns once (like k_lm9) and pick_layout must prefer v4 for these Q6_K dense shapes but keep output.weight ROW for lm9.",
+   "evidence": [
+    "src/kernels/mv.hip:313-330 row_type list, 334-353 row_possible/pick_layout, 94-110 mv_q8_body wv[W], 561-587 dispatch/splits, 543-546 row Q6_K",
+    "src/models/qwen4-35b-a3b/qwen4_host.inc:892-930 q4_qkvz_mat checks !Wm->L.row and mv_splits==1; qwen35.hip:3585-3607 layer_gdn_n; 2970-2976 mvq; 3017-3035 mv"
+   ],
+   "kind": "read in source",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "Avoids implementing a quant that silently runs slow generic/ROW-split kernels; tells exactly where layout selection must change."
+  },
+  {
+   "claim": "Available gfx900 Q6_K building blocks and cost model: lm9's packed 16-bit Q6_K decode (lm_dec/lm_dot, mv_gfx900.hip:304-324; 269-280 notes |q-32|<=32, |y|<=127 so 8 products fit int16 and v_pk_mad_i16 does two a instruction) and qwen4_rsplit's q6k_blk_r/fm_q6 (qwen4_rsplit.inc:133-165,649-690) already implement Q6_K block dot against q8_1 activations. Q6_K v4 superblock is two 256-weight blocks = 105 words (Q4K<Q6_K> W=105,G=2, qwen4_dec.inc:653); up K=256 is a partial one-block tail, 53 words. gfx900 has no v_dot4/MFMA, wave64, 256 VGPRs at 1 wave/SIMD, 32 KB icache shared by 3-4 CUs; kernels >32 KB fetch instead of compute (rig-facts.md:32-37). Instructions: v_pk_mad_i16 is 2 products/lane/clock; emulated sdot4 costs 6 instructions per 4 weights. Prefer rolled loops and 60-64 block persistent launches already used by mixers.",
+   "evidence": [
+    "src/kernels/mv_gfx900.hip:269-280,304-324 lm_dec/lm_dot; 1-9 header constraints",
+    "src/models/qwen4-35b-a3b/qwen4_rsplit.inc:133-165 q6k_blk_r, 649-690 fm_q6",
+    "src/models/qwen4-35b-a3b/qwen4_dec.inc:653 Q4K<Q6_K> W=105,G=2",
+    "sources/digests/rig-facts.md:30-38 no dp4a/MFMA, 32 KB icache, spills wait on loads, 64 KB LDS",
+    "git show 004955d rolled k_hcfn 24-68 KB -> 17 KB, MTP 144.2 -> 147.5 tok/s; git show 1f41105 k_ffn instruction-fetch bound 137 -> 97 us"
+   ],
+   "kind": "read in source",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "Implementer can adapt existing Q6_K dot code instead of starting from CUDA or vec_dot; expected kernel risk M."
+  },
+  {
+   "claim": "Score arithmetic used for ticket estimates (decode 60%, prefill 40%, docs/spec.md:50-55): attn_qkv_gate+ssm_out Q6_K saves 243.8 MB/token = 0.306 ms/pass at 796.3 GB/s = 3.37% of the fork's published 9.09 ms/pass (110 tok/s no-draft, other machine 250 W x16, sources/digests/ruby-gfx900.md:9) or 6.62% of the engine's 3.68 GB actual two-card traffic; weighted 60% decode gives +2.0% score in the conservative 9.09 ms arithmetic (+4.3% pure-bandwidth ceiling). Mixer up Q6_K saves 0.102 ms ceiling / ~0.20 ms at current mixer effective rate -> +0.7..+1.3% score. LM head Q5_K saves 0.089 ms at measured 378 GB/s/card -> +0.59% score; Q4_K 0.174 ms -> +1.14%. VRAM also drops: attn_qkv_gate Q6_K 91.4 MB/card, ssm_out Q6_K 30.5 MB/card, head Q5_K 33.8 MB/card, mixer up Q6_K 40.6 MB/card (all four 82.9 MB/card), useful against the 0.8 GiB/card memory limit.",
+   "evidence": [
+    "docs/spec.md:50-55 score weights decode 60% prefill 40%; 21-35 ceilings",
+    "sources/digests/ruby-gfx900.md:9 110.0 tok/s no drafts (other machine, 250 W, x16); docs/spec.md:19 expects less on this rig",
+    "sources/digests/rig-facts.md:16 HBM 398.15 GB/s/card; results/host.json two MI25 15.984 GiB",
+    "scratch/R08/udq4_tensors.json byte sums and HF header type changes (Q6_K ratio 0.77206, Q5_K 0.64706, Q4_K 0.52941)"
+   ],
+   "kind": "derived",
+   "confidence": 0.75,
+   "applies_to_gfx900": true,
+   "effect": "Sets expected_gain_pct in tickets with explicit assumptions; controller's gate measures the real number."
+  }
+ ],
+ "tickets": [
+  {
+   "id": "R08-01",
+   "title": "GDN projections attn_qkv_gate + ssm_out in Q6_K with a gfx900 v4 Q6_K matvec",
+   "kind": "quant",
+   "lane": "quant",
+   "exact": false,
+   "expected_gain_pct": 2.0,
+   "confidence": 0.55,
+   "cost": "L",
+   "priority": 92,
+   "source": "R08",
+   "files": [
+    "src/kernels/mv_gfx900.hip",
+    "src/kernels/mv.hip",
+    "src/kernels/mv_fast.inc",
+    "src/models/qwen4-35b-a3b/qwen4_host.inc",
+    "src/models/qwen4-35b-a3b/qwen4_dec.inc",
+    "src/models/qwen4-35b-a3b/qwen4_rsplit.inc",
+    "src/models/qwen3.8-27b/qwen35.hip",
+    "src/kernels/gemm.hip",
+    "src/core/model.cpp",
+    "src/core/repack.cpp",
+    "forge/gguf.py",
+    "tools/quantize/quantize.cpp"
+   ],
+   "why": "attn_qkv_gate (0.80216 GB Q8_0, 30 layers, K=2048,N=12288) and ssm_out (0.26739 GB Q8_0, 30 layers, K=4096,N=2048) are 1.0696 GB/token = 32.6% of the 3.2803 GB UD-Q4_K_XL token. At Q6_K (210/256 vs 34/32 bytes/weight, ratio 0.77206) they become 0.61931 + 0.20644 GB, saving 182.85 + 60.95 = 243.80 MB/token (5.57% + 1.86% of token bytes). At the measured 2x398.15=796.3 GB/s that is 0.230 + 0.077 = 0.306 ms/pass; against the fork's published 110 tok/s (9.09 ms pass, other machine) that is 3.37% decode -> 2.0% score weighted 60% decode (prefill gain not counted). Unsloth ships exactly attn_qkv_gate Q6_K in UD-Q5_K_M (mean KLD 0.0292 vs BF16) and keeps ssm_out Q8_0 until UD-IQ3_S; UD-Q5_K_M vs UD-Q5_K_XL bounds attn_qkv_gate Q6_K loss at <=+0.0014 KLD. VRAM drops 91.4 + 30.5 = 121.9 MB/card.",
+   "how": "1) ACCURACY FIRST. Build a new GGUF from the local BF16 source /home/user/models/qwen4-bf16/BF16/Qwen4-35B-A3B-BF16-00001-of-00003.gguf (rev 3260a77d; 3 shards) with Unsloth's imatrix_unsloth.gguf_file (389 MB, in unsloth/Qwen4-35B-A3B-GGUF; download with pypi huggingface_hub or curl) and a --tensor-type-file generated from the UD-Q4_K_XL header: parse run/engine/forge/gguf.py read_split() or scratch/R08/gguf_list.py on /home/user/models/qwen4-udq4/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf, emit lowercase escaped-name=TYPE lines for every quantized tensor (match UD recipe: experts Q4_K/Q5_K/Q6_K per layer, engram/token_embd IQ4_NL, lm head Q6_K, dense Q8_0), and put override lines FIRST: `attn_qkv_gate\\.weight=q6_k` and `ssm_out\\.weight=q6_k`. llama-quantize matches regex_search first-match (src/llama-quant.cpp:208-218), ftype is irrelevant when all quantized tensors are pinned; DO NOT use ftype COPY (only_copy makes tensor_allows_quantization return false, src/llama-quant.cpp:289). BF16 source already has router F32 (required by qwen35.hip:3366-3368) and norms F32; unquantizable tensors stay as-is. Use /home/user/llama.cpp/build-vulkan/bin/llama-quantize (or rebuild tools/quantize) with --imatrix imatrix_unsloth.gguf_file --tensor-type-file types.txt --keep-split (CPU only; can run via `hg9 cpu` or host, no GPU). If expert tensors from a different llama.cpp build shift KLD, rewrite-copy the UD GGUF keeping all non-target tensors byte-identical and re-quantizing only the target tensors from BF16 with ggml quantize_row_q6_K; or as a fast fallback add a load-time Q8_0->Q6_K requant in Weights::load (model.cpp:20-111) behind G9_DENSE_Q6, accepting double quantization. 2) Register `./hg9 add-model gdn-q6 /path/...-00001-of-00002.gguf`, set \"model\":\"gdn-q6\" in run/engine/hg9/config.json, run g9-kld against run/kld/Qwen4-35B-A3B-UD-Q4_K_XL-12.kldbase (decode and --prefill). Gate limit: quantization +0.004 KLD step, +0.010 total since baseline (docs/spec.md:69). If ssm_out fails, keep attn_qkv_gate only; if attn_qkv_gate Q6_K fails, stop (do not try Q5_K blindly). 3) KERNEL. Add a gfx900 v4 Q6_K matvec (Qwen4 shapes K=2048/4096, N 2048..6144 per card, NT 1..24, weights read once): one lane a row, 8 waves a row group like mv_gfx900.hip k_mv9/k_lm9; v4 Q6_K superblock is 2 ggml blocks = 512 weights, W=105 dwords (Q4K<Q6_K>::W=105,G=2 at qwen4_dec.inc:653), 4 superblocks per K=2048 row and 8 per K=4096 row (no tail). Decode each 256-weight block and dot against q8_1 activations with packed 16-bit arithmetic (v_pk_mad_i16) copying lm9::lm_dec/lm_dot (mv_gfx900.hip:304-324) or qwen4_rsplit q6k_blk_r/fm_q6 (qwen4_rsplit.inc:133-165,649-690): q in [-32,31], y int8, 8 products fit int16; use precomputed per-16 sum of y. Wire into launch_q8/mvq/mvq8n (qwen35.hip:2970-2976,3017-3035) with one kernel instantiation per NT, waves per block chosen to keep VGPR<=128 and code<32 KB (roll loops; gfx900 icache 32 KB; commit 004955d). 4) LAYOUT TRAPS. pick_layout currently picks ROW for Q6_K (mv.hip:334-353); q4_qkvz_mat rejects ROW and would run two matvecs and mv_q8 splits ROW at 4 columns (qwen4_host.inc:892-930; mv.hip:561-587). Make pick_layout choose v4 for these Q6_K dense shapes (K<=4096, N<=16384) but keep output.weight ROW because lm9_ok requires W.L.row (mv_gfx900.hip:452); do not use global G9_LAYOUT=v4. Check add_row_view works on v4 with r0=conv_dim (multiple of 64; model.cpp:113-128) and mv_splits==1 (q4_qkvz_mat condition). Prefill needs no new kernel: dq_supported(Q6_K) true and k_dq/k_dqt have Q6_K (gemm.hip:373,410; gfx900 uses fp16 dequant+rocBLAS, int8 off at 1415-1437); optionally add k_dq_q6v4 if G9_GEMM_PROF shows dequant is hot. 5) Measure with hg9 quick/ab, G9_PARTS=1, hg9 kstats (spills/code bytes), and hg9 profile decode. Optional phase 2 if KLD has room: attn_qkv_gate Q5_K (519.04 MB, saves another 100.27 MB = 0.126 ms/pass) or shared expert Q6_K; do not change attention q/k/v without extending attn_mv9 (its 5-matrix launch is worth ~0.09 ms at 1 col).",
+   "accept": "Gate: score >= +0.5% (expect ~1.5-2.0%), no metric down >1%; KLD within quant budget (+0.004 in one step, +0.010 since baseline) in decode and prefill, same top token within 0.8 points; GSM8K <=2 points drop; widths 1..24 logits equal one-token-at-a-time (0 differing columns) with the new weights; hg9 exact N/A (not exact).",
+   "risks": "KLD budget may reject ssm_out or Q5_K (test attn_qkv_gate Q6_K first); building from BF16 with a different llama.cpp build may perturb unchanged experts and consume KLD budget (rewrite-copy fallback); Q6_K kernel may spill or exceed 32 KB icache, reproducing k_ffn's old slowdown; layout/row-view bugs on v4; MTP verify widths 5-24 must read weights once or the decode score falls despite smaller bytes."
+  },
+  {
+   "id": "R08-02",
+   "title": "Hyper-connection up matrices in Q6_K with a Q6_K decoder in the mixer kernels",
+   "kind": "quant",
+   "lane": "quant",
+   "exact": false,
+   "expected_gain_pct": 1.0,
+   "confidence": 0.4,
+   "cost": "M",
+   "priority": 80,
+   "source": "R08",
+   "files": [
+    "src/models/qwen4-35b-a3b/qwen4_mixn.inc",
+    "src/models/qwen4-35b-a3b/qwen4_dec.inc",
+    "src/models/qwen4-35b-a3b/qwen4_host.inc",
+    "src/models/qwen4-35b-a3b/qwen4_rsplit.inc",
+    "src/models/qwen4-35b-a3b/qwen4_hcpf.inc",
+    "src/kernels/mv_gfx900.hip"
+   ],
+   "why": "hc_attn_up and hc_ffn_up are 2x89.13 MB = 178.26 MB per card of the 363.76 MB Q8_0 mixer weights. Both cards read all mixer weights (mirrored), so Q6_K saves 40.63 MB/card = 0.102 ms/pass at 398.15 GB/s/card; at the current ~2 ms/0.364 GB mixer effective rate (~200 GB/s/card) it is ~0.20 ms/pass = 2.2% decode -> ~1.3% score weighted 60% (conservative ceiling 0.7%). All four mixer matrices Q6_K save 82.92 MB/card = 0.208 ms ceiling (0.41 ms effective, ~1.4-2.7% score), but Unsloth keeps down_inject Q8_0 at every quant down to UD-IQ3_S while shipping up Q6_K in UD-IQ4_XS and UD-IQ3_S (so up-only is the supported recipe). 81 mixer calls/token. VRAM also drops 40.63 MB/card (up only) / 82.92 MB/card (all four).",
+   "how": "1) KLD FIRST: build new GGUF from local BF16 with Unsloth imatrix and the UD type-file (see R08-01 steps 1-2), overriding `hc_(attn|ffn)_up\\.weight=q6_k` (phase A, keep down_inject Q8_0; phase B if phase A KLD leaves room, also override hc_(attn|ffn)_down_inject\\.weight=q6_k and check KLD; no public recipe ships down_inject <Q8_0). Register model and run g9-kld decode+prefill; limits +0.004 step/+0.010 total. If up Q6_K alone exceeds +0.004, stop and record no-gain. 2) KERNEL: replace the up-weight decode in every decode mixer kernel that runs for Qwen4: one-column k_q4_hcf (qwen4_dec.inc:286-470, up loads line 304, dots 392/461), k_q4_hcdown/k_q4_hcup (130-250), k_q4_hcdown_p/k_q4_hcup_p (498-620), and multi-column k_hcfn (qwen4_mixn.inc:42-260, up load 193, dots 241/252), k_hcw (373-590, up load 463), k_hcx (643-800, 785-796). Up K=hc_rank=256 so each output row is ONE 256-weight Q6_K block in v4 tail layout: W_tail=53 dwords (q4_moe_rs's Q6_K tail uses 53 words, qwen4_rsplit.inc:1167-1170). Keep down_inject on the existing q8v4 path. Use the existing q6k_blk_r-style rolled decode (qwen4_rsplit.inc:133-165) or lm9's lm_dec/lm_dot (mv_gfx900.hip:304-324) against the q8_1 activations already in LDS/registers (yq in k_hcfn, yu in k_hcw/k_hcx, yl in hcfn): 8 blocks of 32, precompute per-16 sum y (the -32 correction) as q6k_blk_r does; packed 16-bit v_pk_mad_i16 products fit int16 (|q-32|<=32, |y|<=127). Current up code holds 4 superblocks x17 =68 words in wu[]; Q6_K needs 53 words so registers should not increase, but keep loops rolled and variants under 32 KB code (k_hcfn was 24-68 KB before commit 004955d; HCW_KB=15 and G9 code-pf budgets). 3) Prefill uses qwen4_hcpf.inc:73-78 gemm_->run_h with dq_supported, which already handles Q6_K (gemm.hip:373,410) \u2014 verify with G9_HC_PF on and G9_PARTS/pp benches; no prefill kernel needed. 4) Test all widths: 1 col (k_q4_hcf), 2-4 (k_hcw), 5-8/9-16 (k_hcfn/k_hcx with G9_HC_CS=5 row split), check one-column and check-n widths 1..24 bit-identical across columns, and hg9 kstats for VGPR/spills/code; use G9_PARTS=1 and G9_HC_HCF_TS to see whether up time actually drops (if instruction fetch dominates, byte saving may not materialize).",
+   "accept": "Gate: score >= +0.5%, no metric down >1%; KLD within quant budget (+0.004 step, +0.010 total) in decode and prefill, same top within 0.8 points; GSM8K <=2 points drop; widths 1..24 identical to one-token-at-a-time logits with same weights; hg9 kstats shows no spill growth and code <32 KB.",
+   "risks": "Mixer kernels are already instruction-fetch/barrier sensitive; Q6_K decode has more instructions per byte than Q8_0 and may erase the byte gain (measure before/after with G9_HC_TS). Up-only saving is only ~0.10-0.20 ms/pass (~0.7-1.3% score) and may fall under the +0.5% A/B threshold; down_inject Q6_K is unverified for accuracy and Unsloth keeps it Q8_0; KLD may reject even up Q6_K. Do not change mixer layout/order of sums: check-n/g9-kld."
+  },
+  {
+   "id": "R08-03",
+   "title": "LM head output.weight Q6_K -> Q5_K (Q4_K only if KLD allows), extending lm9",
+   "kind": "quant",
+   "lane": "quant",
+   "exact": false,
+   "expected_gain_pct": 0.7,
+   "confidence": 0.3,
+   "cost": "M",
+   "priority": 55,
+   "source": "R08",
+   "files": [
+    "src/kernels/mv_gfx900.hip",
+    "src/models/qwen3.8-27b/qwen35.hip",
+    "src/models/qwen4-35b-a3b/qwen4_host.inc",
+    "src/kernels/mv.hip",
+    "src/kernels/mv_row.inc",
+    "forge/gguf.py",
+    "tools/quantize/quantize.cpp"
+   ],
+   "why": "output.weight is 417.18 MB Q6_K = 12.7% of token bytes, split by rows (208.6 MB/card) and already streaming at 378 GB/s/card (0.552 ms/pass measured, commit 5a5d470). Q5_K saves 67.54 MB (0.085 ms at 796.3 GB/s ceiling, 0.089 ms at 378 GB/s/card) = +0.6% score; Q4_K saves 131.11 MB (0.165/0.174 ms) = +1.1% score; IQ4_XS saves 147.01 MB (0.185/0.194 ms) = +1.2%. However Unsloth's main output.weight stays Q6_K in all 3-6 bit UD quants (UD-Q4_K_XL/Q4_K_S/Q3_K_XL/IQ4_XS/IQ4_NL/IQ3_S all Q6_K; Q4_K_M/Q5_K_*/Q6_K use Q8_0), and llama.cpp boosts output.weight 3x (llama-quant.cpp:977-980); the loss below Q6_K is unpublished and must be measured before kernel work.",
+   "how": "1) MEASURE KLD: build two GGUFs from local BF16 + Unsloth imatrix with the UD type-file (see R08-01 steps 1-2), overriding `output\\.weight=q5_k` (phase A) and `output\\.weight=q4_k` (phase B); keep every other tensor at UD-Q4_K_XL types (experts unchanged). Register with hg9 add-model, set config model, run g9-kld decode and --prefill against the frozen baseline base. Budget: +0.004 KLD first quant ticket, +0.010 total since baseline; top-1 with 0.8 points; GSM8K <=2 pts. Expected loss is a guess (Q5_K +0.001..+0.003, Q4_K +0.003..+0.006); if Q5_K fails, stop; if Q5_K passes but Q4_K fails, ship Q5_K only. 2) KERNEL: lm9 is specialized to Q6_K: lm9_ok checks W.L.row && !r4 && type==Q6_K && K==2048 && n_mat==1 && N%64==0 (mv_gfx900.hip:452); lm9_load repacks the head in place with lm9_pack into 64-row groups (LM_CB=1024+8*1536 etc, LM_RG=64*8*210=107520 B, lines 427-450); rs_lm calls lm9 for the row split (qwen35.hip:4330-4338). Extend lm9_pack/lm9/lm9_ok for Q5_K (and Q4_K if it passed): both are 8 blocks of 256 weights per K=2048 row; v4/ROW bytes 176 (Q5_K) or 144 (Q4_K) per block vs 210 for Q6_K; decode q in [0..31] (Q5_K with high-bit) or nibbles (Q4_K) with per-16 subblock scales/min (scale_min_k4 as in gemm.hip/qwen4_dec.inc) and fp16 d/dmin. Compute each 16-group dot against q8_1 y as integer via packed 16-bit (v_pk_mad_i16, two products a lane) and apply d*sc*(dot - 32?/min correction) exactly per block; keep per-column reductions in lm9's order so widths 1..24 agree with one column (same arithmetic across NT). Read each weight once for NT=1..24 and keep code <32 KB (lm9 variants currently 2-8.7 KB; Q5/Q4 scale/min decode adds code \u2014 share one rolled decode path). Include the pack layout compression: Q5_K block 176 B -> packed into 32-row groups? Reuse lm9's class/plane idea or simpler row-group layout sized to 176*8 bytes/row; update lm9_load byte budget W.L.bytes unchanged or smaller (check fit/VRAM accounting: head shrinks 33.8 MB/card Q5_K or 65.6 MB/card Q4_K). 3) Do not use existing ROW row_launch for the head: mv_q8 ROW cmax=4 for K=2048/4096 (mv.hip:561-587), so MTP verify widths 5..24 would read the head 2-6 times; lm9 must handle all NT 1..24 (it already splits >16 into two launches, mv_gfx900.hip:453-458, still better than 4). 4) Benchmark hg9 quick/ab, G9_PARTS=1 and hg9 profile decode; check widths 1..24 and lm9 path is actually taken (log or G9_MV9/G9_LM9_P2 knobs).",
+   "accept": "Gate: score >= +0.5%, no metric down >1%; KLD within quant budget (+0.004 step, +0.010 total since baseline) in decode and prefill, same top token within 0.8 points; GSM8K <=2 points; widths 1..24 logits equal one-token-at-a-time; lm9 repack/pack sizes and fit check pass at 196K context.",
+   "risks": "Highest accuracy risk: head is sensitive and Unsloth never ships below Q6_K; Q5_K or Q4_K may exceed +0.004 KLD, in which case record no-gain. lm9 code growth may exceed 32 KB icache; packing layout bugs affect all logits; MTP code/prose gains depend on width-5..8 performance (must read weights once). Benefit if Q5_K only is ~0.6% score, close to the 0.5% gate; Q4_K is needed for a comfortable margin."
+  },
+  {
+   "id": "R08-04",
+   "title": "Measure dense-path KLD ladder from BF16 + Unsloth imatrix before kernel work",
+   "kind": "measure",
+   "lane": "quality",
+   "exact": false,
+   "expected_gain_pct": 0.0,
+   "confidence": 0.9,
+   "cost": "S",
+   "priority": 85,
+   "source": "R08",
+   "files": [
+    "forge/gguf.py",
+    "forge/bench.py",
+    "tools/quantize/quantize.cpp",
+    "src/core/model.cpp"
+   ],
+   "why": "All published KLD figures are whole-model (experts + engram), not per dense class, while the gate gives only +0.004 KLD for the first quant ticket and +0.010 cumulative since baseline (docs/spec.md:69). Our bounds are attn_qkv_gate Q6_K <=+0.0014, while Q5_K dense changes and lm head <Q6_K are guesses; UD-IQ4_XS vs UD-IQ4_NL (+0.0058) and UD-IQ3_S vs UD-Q3_K_XL (+0.0095) mix dense and expert changes. One cheap CPU quantization pass over 6-8 variants plus g9-kld runs tells the controller exactly which dense changes fit the budget before anyone writes a gfx900 kernel, and catches whether rebuilding experts from BF16 shifts the baseline.",
+   "how": "1) Generate one tensor-type file per variant from the UD-Q4_K_XL header: parse /home/user/models/qwen4-udq4/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf with forge/gguf.py read_split() (or scratch/R08/gguf_list.py); emit lowercase escaped-name=TYPE lines for every tensor matching UD-Q4_K_XL's type (experts per layer Q4_K/Q5_K/Q6_K, engram/token_embd IQ4_NL, head Q6_K, dense Q8_0, blk.40 types preserved), then prepend override lines (regex_search, first match wins, escape dots): V0 none (control reproducing UD); V1 attn_qkv_gate\\.weight=q6_k; V2 V1 + ssm_out\\.weight=q6_k; V3 V2 + attn_(q|k|v|output)\\.weight=q6_k; V4 V2 + hc_(attn|ffn)_up\\.weight=q6_k; V5 V2 + hc_(attn|ffn)_(up|down_inject)\\.weight=q6_k; V6 V2 + output\\.weight=q5_k; V7 V6 with output\\.weight=q4_k; optional V8 V2 + ffn_(gate|up|down)_shexp\\.weight=q6_k; optional V9 V2 + attn_qkv_gate\\.weight=q5_k. Do NOT use COPY ftype (src/llama-quant.cpp:289 disables quantization); ftype is irrelevant when all quantized tensors are pinned. 2) Quantize from local BF16 /home/user/models/qwen4-bf16/BF16/Qwen4-35B-A3B-BF16-00001-of-00003.gguf with imatrix_unsloth.gguf_file (389 MB from unsloth/Qwen4-35B-A3B-GGUF tree), /home/user/llama.cpp/build-vulkan/bin/llama-quantize --imatrix ... --tensor-type-file ..., CPU only (hg9 cpu or host; ~36 GB per variant, disk has 408 GB free; delete only your own variants after measuring). 3) For each variant `hg9 add-model kld-Vn PATH`, then `hg9 gpu -- g9-kld MODEL run/kld/Qwen4-35B-A3B-UD-Q4_K_XL-12.kldbase --chunks 4` and the --prefill form; record mean KLD, same-top %, PPL and compare to baseline (baseline decode KLD 0.026472 per run/engine/docs/env.md:203; prefill 0.0181). Use the budget: candidate KLD - trunk KLD <= +0.004 first quant step and - baseline <= +0.010 cumulative. If V0 itself shifts >0.001, fall back to a byte-copy rewrite of UD-Q4_K_XL that preserves all non-target tensors exactly and requantizes only target tensors from BF16 (or load-time Q8_0->Q6_K double quant for Q6_K variants). 4) Write scratch/R08/kld_ladder.json and a short table; report which single changes and stacks fit. No kernel code, no A/B score measurement.",
+   "accept": "A JSON/text file in scratch/R08 with decode and prefill mean KLD, top-1 %, PPL for baseline/V0..V7 against the frozen base; explicitly identifies variants under +0.004 step and stacks under +0.010; V0 control shows whether BF16 rebuild reproduces UD experts; no kernel changes and no edits to baseline files.",
+   "risks": "llama-quantize built from a different commit than Unsloth's b13005 may not reproduce UD expert bytes from BF16+imatrix, creating a false KLD shift; keep V0 control and use the byte-copy rewrite fallback. Each GGUF is ~36 GB and CPU quantization takes minutes; disk 408 GB free, delete only self-created variants. Never modify baseline model, kldbase or config.env."
+  }
+ ],
+ "open_questions": [
+  "Exact per-dense-class KLD deltas vs the frozen UD-Q4_K_XL baseline are unmeasured; published Unsloth KLD numbers are whole-model (experts+engram) and must be re-measured with g9-kld before kernel work (R08-04).",
+  "Does rebuilding experts from local BF16 + imatrix_unsloth.gguf_file with this llama.cpp build reproduce UD-Q4_K_XL expert bytes closely enough that KLD budget is not spent on unrelated tensors?",
+  "What is the actual one-column pass time and mixer/RSPLIT profile on this rig (170 W cap, GPU0 x8)? All ms savings here assume 796.3 GB/s aggregate and the fork's external 110 tok/s / earlier 1.8 ms mixer estimate; results/BASELINE.md was not yet present when R08 wrote.",
+  "Can a Q6_K v4 decoder for up matrices fit the 32 KB gfx900 icache and beat Q8_0 on time, or does decode instruction count cancel the 22.8% byte reduction?",
+  "Does the plus qkv_gate Q5_K / head Q5_K/Q4_K loss fit +0.004 first-step and +0.010 cumulative KLD? Unsloth never ships main head below Q6_K; no public per-class number exists.",
+  "Would stacking dense Q6_K with attention Q6_K be worth extending attn_mv9 to mixed Q6_K/BF16 jobs, given the 5-matrix fusion is worth ~0.09 ms at 1 column?",
+  "Does GDN state BF16/FP16 storage pass long-generation KLD/GSM8K, or is FP32 required as architecture-spec:707 states? Potential saving is only 0.079 ms/pass (1.9% token bytes).",
+  "Does a new-GGUF run of g9-kld --prefill show a positive or negative prefill effect from Q6_K dequant (k_dq generic vs Q8_0 v4 specialized)?",
+  "Could load-time Q8_0->Q6_K requantization stay within KLD budget despite double quantization, allowing dense byte cuts without rebuilding a 36 GB GGUF?",
+  "What exact Mi25 (MI25 16GB) power/thermal behaviour does gfx900 show for long Q6_K decode/prefill runs at the 170 W cap?"
+ ]
+}

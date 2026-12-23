@@ -1,0 +1,87 @@
+=== PRE AER ===
+HALT: absent
+0000:06:00.0 link=8.0 GT/s PCIex16 cap=115000000 aer_cor=0 aer_fat=0 aer_nf=0
+0000:09:00.0 link=8.0 GT/s PCIex16 cap=115000000 aer_cor=0 aer_fat=0 aer_nf=0
+=== D1 CHECK: g9-vbench --check (FUSE=1, NB=13, widths 1,2,4,6,8,12,16) ===
+check short(P=64) width 1: 0 of 48 columns differ -> PASS
+check short(P=64) width 2: 0 of 63 columns differ -> PASS
+check short(P=64) width 4: 0 of 63 columns differ -> PASS
+check short(P=64) width 6: 0 of 63 columns differ -> PASS
+check short(P=64) width 8: 0 of 62 columns differ -> PASS
+check short(P=64) width 12: 0 of 60 columns differ -> PASS
+check short(P=64) width 16: 0 of 60 columns differ -> PASS
+check swa-cross(P=2040) width 1: 0 of 48 columns differ -> PASS
+check swa-cross(P=2040) width 2: 0 of 63 columns differ -> PASS
+check swa-cross(P=2040) width 4: 0 of 63 columns differ -> PASS
+check swa-cross(P=2040) width 6: 0 of 63 columns differ -> PASS
+check swa-cross(P=2040) width 8: 0 of 62 columns differ -> PASS
+check swa-cross(P=2040) width 12: 0 of 60 columns differ -> PASS
+check swa-cross(P=2040) width 16: 0 of 60 columns differ -> PASS
+=== D1 KLD PARITY (decode mode, FUSE=0 vs FUSE=1) ===
+--- FUSE=0 ---
+  Mean KLD: 0.002043 +- 0.000414
+  Maximum KLD: 0.016852
+  Same top p: 100.000 %
+  PPL(ours) 7.5390  PPL(base) 7.4888  RMS dp 1.4066 %
+KLD GATE PASS (mean <= 0.01, same top >= 95%)
+--- FUSE=1 ---
+  Mean KLD: 0.002043 +- 0.000414
+  Maximum KLD: 0.016852
+  Same top p: 100.000 %
+  PPL(ours) 7.5390  PPL(base) 7.4888  RMS dp 1.4066 %
+KLD GATE PASS (mean <= 0.01, same top >= 95%)
+=== D1 + D3 VERIFY-ARGMAX TIMING (depth=512, widths 1,2,4,6,8,12,16) ===
+--- FUSE0_P2P0 ---
+verify-argmax width 1 (depth 512): 34.46 ms a pass (median of 7; min 33.87)
+verify-argmax width 2 (depth 512): 37.26 ms a pass (median of 7; min 36.91)
+verify-argmax width 4 (depth 512): 43.54 ms a pass (median of 7; min 43.04)
+verify-argmax width 6 (depth 512): 53.29 ms a pass (median of 7; min 52.73)
+verify-argmax width 8 (depth 512): 54.36 ms a pass (median of 7; min 53.73)
+verify-argmax width 12 (depth 512): 78.27 ms a pass (median of 7; min 77.37)
+verify-argmax width 16 (depth 512): 92.28 ms a pass (median of 7; min 90.68)
+--- FUSE1_NB1_P2P0 ---
+verify-argmax width 1 (depth 512): 32.93 ms a pass (median of 7; min 32.16)
+verify-argmax width 2 (depth 512): 35.39 ms a pass (median of 7; min 35.22)
+verify-argmax width 4 (depth 512): 41.01 ms a pass (median of 7; min 40.43)
+verify-argmax width 6 (depth 512): 51.13 ms a pass (median of 7; min 48.34)
+verify-argmax width 8 (depth 512): 53.83 ms a pass (median of 7; min 53.40)
+verify-argmax width 12 (depth 512): 74.50 ms a pass (median of 7; min 72.42)
+verify-argmax width 16 (depth 512): 89.06 ms a pass (median of 7; min 88.78)
+--- FUSE1_NB13_P2P0 ---
+verify-argmax width 1 (depth 512): 29.58 ms a pass (median of 7; min 29.36)
+verify-argmax width 2 (depth 512): 33.37 ms a pass (median of 7; min 32.35)
+verify-argmax width 4 (depth 512): 39.14 ms a pass (median of 7; min 38.93)
+verify-argmax width 6 (depth 512): 47.83 ms a pass (median of 7; min 45.60)
+verify-argmax width 8 (depth 512): 53.58 ms a pass (median of 7; min 53.31)
+verify-argmax width 12 (depth 512): 72.10 ms a pass (median of 7; min 70.93)
+verify-argmax width 16 (depth 512): 88.01 ms a pass (median of 7; min 86.62)
+--- FUSE1_NB26_P2P0 ---
+verify-argmax width 1 (depth 512): 29.81 ms a pass (median of 7; min 29.57)
+verify-argmax width 2 (depth 512): 33.09 ms a pass (median of 7; min 32.55)
+verify-argmax width 4 (depth 512): 39.87 ms a pass (median of 7; min 39.25)
+verify-argmax width 6 (depth 512): 48.25 ms a pass (median of 7; min 46.80)
+verify-argmax width 8 (depth 512): 53.87 ms a pass (median of 7; min 53.31)
+verify-argmax width 12 (depth 512): 72.33 ms a pass (median of 7; min 71.45)
+verify-argmax width 16 (depth 512): 88.63 ms a pass (median of 7; min 87.87)
+--- FUSE1_DEF_P2P2S ---
+verify-argmax width 1 (depth 512): 29.84 ms a pass (median of 7; min 28.65)
+verify-argmax width 2 (depth 512): 32.55 ms a pass (median of 7; min 32.02)
+verify-argmax width 4 (depth 512): 41.21 ms a pass (median of 7; min 40.17)
+verify-argmax width 6 (depth 512): 51.25 ms a pass (median of 7; min 48.04)
+verify-argmax width 8 (depth 512): 54.04 ms a pass (median of 7; min 53.16)
+verify-argmax width 12 (depth 512): 74.41 ms a pass (median of 7; min 74.16)
+verify-argmax width 16 (depth 512): 86.58 ms a pass (median of 7; min 86.29)
+=== D1 + D3 REAL DECODE TEST (plain & DFlash2 on 512 prompt, -n 128) ===
+[BASE plain] prefill 512 tokens 3.01 s (170.2 tok/s)   decode 128 tokens 4.44 s (28.8 tok/s)
+[BASE dflash2] prefill 512 tokens 3.15 s (162.7 tok/s)   decode 128 tokens 4.00 s (32.0 tok/s)
+dflash: 60 cycles, 3.60 drafts and 1.15 accepted a cycle; draft 17.38 ms, verify 49.25 ms a cycle; confidence scale 0.91
+[D1 plain] prefill 512 tokens 3.02 s (169.7 tok/s)   decode 128 tokens 3.62 s (35.3 tok/s)
+[D1 dflash2] prefill 512 tokens 3.12 s (164.4 tok/s)   decode 128 tokens 3.73 s (34.3 tok/s)
+dflash: 62 cycles, 3.10 drafts and 1.08 accepted a cycle; draft 17.23 ms, verify 42.97 ms a cycle; confidence scale 0.90
+[D1+D3 plain] prefill 512 tokens 3.01 s (170.1 tok/s)   decode 128 tokens 3.62 s (35.3 tok/s)
+[D1+D3 dflash2] prefill 512 tokens 3.09 s (165.7 tok/s)   decode 128 tokens 3.68 s (34.8 tok/s)
+dflash: 60 cycles, 3.35 drafts and 1.15 accepted a cycle; draft 17.21 ms, verify 44.13 ms a cycle; confidence scale 0.92
+=== POST AER ===
+HALT: absent
+0000:06:00.0 link=8.0 GT/s PCIex16 cap=115000000 aer_cor=0 aer_fat=0 aer_nf=0
+0000:09:00.0 link=8.0 GT/s PCIex16 cap=115000000 aer_cor=0 aer_fat=0 aer_nf=0

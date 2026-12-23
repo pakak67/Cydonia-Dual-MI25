@@ -1,0 +1,16 @@
+#!/usr/bin/env python3
+"""dsh headless stand-in for fast controller tests: the actor plays the model, the event stream looks like dsh's."""
+import json, os, random, subprocess, sys, time, uuid
+from pathlib import Path
+if "--version" in sys.argv: print(os.environ.get("HG9_SIM_DSHV", "0.3.0-rc.4")); sys.exit(0)
+prompt = sys.stdin.read(); sid = sys.argv[sys.argv.index("--session-id") + 1] if "--session-id" in sys.argv else str(uuid.uuid4())
+def ev(**k): print(json.dumps(k), flush=True)
+ev(type="session", sessionId=sid)
+if random.Random(prompt + str(time.time())).random() < float(os.environ.get("HG9_SIM_APIERR", "0")):
+    ev(type="final", reason={"kind": "error", "error": {"code": "RATE_LIMIT", "message": "mock 503"}}, text=""); sys.exit(1)
+if "READY" in prompt[:80]: out = "READY"
+else:
+    ev(type="tool_call", tool="bash", input={"description": "Play the role"})
+    p = subprocess.run([sys.executable, str(Path(os.environ["HG9_SIMROOT"]) / "tests/sim/actor.py")], input=prompt, text=True, capture_output=True); out = (p.stdout + p.stderr)[-3000:]
+ev(type="status", phase="step_end", turn=1, step=1, usage={"inputTokens": 20000, "cacheReadTokens": 150000, "outputTokens": 3000})
+ev(type="final", reason={"kind": "completed"}, text=out)

@@ -1,0 +1,306 @@
+{
+ "scout": "R09",
+ "summary": "PCIe side of Qwen4-35B-A3B on the two MI25s (GPU0 x8, GPU1 x16), row split G9_RSPLIT=1,0 G9_KV_HOST=1 --mtp auto. Plain decode token: 80 cross-card exchanges (40 k_ts_sum after attn/GDN +40 k_ffm internal FFN sums), each 8 KiB each way per card =640 KiB each way per card, 1600 flag writes+polls each way, 80 kernels; measured 0.367-0.475 ms for the 40 k_ts_sum calls (graphs off), 5.2 us/exchange in-kernel (latency-dominated; link floor 2.3-2.9 us). 1024-token prefill chunk: 160 k_ts_xch layer exchanges =320 MiB each way, 163,840 piece flags each way (2 MiB each way per xch, 0.387 ms, 5.42 GB/s each way; G9_PARTS 65.3 ms/chunk card1). With --mtp auto add PLE whole 16 MiB each way (2.69 ms), end whole 16 MiB each way (2.69 ms), and q4_mtp prefill pairs ts_h 32 MiB each way (6.05 ms) + 2x4 MiB fp16 sums (1.45 ms): total 392 MiB each way, 170 launches, 184,320 flags each way, ~74.8 ms/chunk (~10% of prompt wall). k_ts_xch/k_ts_suml already overlap directions full-duplex (5.4-6.2 GB/s each way vs 3.5 GB/s serial k_ts_sum); the default path never calls join, so G9_RS_DMA/CFG-02/CFG-03 and PF-03-as-written do not touch it. G9_TS_G=128 is an exact no-op and G9_TS_LONG=64 is negative (measured). Peer access works both ways but P1 8KiB exchange gains only 1% (5.166 vs 5.216 us host) and reverses to +16.5% slower with A=card1/B=card0; P2 both-halves-in-one-VRAM timed out. CFG-01 swapped home card to x16 was accepted +1.084% (SE 0.72) though plain width-1 was flat and host-path bytes are symmetric, so its gain is not explained by PCIe bytes. Top exact tickets: drop redundant MTP h broadcast (~+0.65% score), token-parallel MTP prefill pairs (~+0.6%), token-parallel PLE removing whole-R (~+0.4%).",
+ "findings": [
+  {
+   "claim": "Qwen4-35B-A3B row-split geometry on this rig: E=2048, 40 trunk layers (30 GDN, 10 attention at blocks 3..39 step 4), PLE at block 1, hc=4 so the residual row is HW=4*E=8192 floats (32 KiB fp32/token). rs_config halves attention heads 16->8, KV heads 2->1, ssm_k_heads 16->8, ssm_v_heads 32->16, ssm_inner 4096->2048; with G9_RS_KO=1 and G9_RS_FFN_COL=1 each card holds half of ssm_out/attn_output columns (K=2048), half of routed gate/up rows (N=256) and down columns (K=256), and half the lm head rows (V=248320, V/2=124160). Launch config after CFG-01 is G9_RSPLIT=1,0 G9_KV_HOST=1 --mtp auto.",
+   "evidence": [
+    "GGUF dump via forge.gguf.read_split: embedding_length=2048, block_count=41, nextn_predict_layers=1, head_count=16, head_count_kv=2, key_length=256, hyper_connection.count=4, ssm.inner_size=4096, ssm.state_size=128, ple.layers=[1], expert_ff=512, expert_used_count=8, output.weight=[2048,248320] Q6_K",
+    "src/models/qwen3.8-27b/qwen35.hip:2409 c_=rs_?rs_config(c0):ts_config(c0); src/models/qwen3.8-27b/tsplit.inc:436-451 rs_slice, 463-470 rs_config, 495-518 ts_slice",
+    "src/models/qwen4-35b-a3b/qwen4_rsplit.inc:1166 fcol=Wd.L.K==F/2; run/engine/hg9/config.json env G9_RSPLIT=1,0 G9_KV_HOST=1 args --mtp auto",
+    "run/state/campaign.json CFG-01 accepted +1.084% (G9_RSPLIT=1,0)"
+   ],
+   "kind": "read in source",
+   "confidence": 0.95,
+   "applies_to_gfx900": true,
+   "effect": "Fixes every byte count below."
+  },
+  {
+   "claim": "Plain decode token, attention/GDN output exchange: one k_ts_sum per layer after ssm_out/attn_output (30 GDN +10 attention =40/token). Each call exchanges nt*E=2048 fp32 =8 KiB each way per card through pinned coherent mapped host memory (buf[r], dbuf): write all, __threadfence_system, 8 block flags, poll peer 8 flags, read other's 8 KiB and add fp32. At G9_TS_G=256 the grid is nb=min(8,ceil(2048/256))=8 blocks. Measured G9_PARTS width1: 40 calls =0.367 ms on card1 and 0.475 ms on card0 (graphs off), 9.2-11.9 us/call; isolated in-kernel loop 5.2 us/exchange at nb=8 warm (8.8 us first cold measurement).",
+   "evidence": [
+    "src/models/qwen3.8-27b/qwen35.hip:3090-3096 rs_ksum; 3101-3104 out_gdn; 3159-3165 out_attn",
+    "src/models/qwen3.8-27b/tsplit.inc:17-45 k_ts_sum; 316-341 sum with G9_TS_G at 335, nb at 336",
+    "results/profile/PROFILE.md parts: card1 1 column exchange 0.367 (40), card0 0.475 (40)",
+    "run/scratch/R09/pcie_r09.out: decode exch host default G9_TS_G=256 n=2048 nb=8 8.809 us (first cold), nb=8 later 5.216 us",
+    "run/scratch/R09/pcie_r09b.out: sum fp32 default nb=8 7.222 us first cold; G9_TS_G=1024 5.900 us"
+   ],
+   "kind": "measured",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "40 of 80 exchanges per plain token; 320 KiB each way per card; 320 block flags each way."
+  },
+  {
+   "claim": "Plain decode token, MoE FFN exchange: each of the 40 layers runs k_ffm<Q4_K/Q5_K,1> (G9_RS_FFM=1) with G9_RS_FFN_COL=1, so SwiGLU halves are not exchanged; the down partial is exchanged inside the kernel: 32 even blocks each write 64 fp32 (256 B) to host rbuf, set one flag, wait peer same-block flag, read 256 B and add. Total 8 KiB each way per layer =320 KiB each way per token and 32 flags each way per layer (1280 flags each way/token). Across 40 layers: plain token does 80 cross-card exchanges (40 k_ts_sum +40 k_ffm launches), 640 KiB sent and 640 KiB received per card (1.25 MiB link traffic/card), 1600 flag stores+polls each way per card.",
+   "evidence": [
+    "src/models/qwen4-35b-a3b/qwen4_rsplit.inc:46-62 xswap; 349 xswap1 skipped when dcol; 1036-1074 k_ffm down sum/flags; 1166 fcol; 1241-1259 k_ffm dispatch",
+    "src/models/qwen3.8-27b/qwen35.hip:3581 fcol -> rs_ksum (decode nt<=mv_cols goes q4_moe_rs via layer_moe:3340-3345)",
+    "src/models/qwen3.8-27b/tsplit.inc:230-231 rbuf/RS_INTS, rflg/RS_FLAGS"
+   ],
+   "kind": "derived",
+   "confidence": 0.85,
+   "applies_to_gfx900": true,
+   "effect": "Second 40 exchanges per plain token; 8 KiB each way and 32 flags each layer."
+  },
+  {
+   "claim": "Link cost floors for the 8 KiB decode exchange: kernel host-write/read measured 5.11/6.33 GB/s on GPU0 x8 and 6.24/12.19 GB/s on GPU1 x16, so 8 KiB write+read floors are 8192/5.11e9 + 8192/6.33e9 = 1.60+1.29=2.89 us serial on x8 and 8192/6.24e9 + 8192/12.19e9 = 1.31+0.67=1.98 us on x16. Copy engine H2D/D2H is 6.92/7.12 GB/s on x8 and 13.81/14.21 on x16, giving 8192/7.12e9 + 8192/6.92e9 = 1.15+1.18=2.33 us serial on x8 and 8192/14.21e9 + 8192/13.81e9 = 0.58+0.59=1.17 us on x16. The measured 5.2 us k_ts_sum exchange is ~2.3 us above the x8 kernel floor (flag/fence/dispatch); host flag ping-pong round trip measured 1.74 us.",
+   "evidence": [
+    "run/scratch/R09/pcie_bench.out: card0 kernel write/read 32MiB 5.11/6.33 GB/s; card1 6.24/12.19; copy-engine H2D/D2H 6.92/7.12 and 13.81/14.21 GB/s",
+    "run/scratch/R09/pcie_r09.out: ping-pong host flags 1.74 us a round trip; decode exch host 8KiB nb=8 5.216 us steady",
+    "sources/digests/rig-facts.md: H2D/D2H 6.90/7.08 (x8), 13.51/14.13 (x16); kernel launch 2.8-3.1 us"
+   ],
+   "kind": "derived",
+   "confidence": 0.85,
+   "applies_to_gfx900": true,
+   "effect": "Latency/flag, not bytes, dominates the 8 KiB decode exchange."
+  },
+  {
+   "claim": "One 1024-token prefill chunk under hcp_on (G9_HC_PF=1, nt/2=512>mv_cols 24) does 4 exchanges per layer: hc_attn mixer output xch, hc_ffn mixer output xch, block output sum after attention/GDN, block output sum after MoE. Every one is k_ts_xch with 1024 pieces of 1024 floats: each card sends and receives 2 MiB fp16 (source 4 MiB fp32 for the mixer output or 512-token partial sums), 1024 piece flags each way, 1 launch. Per layer: 8 MiB each way, 4 launches, 4096 flags each way. Per 40-layer chunk: 320 MiB each way, 160 launches, 163,840 flag writes+polls each way. Measured 0.387 ms per xch at 16 blocks (5.42 GB/s each way) => 61.9 ms/chunk; engine G9_PARTS measured 65.3 ms for 161 exchange events on card1 (161=81 mixer +80 block sums).",
+   "evidence": [
+    "src/models/qwen4-35b-a3b/qwen4_hcpf.inc:73-94 (spt Half, mix xch line 89, whole line 94), 97-118 loop (4 exchanges/layer)",
+    "src/models/qwen3.8-27b/tsplit.inc:155-215 k_ts_xch<H,ADD>; 306-330 xch/sum spt path; 83-85 TSL_PC/TSL_FLOATS",
+    "src/models/qwen3.8-27b/qwen35.hip:3121-3123 out_gdn_f sum half; 3161-3163 out_attn sum half; 3571-3573 layer_moe sum half; 3086-3088 rs_h16",
+    "run/scratch/R09/pcie_r09.out: xch fp16 2 MiB each way 16 blocks 0.387 ms = 5.42 GB/s each way (8 blocks 0.365, 64 blocks 0.422)",
+    "run/scratch/R10/pp2048_parts.log: card1 1024 columns exchange 65.325 ms (161); card0 204.689 ms (161)"
+   ],
+   "kind": "measured",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "320 MiB each way and 163,840 piece flags per 1024-token chunk before whole/R/MTP exchanges."
+  },
+  {
+   "claim": "Full 1024-token chunk exchange ledger in the server (--mtp auto, mtp_pairs=true): add (a) PLE-boundary whole xch 16 MiB fp32 each way in 2 launches/4096 flags, 2.69 ms; (b) end-of-chunk whole xch 16 MiB each way in 2 launches/4096 flags, 2.69 ms (only mtp_on_); (c) q4_mtp prefill pairs ts_h 32 MiB fp32 each way via k_ts_suml<false>, 4 launches/8192 flags, 6.05 ms (4x8 MiB at 1.512 ms); (d) MTP-head attn_output sum 4 MiB fp16 each way, 1 launch/2048 flags, 0.72 ms; (e) MTP-head MoE sum 4 MiB fp16 each way, 1 launch/2048 flags, 0.72 ms. Total 392 MiB each way per card, 170 launches, 184,320 flag writes+polls each way, ~74.8 ms exchange kernel time per chunk (~73 us/token, 9.5-10% of the ~730 us/token server prompt rate at pp2048/8192; without MTP pairs: 336 MiB each way and ~64.6 ms).",
+   "evidence": [
+    "src/models/qwen4-35b-a3b/qwen4_hcpf.inc:94,98-99,117-118 whole xch calls",
+    "src/models/qwen4-35b-a3b/qwen4_host.inc:679-684 pairs builds hcat_ and calls q4_mtp; 730 pairs called after each chunk; 752 ts_h; qwen35.hip:2359-2365 ts_h comm_->sum",
+    "src/models/qwen3.8-27b/tsplit.inc:248-256 G9_TS_F16=2 default, 322-330 suml path; 84 TSL_FLOATS",
+    "run/scratch/R09/pcie_r09.out: suml fp32 8 MiB each way 1.512 ms, fp16 4 MiB each way 0.723 ms, xch fp32 8 MiB each way 1.343 ms",
+    "run/logs/gates/CFG-01-1219-210819/CFG-01-r0-a1-server.log: pp512 prompts ~630-645 tokens read ~0.50 s; pp2048 ~2170 tokens read ~1.58 s; pp8192 ~10305 tokens read ~7.54 s"
+   ],
+   "kind": "derived",
+   "confidence": 0.85,
+   "applies_to_gfx900": true,
+   "effect": "392 MiB each way per 1024 tokens; MTP pairs add 40 MiB each way/chunk on top of 336 MiB."
+  },
+  {
+   "claim": "Overlapped directions already exist in the default prefill exchanges: k_ts_xch and k_ts_suml use writer waves 0-1 and reader waves 2-3 with one flag per piece, so D2H and H2D overlap (k_ts_suml also gates reader on done[pr] of its own writer). Measured xch fp16 2 MiB each way 0.387 ms = 5.42 GB/s each way, xch fp32 4 MiB each way 0.678 ms = 6.19 GB/s each way, suml fp16 4 MiB each way 0.723 ms = 5.80 GB/s each way, versus non-overlapped k_ts_sum fp32 4 MiB each way 1.203 ms = 3.49 GB/s each way (1.77x slower). Therefore seed PF-03 as written for upstream rs_pf/TsComm::join does not touch the default Qwen4 row-split path, which never calls join (G9_RS_KO=1, G9_RS_FFN_COL=1); the default xch/suml path already overlaps directions.",
+   "evidence": [
+    "src/models/qwen3.8-27b/tsplit.inc:88-151 k_ts_suml waves/done/flags; 155-215 k_ts_xch waves 0-1 write, 2-3 read",
+    "run/scratch/R09/pcie_r09.out: suml fp16 4MiB 0.723ms; xch fp16 2MiB 0.387ms; xch fp32 4MiB 0.678ms; sum fp32 4MiB 1.203ms",
+    "src/models/qwen4-35b-a3b/qwen4_rsplit.inc:1125-1150 join only DMA path; grep comm_->join call sites qwen35.hip:3109,3129,3141,3169,3365,3582 all fallback (!rs_kcut/!fcol/rs_out_i8/ffn_dense_rs)",
+    "results/profile/profile.json prefill2048 kernels list has no k_rs_join"
+   ],
+   "kind": "measured",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "PF-03 is already satisfied on the default path; no full-duplex work needed for xch."
+  },
+  {
+   "claim": "G9_RS_DMA (default 128 KiB, CFG-02=32, CFG-03=512) is read only in TsComm::join (qwen4_rsplit.inc:1133-1145). join executes only on fallback paths: out_gdn/out_attn when !rs_kcut (G9_RS_KO=0), rs_out_i8 when !rs_kcut, layer_moe when !fcol (G9_RS_FFN_COL=0), and ffn_dense_rs (non-MoE). With the default Qwen4 row split (G9_RS_KO=1, G9_RS_FFN_COL=1, hcpf prefill), no join call runs, so CFG-02 and CFG-03 cannot change the default server. They should be dropped rather than gated.",
+   "evidence": [
+    "grep -rn G9_RS_DMA src/ docs/: only qwen4_rsplit.inc:1133 inside TsComm::join and docs/env.md:201",
+    "src/models/qwen4-35b-a3b/qwen4_rsplit.inc:1125-1150; src/models/qwen3.8-27b/qwen35.hip:3101-3110,3128-3129,3141,3167-3169,3365,3581-3582",
+    "src/models/qwen3.8-27b/tsplit.inc:421-433 rs_ko/rs_fcol defaults for Qwen4 MoE; 449-451 rs_mtp",
+    "results/profile/profile.json prefill2048 kernels list: no k_rs_copy/k_rs_join entry"
+   ],
+   "kind": "read in source",
+   "confidence": 0.92,
+   "applies_to_gfx900": true,
+   "effect": "CFG-02 and CFG-03 are no-ops on the launched path; save two gate rounds."
+  },
+  {
+   "claim": "G9_TS_G=128 (CFG-04) is an exact no-op for decode: sum() computes nb=max(1,min(TS_NB=8,ceil(m/g))); m=2048 and g=128 gives ceil=16 capped to TS_NB=8, the same nb=8 as default g=256. G9_TS_G=512 (CFG-05) gives nb=4 and measured slightly slower (5.474 us vs 5.216 us at nb=8 warm; nb=2 5.625 us; nb=1 8.146 us). The engine caps at TS_NB=8 so nb=16/32 (5.247/4.956 us in the microbench) cannot be selected by env. Also for n=2048 floats only blocks 0-1 carry data (256 threads x float4 =1024 floats/block); blocks 2-7 only write/poll flags.",
+   "evidence": [
+    "src/models/qwen3.8-27b/tsplit.inc:13 TS_NB=8; 17-45 k_ts_sum float4 loop; 335-336 G9_TS_G and nb",
+    "run/scratch/R09/pcie_r09.out: nb=1 8.146us, nb=2 5.625, nb=4 5.474, nb=8 5.216 (second run; first 8.809), nb=16 5.247, nb=32 4.956",
+    "run/scratch/R09/pcie_r09b.out: G9_TS_G=256 default 7.222us first cold; G9_TS_G=1024 nb=2 5.900us"
+   ],
+   "kind": "derived",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "CFG-04 no-op; CFG-05 no gain; default G9_TS_G=256 sits at the achievable optimum."
+  },
+  {
+   "claim": "Seed R02-XCH-BLKS (G9_TS_LONG=64, expected +2%) is negative on this rig: xch fp16 2 MiB each way takes 0.365 ms at 8 blocks, 0.387 ms at 16 (default), 0.422 ms at 64 (5.74/5.42/4.97 GB/s each way). suml fp16 4 MiB each way takes 0.745 ms at 8, 0.723 ms at 16, 0.793 ms at 32, 0.889 ms at 64 (suml fp32 8 MiB each way: 1.508 at 8, 1.512 at 16, 1.747 at 64). Larger pieces/fewer flags also lose: TSL_PC 1024/2048/4096/8192 at 8 blocks measured 0.368/0.396/0.477/0.477 ms (5.70/5.30/4.40/4.40 GB/s each way); default 1024-float pieces with 8 blocks were best (0.368 vs 0.435 ms at16 blocks in that run). G9_TS_LONG=8 could save only ~3.5 ms/chunk on the xch-only 160 calls (~0.5% prefill speed, ~+0.2% score) and is not a 2% ticket.",
+   "evidence": [
+    "run/scratch/R09/pcie_r09.out: xch fp16 8/16/64 blocks = 0.365/0.387/0.422 ms; suml fp16 8/16/32/64 = 0.745/0.723/0.793/0.889 ms; suml fp32 8/16/64 = 1.508/1.512/1.747 ms",
+    "run/scratch/R09/pcie_r09c.out: TSL_PC 1024/2048/4096/8192 blocks=8: 0.368/0.396/0.477/0.477 ms; blocks=16 pc1024 0.435 ms",
+    "src/models/qwen3.8-27b/tsplit.inc:256 lblk() default16; 311 and 327 launch grid; 83 TSL_PC=1024",
+    "run/agents/1219-085938-scout-R02/out.json: R02-XCH-BLKS expected_gain_pct 2.0 G9_TS_LONG=64"
+   ],
+   "kind": "measured",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "Rule out G9_TS_LONG=64; drop or downsize R02-XCH-BLKS."
+  },
+  {
+   "claim": "Peer access exists both ways and enables on this rig (canAccessPeer 0->1=1,1->0=1; hipDeviceEnablePeerAccess ok both), but bulk peer bandwidth is below host kernels: 16 MiB hipMemcpyPeer 0->1 4.54 GB/s and 1->0 3.80; peer write kernel 6.28/5.21; peer read kernel 3.06/3.14. For the 8 KiB decode exchange upstream P1 layout (B's data+flags in A's VRAM, A's half in host) measured 5.166 us with A=card0(x8),B=card1(x16), 5.216 us host (warm), and 6.078 us with A=card1,B=card0 (+16.5% slower). P2 layout (both halves in A's VRAM) printed nothing before the 180 s timeout, so it is unvalidated/risky. If DEC-04 uses peer writes, put peer buffers on A=GPU0 x8 and let B=GPU1 x16 write them; after CFG-01 rank0=GPU1, so upstream's B=rank1/A=rank0 convention would hit the slower orientation.",
+   "evidence": [
+    "run/scratch/R09/pcie_r09.out: canAccessPeer 0->1 1 1->0 1; enable both ok; hipMemcpyPeer 16MiB 0->1 4.54 GB/s, 1->0 3.80; peer write/read kernel rates; P1 A=card0 5.166us, A=card1 6.078us; output ends after P1 lines (P2 timed out)",
+    "run/scratch/R09/pcie_bench.out: canAccessPeer both 1; enable peer src 0->1 ok, 1->0 ok",
+    "run/engine/hg9/config.json env G9_RSPLIT=1,0 (rank0=GPU1 x16 after CFG-01)",
+    "upstream-pin src/models/qwen3.8-27b/rs_p2p.inc: b=can[1]?1:0,a=b^1 (B=rank1,A=rank0)"
+   ],
+   "kind": "measured",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "Peer gain is ~1% of exchange latency on this rig, not the 1.5% score seed guess; orientation matters 16%."
+  },
+  {
+   "claim": "CFG-01 (swapped home card to x16, G9_RSPLIT=1,0) was gated and accepted by the controller: +1.084% score (SE 0.724), per-metric plain -0.06%, code +1.76%, prose +2.20%, edit +4.26%, pp512 +0.45%, pp2048 +0.50%, pp8192 +0.56%, texts equal. On the PCIe side host-path exchange bytes and flag counts are symmetric (each card sends and receives the same 8 KiB/exchange decode, 2 MiB/xch prefill), and the width-1 vbench pass was flat, so the gain cannot be from link bytes or direction; its mechanism is not established from these data (guess: host-thread/GPU1/server-run variance). Trunk config.json now uses G9_RSPLIT=1,0.",
+   "evidence": [
+    "run/state/campaign.json ticket CFG-01 gate: score_pct 1.084, se_pct 0.724, by_metric_pct plain -0.06 code 1.76 prose 2.2 edit 4.26 pp512 0.45 pp2048 0.5 pp8192 0.56, texts_equal true",
+    "run/engine/hg9/config.json env G9_RSPLIT 1,0",
+    "src/models/qwen3.8-27b/tsplit.inc:316-341 sum symmetric n per rank; 306-314 xch ns/nd equal for even nt; qwen4_hcpf.inc:71 n0=(nt+1)/2"
+   ],
+   "kind": "measured",
+   "confidence": 0.85,
+   "applies_to_gfx900": true,
+   "effect": "Swapping home card does not change host-path PCIe bytes or per-card rates; table bytes are identical for both orientations."
+  },
+  {
+   "claim": "Layer split boundary exchange (Qwen4 q4_body split_ and q4_batch split_) uses Qwen35::hop: a single pinned xfer_ buffer, copy-engine D2H on far stream, ev_far_, swap_side, wait ev_far_, H2D on home stream, ev_home_; directions are serialized and one hop is in flight. Size is nt*HW*4: 32 KiB each way per decode token and 32 MiB each way per 1024-token chunk. With copy-engine rates (x8 7.08 D2H/6.90 H2D, x16 14.13/13.51 GB/s) decode cost is 32768/7.08e9 + 32768/13.51e9 = 4.63+2.43=7.06 us/token with far=GPU0 x8 vs 32768/14.13e9 + 32768/6.90e9 = 2.32+4.75=7.07 us swapped; 1024-token chunk cost is 32MiB/7.08e9 + 32MiB/13.51e9 = 4.74+2.48=7.22 ms vs 2.37+4.86=7.23 ms swapped: swapping far/home changes <0.2% because the reciprocal rates pair. Layer split is not the launched config.",
+   "evidence": [
+    "src/models/qwen3.8-27b/qwen35.hip:2747-2759 hop and hop_x",
+    "src/models/qwen4-35b-a3b/qwen4_host.inc:570-574 hop(hres_, nt*HW*4); qwen4_batch.inc:94-98",
+    "run/scratch/R09/pcie_bench.out: copy-engine H2D/D2H 6.92/7.12 GB/s card0, 13.81/14.21 card1; sources/digests/rig-facts.md: 6.90/7.08, 13.51/14.13"
+   ],
+   "kind": "derived",
+   "confidence": 0.85,
+   "applies_to_gfx900": true,
+   "effect": "Layer-split hop is ~7 us/token or ~7.2 ms/1024-token chunk, orientation-invariant; no overlap."
+  },
+  {
+   "claim": "MTP h broadcast ts_h is redundant on the row split: q4_mtp:752 calls ts_h(h,n*HW) on every call, which runs comm_->sum over n*HW floats on both ranks (qwen35.hip:2359-2365). For a 1024-token prefill chunk (q4_prefill:730 -> pairs:679-684) that is 1024*8192*4=32 MiB each way fp32 via k_ts_suml<false>, 4 launches, 8192 flags, measured 4x1.512=6.05 ms (suml fp32 8 MiB each way 1.512 ms). In decode, each draft call passes n=1..5 pairs: n*32 KiB each way via non-overlapped k_ts_sum (n*8192<=131072 floats), e.g. n=5 is 160 KiB each way with x8 kernel write+read floor ~58 us; up to ~6 draft calls/cycle. On the row split both ranks' hbuf_/hpend_/mtph_/hcat_ are bit-identical by construction, so only the rank0 device pointer forces the broadcast.",
+   "evidence": [
+    "src/models/qwen4-35b-a3b/qwen4_host.inc:679-684 pairs, 730 call with P, 752 h=ts_h(h,n*HW)",
+    "src/models/qwen3.8-27b/qwen35.hip:2359-2365 ts_h; 250-256 F16 default; tsplit.inc:316-341 sum path",
+    "run/scratch/R09/pcie_r09.out: suml fp32 8 MiB each way 1.512 ms; sum fp32 4 MiB each way 1.203 ms; run/scratch/R09/pcie_bench.out: kernel write/read 5.11/6.33 GB/s x8",
+    "tools/g9-server.cpp:1003,1013 calls m.mtp(S.ph,...) and m.mtp(m.mtp_h(),...,1)"
+   ],
+   "kind": "read in source",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "Wastes ~6.05 ms per 1024-token prefill chunk and 32 KiB each way per pair in every decode draft call."
+  },
+  {
+   "claim": "Two fp32 whole-R exchanges also occur per 1024-token chunk when mtp_on_: PLE boundary q4_body_pf:99 (needed only because ple_apply runs on all nt tokens on both cards) and end q4_body_pf:118 (makes hres_/hbuf_ full for q4_mtp pairs). Each is xch(ns=nh*HW=4,194,304 floats, half=false): 16 MiB each way in 2 launches and 4096 flags, measured 2x1.343=2.69 ms (xch fp32 8 MiB each way 1.343 ms = 6.25 GB/s each way). PLE actually needs only the last HN=(ple_conv-1)*ple_ngram=9 rows of pn_ for the conv history (9*8192*4=288 KiB), and token-splitting ple_in/ple_apply would also halve the two [2048,8192] BF16 PLE projections and the 8 MiB pemb_ H2D upload per chunk per card.",
+   "evidence": [
+    "src/models/qwen4-35b-a3b/qwen4_hcpf.inc:94 whole(), 98-99 PLE whole, 117-118 end whole and hbuf copy",
+    "src/models/qwen4-35b-a3b/qwen4_host.inc:478-500 ple_apply/ple_in; 434-466 ple_gather H2D; src/models/qwen4-35b-a3b/qwen4.inc:128-153 k_ple_conv/k_ple_hist HN=(KC-1)*D",
+    "GGUF blk.1.ple_key.weight [2048,8192] BF16 (33554432 B); qwen4exp.ple.conv_kernel=4, ngram_size=3, heads_per_ngram=8",
+    "run/scratch/R09/pcie_r09.out: xch fp32 8 MiB each way 1.343 ms = 6.25 GB/s each way"
+   ],
+   "kind": "derived",
+   "confidence": 0.8,
+   "applies_to_gfx900": true,
+   "effect": "PLE whole costs 2.69 ms/chunk and end whole 2.69 ms/chunk; PLE history needs only 288 KiB of the 16 MiB."
+  },
+  {
+   "claim": "Prefill layer payloads are already fp16, so payload halving there is done: TsComm::F16=2 default on gfx900 (tsplit.inc:250-255) makes MoE sums fp16 and rs_h16 makes GEMM outputs fp16 (qwen35.hip:3086-3088); G9_HC_X16=1 makes mixer outputs fp16 (qwen4_hcpf.inc:72). Smaller decode payloads buy little: pcie_r09 payload sweep 8 KiB each way 5.216 us (nb8 warm), 4 KiB 4.924 us (nb4), 2 KiB 4.171 us, 1 KiB 3.915 us; halving 8->4 KiB saves ~0.29 us/exchange, ~23 us over 80 exchanges (~0.26% of an 8.94 ms pass, +0.15% score) and adds fp16 rounding to fp32 sums. The only large payload cut left is non-exact: int8 per-row-scaled partial sums on the 80 block sums would take 160 MiB each way ->80 MiB and 81920->40960 flags per chunk, saving ~11-13 ms/chunk (~1.5-1.8% prefill speed, +0.6-0.7% score) if KLD passes; KLD is untested.",
+   "evidence": [
+    "src/models/qwen3.8-27b/tsplit.inc:248-256 F16; 322-330 suml; src/models/qwen3.8-27b/qwen35.hip:3086-3088 rs_h16; src/models/qwen4-35b-a3b/qwen4_hcpf.inc:72 x16",
+    "run/scratch/R09/pcie_r09.out: decode exch host 8KiB 5.216 us, half payload 4KiB 4.924, quarter 2KiB 4.171, eighth 1KiB 3.915",
+    "run/scratch/R09/pcie_r09.out: xch fp16 2 MiB each way 0.387 ms; block sums are 80 of the 160 layer xch =160 MiB each way per 1024 chunk"
+   ],
+   "kind": "measured",
+   "confidence": 0.85,
+   "applies_to_gfx900": true,
+   "effect": "Decode smaller payload not worth it; int8 partial-sum exchange is the only remaining large byte cut (non-exact)."
+  },
+  {
+   "claim": "Copy-engine two-stream full-duplex at the layer exchange size is 12.7% faster than k_ts_xch: 2 MiB each way concurrently takes 0.338 ms on card0 (6.21 GB/s each way) and 0.210 ms on card1 (9.99 GB/s each way) versus 0.387 ms (5.42 GB/s each way) for k_ts_xch 16 blocks. That caps a copy-engine xch/spt-sum implementation at ~0.049 ms x160=7.8 ms/chunk saving (~1.1% prefill speed, ~+0.43% score), not the 2.5% seed expectation for R02-XCH-DMA; fp32 whole xch (8 MiB each way 1.343 ms =6.25 GB/s each way) is already at the copy-engine rate, so no gain there. Kernel xch is already near the measured kernel host-write ceiling (5.11/6.24 GB/s).",
+   "evidence": [
+    "run/scratch/R09/pcie_r09b.out: card0 copy engine H2D+D2H 2MiB each way 0.338 ms = 6.21 GB/s each way; card1 0.210 ms = 9.99 GB/s each way",
+    "run/scratch/R09/pcie_r09.out: xch fp16 2MiB each way 0.387 ms = 5.42 GB/s each way; xch fp32 8MiB each way 1.343 ms = 6.25 GB/s each way",
+    "run/scratch/R09/pcie_bench.out: kernel write host 32MiB 5.11 GB/s card0, 6.24 card1",
+    "run/agents/1219-085938-scout-R02/out.json: R02-XCH-DMA expected 2.5% based on 3 GB/s kernel-host rate"
+   ],
+   "kind": "measured",
+   "confidence": 0.8,
+   "applies_to_gfx900": true,
+   "effect": "Caps R02-XCH-DMA's expected score gain at ~0.43%, not 2.5%."
+  }
+ ],
+ "tickets": [
+  {
+   "id": "R09-01",
+   "title": "Skip the MTP h broadcast on the row split for all pointer sources (hcat_/hpend_/hbuf_/mtph_)",
+   "kind": "code",
+   "lane": "prefill",
+   "exact": true,
+   "expected_gain_pct": 0.65,
+   "confidence": 0.5,
+   "cost": "M",
+   "files": [
+    "src/models/qwen4-35b-a3b/qwen4_host.inc",
+    "src/models/qwen3.8-27b/qwen35.hip",
+    "src/models/qwen3.8-27b/qwen35.h",
+    "tools/g9-server.cpp",
+    "docs/env.md"
+   ],
+   "why": "q4_mtp calls ts_h(h,n*HW) on every call (qwen4_host.inc:752), and ts_h always runs comm_->sum over n*HW floats (qwen35.hip:2359-2365), even on the row split where both ranks already hold bit-identical h in their own model buffers. Prefill pairs (q4_prefill:730 -> pairs:679-684) pass P=1024 pairs: 1024*8192*4=32 MiB each way fp32 through k_ts_suml<false>, 4 launches/8192 flags, measured 6.05 ms/chunk (4x1.512 ms at pcie_r09 suml fp32 8 MiB each way 5.55 GB/s each way; pcie_bench 8 MiB suml 1.556 ms). Server prompt chunks are ~630/724/937 tokens (server log pp512/2048/8192), giving 3.7-5.5 ms per chunk, ~0.75-0.81% prefill speed -> +0.30-0.32% score. Decode draft calls pass n=1..5 pairs: 32 KiB each way per pair via non-overlapped k_ts_sum (n*8192 floats<131072); n=5 is 160 KiB each way, x8 kernel write+read floor 32+26=58 us, and up to ~6 draft calls/cycle ->0.6-0.8% decode speed on code/prose (~0.25-0.35% score). Total ~0.55-0.7% score. R03-01/upstream rs_mtph only recognizes hbuf_/mtph_ on rank0 and misses the fork's prefill hcat_ path and server S.ph=hpend_/h_n/hb pointers.",
+   "how": "1. In Qwen35::mtp/q4_mtp add a local-h mode: when rs_ and the h source is known, pass a small tag {MTPH, HPEND, HBUF+offset, HCAT+offset} plus the original pointer; each rank resolves the tag against its own local buffer and skips ts_h. 2. In qwen4_prefill pairs() (qwen4_host.inc:679-684) q4_mtp is called directly on each rank inside the fanned prefill (qwen35.hip:3742), so hcat_.as<float>() is already each rank's local copy; pass local=true and use hcat_ without ts_h. 3. In Qwen35::mtp wrapper (qwen35.hip:4127-4131), before ts_run classify the rank-0 pointer on the caller thread: h==mtp_h() -> MTPH; h==hpend().p -> HPEND; h in [hbuf_.p, hbuf_.p+hbuf_.n) -> HBUF+byte offset; h in [hcat_.p, hcat_.p+hcat_.n) -> HCAT+byte offset; anything else (e.g. server Slot::hb device buffer) keeps the old ts_h broadcast as a safe fallback. 4. In q4_mtp line752: if (rs_ && tag valid) h = resolved local pointer; else h=ts_h(h,n*HW). For decode draft calls with m.mtp(m.mtp_h(),...), MTPH resolves to each rank's own mtph_; for S.ph=m.hpend()/h_n(c0) HPEND/HBUF resolves to each rank's local copy. 5. Verify bit-exactness: both ranks' sums are already identical (all partial sums are sent to both ranks and added in the same order; q4_body_pf whole() makes hres_ full before copy, hpend_ is updated from identical hbuf_ last row). Run hg9 exact; check q4_mtp output and greedy texts unchanged. 6. Add a log/A-B switch G9_RS_MTPH (default on) so ts_h can be restored for bisection.",
+   "accept": "Gate A/B >=+0.5% score, no metric down >1%, hg9 exact passes, greedy texts identical; profile/check shows q4_mtp has no k_ts_suml/k_ts_sum call on row split for hcat_/hpend_/mtph_/hbuf_ except fallback hb.",
+   "risks": "Missing a pointer source (S.hb device buffer in Slot::fetch/feed_pairs) would make rank1 read rank0's VA; keep ts_h fallback whenever the pointer is not provably model-local. Hcat_/hpend_ identity depends on the whole() exchange before pairs; do not remove that exchange in this ticket.",
+   "priority": 90,
+   "source": "R09"
+  },
+  {
+   "id": "R09-02",
+   "title": "Token-parallel MTP prefill pairs on the row split (remove end whole-R and ts_h, halve MTP mixers)",
+   "kind": "code",
+   "lane": "prefill",
+   "exact": true,
+   "expected_gain_pct": 0.6,
+   "confidence": 0.4,
+   "cost": "L",
+   "files": [
+    "src/models/qwen4-35b-a3b/qwen4_host.inc",
+    "src/models/qwen4-35b-a3b/qwen4_hcpf.inc",
+    "src/models/qwen3.8-27b/qwen35.hip",
+    "src/models/qwen3.8-27b/qwen35.h"
+   ],
+   "why": "With --mtp auto the server runs q4_mtp over P=1024 prompt pairs after every prefill chunk (q4_prefill:730 -> pairs:679-684 -> q4_mtp). That currently costs, per chunk per card: ts_h 32 MiB each way fp32 (6.05 ms), end-of-chunk whole() 16 MiB each way fp32 (2.69 ms, qwen4_hcpf.inc:118), and MTP-head attn/moe sums 8 MiB each way fp16 (1.45 ms), plus two full [hc_attn/hc_ffn] mixer passes duplicated on both cards (~2x1.35 ms from profile mixers 109 ms/81 per chunk per card). Total ~56 MiB each way and ~10.2 ms exchange + ~1.4-2.7 ms duplicated mixer compute. Running q4_mtp pairs token-parallel like q4_body_pf (card r owns nh=P/2 pairs) turns its exchanges into 2 mixer xch (2 MiB each way each) + 2 spt block sums (2 MiB each way each) =8 MiB each way, removes both ts_h and end whole(), and halves the MTP mixers. Saves ~48 MiB each way (~8.6 ms) + ~1.4-2.7 ms compute per chunk = ~10-11 ms/chunk. On server prompt chunks of 630/724/937 tokens this is ~6.1-9.2 ms of a 510/527/685 ms chunk =1.2-1.35% prefill speed => +0.48-0.54% score (and subsumes R09-01 for prefill).",
+   "how": "1. Extend q4_body_pf's token-parallel pattern to the MTP-head pass: in q4_prefill replace pairs(hbuf_,P,...) for the MTP head with a split version that lets card r own pairs j in [a,a+nh). 2. In q4_body_pf, keep the end whole() only if a consumer still needs full hres_; instead pass each rank's own hbuf_ rows into the split q4_mtp. Pair j uses h row j-1; for j in the interior of a card's range h is local; exchange only the single boundary h row (j=nh, HW*4=32 KiB) from rank0 to rank1 and the chunk's hpend_ row (last row, 32 KiB) to both cards; keep hpend_ identical via one 32 KiB exchange at chunk end. 3. In split q4_mtp mirror q4_body_pf: set a TsComm::Half (spo=nh*E, spt=P*E) around the call; run hc_attn/hc_ffn mixers on nh tokens (k_hcp_norm/k_hcp_lo/k_hcp_mix or existing hc_pre on nh rows) and xch the mixer output to fill all P rows on both cards (same k_ts_xch<true,false>); run layer_attn/layer_moe on all P rows row-split as now (their comm_->sum calls follow spt and exchange only own pairs' partials); hc_post only own rows; exchange the single last pair's mtph_ row (32 KiB) if rank0 needs it for the next draft. 4. q4_mtp's mtp_upload: each rank only needs its own tokens' embeddings (could gather/upload nh rows instead of P, optional). 5. Keep a switch G9_RS_MTP_SPLIT default on; G9_RS_MTP_SPLIT=0 restores the current path. 6. Verify outputs: sums are the same fp32 additions in the same order as q4_body_pf (exchange fp16 rounding same as G9_HC_PF/G9_TS_F16=2); check KLD/text against trunk and hg9 exact (row split prefill already is non-byte-identical to one card because G9_RS_KO/FFN_COL; compare against trunk text/KLD gate).",
+   "accept": "Gate A/B >=+0.5% score, no metric down >1%, KLD within bound, greedy texts stable vs trunk; profile shows q4_mtp prefill exchanges <=8 MiB each way/chunk and no 32 MiB ts_h or 16 MiB end whole.",
+   "risks": "Large change touching attention KV writes, spt accounting and PLE hpend_/mtph_ state; a mismatch in pair ownership or boundary h row gives wrong draft KV cache or silent text drift. Keep fallback switch and compare MTP acceptance/GSM8K.",
+   "depends": [
+    "R09-01"
+   ],
+   "priority": 80,
+   "source": "R09"
+  },
+  {
+   "id": "R09-03",
+   "title": "Token-parallel PLE in prefill: drop the 16 MiB whole-R xch, exchange only the 9-row conv history",
+   "kind": "code",
+   "lane": "prefill",
+   "exact": true,
+   "expected_gain_pct": 0.4,
+   "confidence": 0.35,
+   "cost": "M",
+   "files": [
+    "src/models/qwen4-35b-a3b/qwen4_host.inc",
+    "src/models/qwen4-35b-a3b/qwen4_hcpf.inc",
+    "src/models/qwen4-35b-a3b/qwen4.inc"
+   ],
+   "why": "q4_body_pf does a whole-R fp32 xch at the PLE layer (qwen4_hcpf.inc:94,98-99): 16 MiB each way in 2 launches/4096 flags =2.69 ms/chunk (pcie_r09 xch fp32 8 MiB each way 1.343 ms). It exists only because ple_apply(nt) runs on all nt tokens on both cards. Each card actually uses only its own nh tokens' residual afterwards. Token-splitting ple_in/ple_apply (the two [2048,8192] BF16 key/value projections, k_ple_gate, k_ple_conv) halves ~68.7 GFLOP of duplicated PLE GEMMs per 1024 chunk and halves the 8 MiB pemb_ H2D upload per card; the only shared state is the conv history HN=(ple_conv-1)*ple_ngram=9 rows of HW=8192 floats =288 KiB, which can be exchanged once instead of 16 MiB each way. Expected total saving ~6-9 ms/chunk (2.69 ms exchange + ~3-6 ms PLE compute/upload) =0.8-1.2% prefill speed => +0.33-0.48% score; worth doing with R09-02.",
+   "how": "1. In q4_body_pf at il==ple_layer, instead of post()+whole()+ple_apply(nt), keep R/x at own token offsets a*HW and call ple_apply_split(nt,a,nh) on each rank. 2. ple_gather/pemb_ upload: each card gathers and uploads only tokens a..a+nh (ple_gather takes token range/slice; ple_all_ history still needs full predecessor windows for each token, so build rows for own tokens only); adjust pkey_/pval_ pointers by offset, call mv/key/value with nh rows. 3. k_ple_gate grid dim3(c.hc,nh) and k_ple_conv with pn_/pg_/R pointers offset by a*HW, nt=nh; pn_ stays in global chunk layout [token][C] so the last HN rows sit at global rows P-HN..P-1. 4. After the split ple_apply, xch the last HN rows of pn_ (HN*HW floats; for P=1024 these rows lie in rank1's range) from the owner rank to the other (a one-direction or symmetric small xch, ~288 KiB; use k_ts_xch or copy engine; ensure both cards' pn_ last HN rows are identical). Then both call ple_commit(toks+s,P) as now so k_ple_hist builds identical pconv_ history on both cards; pcp_ toggles on both. 5. Check pkey_/pval_/pn_/pconv_ layouts against ple_commit and decode's ple_apply (nt=1, no split). 6. Switch G9_RS_PLE_SPLIT default on; compare KLD/text and hg9 exact.",
+   "accept": "Gate A/B >=+0.5% score, no metric down >1%, hg9 exact passes, KLD within bound; profile shows no whole-R xch at PLE and PLE kernels run on nh tokens.",
+   "risks": "PLE conv history is state for all later decode tokens; a wrong boundary row or pcp_ toggle corrupts future tokens. ple_commit also reads pn_ history for a=P; verify with multi-chunk prompts and decode after prefill.",
+   "priority": 65,
+   "source": "R09"
+  }
+ ],
+ "open_questions": [
+  "P2 peer layout (both halves + flags in one card's VRAM) printed nothing before pcie_r09's 180 s timeout after P1 succeeded; test separately with uncached/fine-grained allocation logging and a short timeout before using it.",
+  "CFG-01's +1.08% gate gain has no PCIe-byte explanation (plain width-1 -0.06%, bytes symmetric); is it server-run/thermal drift or GPU1/host-thread asymmetry? Re-measure with vbench-only vs server-only arms or profile warm.",
+  "How much of a prefill chunk is the PLE key/value GEMMs and k_ple_gate/conv? Isolate PLE time to firm up R09-03's gain.",
+  "Does a copy-engine xch/spt-sum implementation keep the 6.21 GB/s each way full-duplex rate when every piece needs a flag wait on this ROCm (SDMA copies that wait on another stream's event crawl)?",
+  "What KLD does int8 per-row-scaled exchange of the 80 prefill block sums cost? Untested; if <=KLD_STEP it is worth ~+0.6-0.7% score.",
+  "Exact count of q4_mtp draft calls and average np per MTP cycle on code/prose/edit is not instrumented; it sets the decode half of R09-01's gain.",
+  "Do decode graphs (G9_Q4_GRAPH=1) lower the real per-exchange cost from G9_PARTS's graphs-off 9-12 us/k_ts_sum toward the 5.2 us in-kernel loop? Profile with graphs on.",
+  "Why does profile.json's top-45 miss k_ts_xch<false,false> and k_ts_suml? A profile with --mtp auto (mtp_pairs=true) is needed to see the whole prefill exchange ledger (PF-02).",
+  "Layer split hop uses one xfer_ buffer and serial directions; would double-buffering/overlap matter only if layer split returns as a config?"
+ ]
+}

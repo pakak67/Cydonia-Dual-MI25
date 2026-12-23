@@ -1,0 +1,13 @@
+/run/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.ruff_cache/
+.pytest_cache/
+.venv/
+venv/
+*.swp
+*~
+.DS_Store
+Thumbs.db

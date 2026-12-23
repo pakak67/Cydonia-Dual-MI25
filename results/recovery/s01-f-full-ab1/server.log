@@ -1,0 +1,4 @@
+g9-server: MTP head: /home/user/ruby red/assets/mtp-Qwen4-35B-A3B-1207-Q8_0.gguf (--mtp-file) | depth 6 (auto: the head file's 3, raised), gap 4 (the head file's), draft vocab 65536 (the head file's), controller off (the head file's settings)
+g9-server: drafts: as long as they are likely all right (G9_MTP_JOINT=0: the head file's gap)
+g9-server: --ctx 196608 does not fit: it needs 17.1 GB and 17.0 GB is free (of 17.2 GB). The most that fits is --ctx 49152.
+  --kv q8_0 halves the KV cache, and fewer --slots need less.

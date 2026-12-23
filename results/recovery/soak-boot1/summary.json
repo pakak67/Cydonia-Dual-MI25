@@ -1,0 +1,10 @@
+{
+  "elapsed_min": 50.57,
+  "turns": 221,
+  "total_generated_tokens": 224926,
+  "overall_decode_tok_s": 181.91,
+  "max_turn_tok_s": 331.5,
+  "max_prompt_ctx": 164057,
+  "aer_unchanged": true,
+  "kernel_faults": 0
+}

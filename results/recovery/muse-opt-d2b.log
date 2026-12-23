@@ -1,0 +1,66 @@
+=== PRE AER ===
+HALT: absent
+0000:06:00.0 link=8.0 GT/s PCIex16 cap=115000000 aer_cor=0 aer_fat=0 aer_nf=0
+0000:09:00.0 link=8.0 GT/s PCIex16 cap=115000000 aer_cor=0 aer_fat=0 aer_nf=0
+=== D2b CHECK: g9-vbench --check (widths 1,2,4,6,8,12,16) ===
+check short(P=64) width 1: 0 of 48 columns differ -> PASS
+check short(P=64) width 2: 0 of 63 columns differ -> PASS
+check short(P=64) width 4: 0 of 63 columns differ -> PASS
+check short(P=64) width 6: 0 of 63 columns differ -> PASS
+check short(P=64) width 8: 0 of 62 columns differ -> PASS
+check short(P=64) width 12: 0 of 60 columns differ -> PASS
+check short(P=64) width 16: 0 of 60 columns differ -> PASS
+check swa-cross(P=2040) width 1: 0 of 48 columns differ -> PASS
+check swa-cross(P=2040) width 2: 0 of 63 columns differ -> PASS
+check swa-cross(P=2040) width 4: 0 of 63 columns differ -> PASS
+check swa-cross(P=2040) width 6: 0 of 63 columns differ -> PASS
+check swa-cross(P=2040) width 8: 0 of 62 columns differ -> PASS
+check swa-cross(P=2040) width 12: 0 of 60 columns differ -> PASS
+check swa-cross(P=2040) width 16: 0 of 60 columns differ -> PASS
+=== D2b KLD CHECK (decode mode) ===
+  Mean KLD: 0.002256 +- 0.000522
+  Maximum KLD: 0.028036
+  Same top p: 100.000 %
+  PPL(ours) 7.4677  PPL(base) 7.4888  RMS dp 1.7407 %
+KLD GATE PASS (mean <= 0.01, same top >= 95%)
+=== D2b VERIFY-ARGMAX AT DEPTH=512 (64/64) ===
+verify-argmax width 1 (depth 512): 28.13 ms a pass (median of 5; min 27.14)
+verify-argmax width 2 (depth 512): 32.78 ms a pass (median of 5; min 32.23)
+verify-argmax width 4 (depth 512): 37.33 ms a pass (median of 5; min 36.79)
+verify-argmax width 6 (depth 512): 46.31 ms a pass (median of 5; min 44.26)
+verify-argmax width 8 (depth 512): 53.91 ms a pass (median of 5; min 53.57)
+verify-argmax width 10 (depth 512): 61.40 ms a pass (median of 5; min 60.95)
+verify-argmax width 12 (depth 512): 68.38 ms a pass (median of 5; min 67.63)
+verify-argmax width 16 (depth 512): 80.92 ms a pass (median of 5; min 80.66)
+=== D2b VERIFY-ARGMAX AT DEPTH=8192 (64/64 vs 32/64) ===
+--- D2b_64_64 ---
+verify-argmax width 1 (depth 8192): 32.51 ms a pass (median of 5; min 31.77)
+verify-argmax width 2 (depth 8192): 34.21 ms a pass (median of 5; min 33.92)
+verify-argmax width 4 (depth 8192): 40.83 ms a pass (median of 5; min 40.49)
+verify-argmax width 6 (depth 8192): 51.93 ms a pass (median of 5; min 51.58)
+verify-argmax width 8 (depth 8192): 53.95 ms a pass (median of 5; min 53.78)
+verify-argmax width 10 (depth 8192): 67.15 ms a pass (median of 5; min 66.52)
+verify-argmax width 12 (depth 8192): 77.61 ms a pass (median of 5; min 76.78)
+verify-argmax width 16 (depth 8192): 95.86 ms a pass (median of 5; min 94.67)
+--- D2b_32_64 ---
+verify-argmax width 1 (depth 8192): 32.80 ms a pass (median of 5; min 32.61)
+verify-argmax width 2 (depth 8192): 35.08 ms a pass (median of 5; min 34.67)
+verify-argmax width 4 (depth 8192): 41.01 ms a pass (median of 5; min 40.67)
+verify-argmax width 6 (depth 8192): 50.30 ms a pass (median of 5; min 49.94)
+verify-argmax width 8 (depth 8192): 53.94 ms a pass (median of 5; min 53.56)
+verify-argmax width 10 (depth 8192): 68.04 ms a pass (median of 5; min 67.14)
+verify-argmax width 12 (depth 8192): 76.76 ms a pass (median of 5; min 75.99)
+verify-argmax width 16 (depth 8192): 92.26 ms a pass (median of 5; min 90.90)
+=== D2b VERIFY-ARGMAX AT DEPTH=16384 (64/64) ===
+verify-argmax width 1 (depth 16384): 33.91 ms a pass (median of 5; min 33.75)
+verify-argmax width 2 (depth 16384): 36.19 ms a pass (median of 5; min 35.90)
+verify-argmax width 4 (depth 16384): 42.97 ms a pass (median of 5; min 41.39)
+verify-argmax width 6 (depth 16384): 54.55 ms a pass (median of 5; min 53.87)
+verify-argmax width 8 (depth 16384): 61.43 ms a pass (median of 5; min 60.39)
+verify-argmax width 10 (depth 16384): 77.84 ms a pass (median of 5; min 74.83)
+verify-argmax width 12 (depth 16384): 85.46 ms a pass (median of 5; min 83.78)
+verify-argmax width 16 (depth 16384): 104.16 ms a pass (median of 5; min 103.10)
+=== POST AER ===
+HALT: absent
+0000:06:00.0 link=8.0 GT/s PCIex16 cap=115000000 aer_cor=0 aer_fat=0 aer_nf=0
+0000:09:00.0 link=8.0 GT/s PCIex16 cap=115000000 aer_cor=0 aer_fat=0 aer_nf=0

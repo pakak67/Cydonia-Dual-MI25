@@ -1,0 +1,69 @@
+{
+ "ticket": {
+  "id": "SPEC-01",
+  "title": "The next draft starts on the device, not after a trip to the host",
+  "kind": "code",
+  "lane": "spec",
+  "exact": true,
+  "expected_gain_pct": 4.0,
+  "why": "Every cycle the host waits for the check, reads the accepted count, then launches the drafts one by one, each with a host wait. ninfer-all starts drafting on the device from the verified token and waits once a round.",
+  "how": "Map one MTP cycle in tools/g9-server.cpp and mtp_head: host waits, copies, launches (G9_SRV_PROF). Let a kernel compute the accepted count and write the next token, position and hidden state for the draft head into device memory; queue the first draft steps before the host knows the result; the host reads everything once at the end of the round. Greedy first, sampled after.",
+  "accept": "The gate's own A/B: at least +0.5 % on the score, no metric down more than 1 %. Same greedy text; sampled output keeps its distribution (the accept rule is unchanged).",
+  "risks": "Speculative launches past a rejection must be harmless: state is committed only by the commit kernels.",
+  "files": [
+   "tools/g9-server.cpp",
+   "src/core/spec_ctl.h"
+  ],
+  "review_note": "Device MTP round chaining; largest MTP engine lever but L cost and same lever as T-115. Merge/sequence; do not add gains. Cap 1-1.5% (not 4%); needs T-119/T-118, T-136 +272.8 MiB/card embed table, T-161 bounded deadline."
+ },
+ "result": {
+  "status": "blocked",
+  "summary": "SPEC-01 blocked by /var/lib/study/HALT ('2026-12-20T05:11:53Z 0000:09:00.0 mem unreadable', still latched at 2026-12-21T01:40Z): docs/directive.md rules 9/10/29/37 forbid any GPU lease or GPU run (hg9 quick/exact/ab/profile/gpu) until the owner recovers the cards and clears HALT. No GPU command or lease was started (run/gpu.lease.json absent; run/gpu-hours.jsonl last entry 2026-12-20T05:11:54 gate CFG-06). The review-note prerequisites are also absent: T-119 failed (WALL_CLOCK, no result after 353 s); T-136 and T-161 failed (TRANSPORT); branches t/T-119, t/T-136, t/T-161, t/T-118, t/T-125 were all still at trunk fb5aa18 when checked. Device MTP round chaining therefore cannot be bounded (T-161 missing), fit-accounted (+272.8 MiB/card embed table, T-136 missing), or measured/parity-checked. \n\nCPU-only work committed as 7363eb1 on t/SPEC-01: extended the existing G9_SRV_PROF debug instrumentation in tools/g9-server.cpp (lines 622-627, 953-969, 982-1044, 1113-1150, 1727-1742) so each request log line separates one MTP cycle into draft kernel enqueue, draft top-k wait, verify enqueue, verify stream-wait and settle sync (ms and calls per cycle), documented in docs/env.md:173. All timing is guarded by prof_; no arithmetic or default path changed. hg9 build OK in 47 s (CPU-only), binary contains the new format string. No score or GPU exactness measurement is claimed.\n\nMapped cycle at trunk fb5aa18: decode_round -> mtp_cycle (g9-server.cpp:904-1052) calls draft0 m.mtp(S.ph,S.pt,np,...) at 1015, up to 5 single-pair m.mtp(m.mtp_h(),&d[k-1],1,m.n_past()+k,true) at 1029, each followed by draft() topk_rows(...,2) at 984-988; forward_n at 1041; settle() at 1106, greedy topk_rows at 1120, commit at 1166. Up to 7 logical top-k rounds/cycle. Row-split topk_rows (qwen35.hip:4235-4256) fans ts_run with hipStreamSynchronize on both ranks (4248/4254) = up to 14 rank syncs/cycle; each round launches 2 k_topk kernels (4265/4267) + 2 D2H copies (4269/4270) per card and host-merges halves in rs_merge (4250/4223). Each q4_mtp call (qwen4_host.inc:742-794) also does host embed_row (749), mtp_upload (750/4273), ts_h cross-card exchange (752; T-125 absent), and leaves the 22-kernel draft step plain (qwen4_graph.inc:12-16). The new G9_SRV_PROF fields give the host-launch vs host-wait split needed to size SPEC-01/T-115 before any device rewrite.\n\nDevice embed table: model GGUF token_embd.weight is dims (2048,248320), type 20 IQ4_NL; row = 2048/32*18 = 1152 B, total 286,064,640 B = 272.81 MiB/card. fit.cpp:106-113 accounts only fit_extra (DFlash2 sets it in g9-server.cpp) and not this table, so T-136/T-137 must count it before enabling.\n\nI did not commit unverified device-chain or guarded-kernel code: HIP 7.14 headers expose no conditional graph node (hipGraphNodeType enum, hip_runtime_api.h:1555-1572) and hipStreamWaitValue cannot skip already-queued launches; device DraftStop would need per-kernel active guards or a host depth predictor plus a bounded follow pass, none testable under HALT, and a bad cross-card wait risks the reboot/card loss the directive warns about. Review note: same lever as T-115 (merge/sequence, no added gains), capped 1-1.5 %, not 4 %.",
+  "exact": true,
+  "switch": "G9_SRV_PROF",
+  "expected_gain_pct": 0.0,
+  "evidence": [
+   "At 2026-12-21T01:40Z: `date -u` -> Mon Dec 21 01:40:49 UTC 2026; `ls -l /var/lib/study/HALT` -> 49 B root file mtime Dec 20 05:11; `cat /var/lib/study/HALT` -> `2026-12-20T05:11:53Z 0000:09:00.0 mem unreadable`; run/STATUS.txt warns gpu_halt and says GPUs free; run/gpu.lease.json absent; run/gpu-hours.jsonl last entry 2026-12-20T05:11:54 gate CFG-06. docs/directive.md rule 9/10 says only CPU work starts under HALT and every device chain wait needs T-161 bounds; rule 37 forbids starting a GPU job while HALT exists. No hg9 GPU command was run.",
+   "Prerequisite state read from /home/user/helios900/helios-g9/run/state/campaign.json at 01:40Z: T-119 status failed why_closed='the implementer did not deliver: WALL_CLOCK: no result after 353 s'; T-136 failed 'TRANSPORT: Connection error.: getaddrinfo EAI_AGAIN openrouter.ai'; T-161 failed with the same TRANSPORT reason; T-118 implementing. `git rev-parse --short t/T-119 t/T-118 t/T-136 t/T-161 t/T-125` -> all fb5aa18 (same as trunk base, no commits).",
+   "Commit 7363eb1 on t/SPEC-01: `git show --stat --oneline HEAD` -> docs/env.md | 2 +-, tools/g9-server.cpp | 55 +++++---; `git status --short` empty after commit. `hg9 build` -> `BUILD OK in 47 s` (CPU-only; build-hg9.log); build/bin/g9-server exists (109,896,208 B) and `strings build/bin/g9-server | grep 'draft enqueue'` shows the new `[draft enqueue %.2f (%ld), draft wait %.2f (%ld), verify enqueue %.2f, verify wait %.2f, settle sync %.2f (%ld)]` format.",
+   "G9_SRV_PROF extension source lines (worktree): tools/g9-server.cpp:622-627 prints the new fields per cycle; :1007-1038 accumulates draft enqueue/wait around m.mtp and draft(), verify enqueue/wait around m.forward_n and verified(); :1113-1150 times settle's topk_rows/row_to_host syncs; :1727-1742 defines MtpProf h_enq/h_wait/v_enq/v_wait/s_sync and counts. docs/env.md:173 documents it. All timers are guarded by `if (prof_)`; exact arithmetic path is untouched.",
+   "Cycle map at trunk (base fb5aa18; worktree lines shift by +3 after the patch): tools/g9-server.cpp:904-1052 mtp_cycle; :984-988 draft lambda calls m.topk_rows(lg,0,1,2,...) and then DraftStop/gap; :1015 draft0 m.mtp(S.ph,S.pt,np,m.n_past()-np+1,d0); :1029 single-pair m.mtp(m.mtp_h(),&d[k-1],1,m.n_past()+k,true); :1041 m.forward_n(in.data(),D+1); :1106-1168 settle, greedy topk_rows at :1120, commit at :1166. Up to D=6 drafts => up to 7 logical top-k rounds per cycle.",
+   "Row-split wait/copy/launch map: src/models/qwen3.8-27b/qwen35.hip:4235-4256 topk_rows; row-split branch :4242-4251 calls ts_run([=](Qwen35 &r){ r.topk_enqueue(...); hipStreamSynchronize(r.st_); }) at :4247-4248, then rs_merge at :4250; topk_enqueue :4259-4271 launches k_topk pass1 (:4265) and pass2 (:4267) and two D2H copies (:4269-4270) per card. Per MTP cycle that is up to 14 rank hipStreamSynchronize calls, 28 k_topk launches and 28 D2H copies. Worker handoff/wait is TsWorker::post/wait in tsplit.inc:362-405 via Qwen35::ts_run at qwen35.hip:2332-2352.",
+   "Draft step path: src/models/qwen4-35b-a3b/qwen4_host.inc:742-794 q4_mtp; :749 host embed_row into hrow_, :750 mtp_upload (qwen35.hip:4273-4281 pageable copy for 8 KiB), :752 ts_h cross-card exchange every call, :753 k_mtp_cat, :759-760 eh_proj mv, :763-772 hc_pre/q4_record_pool_positions/attn_mv9/qsa_index/layer_attn/layer_moe, :775 mtph_ D2D copy, :777-792 hc_head + draft lm head. qwen4_graph.inc:12-16 records the MTP draft step is left plain as 22 kernels (a graph was slower). T-125 skip-ts_h is not implemented (branch t/T-125 at fb5aa18).",
+   "Embed table arithmetic: parsed /home/user/models/qwen4-udq4/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-02.gguf header with Python -> token_embd.weight dims (2048,248320), ggml type 20 (IQ4_NL); row size 2048/32*18 = 1152 B; 248320*1152 = 286,064,640 B = 272.8125 MiB/card (0.26642 GiB). src/core/fit.cpp:106-113 adds only fit_extra (set for DFlash2 at tools/g9-server.cpp:2564) and fit_qwen_ctx does not account a device embed table; T-136/T-137 ledger fix is absent.",
+   "HIP API check: `/home/user/therock-gfx900/lib/python3.12/site-packages/_rocm_sdk_devel/include/hip/hip_runtime_api.h:1555-1572` hipGraphNodeType lists kernel, memcpy, memset, host, child graph, empty, wait/record event, external semaphores, alloc/free, symbol copies, batch mem op; no conditional node. grep found hipStreamWaitValue32/64 at :1028-1031 and :3315, which waits on a memory value but cannot skip a queued launch. R05.json and RESEARCH.md:552 record the same limit.",
+   "Review note and caps (run/state/campaign.json SPEC-01 review_note): device MTP round chaining, largest MTP engine lever but same lever as T-115; merge/sequence, do not add gains; cap 1-1.5 % (not 4 %); needs T-119/T-118, T-136 +272.8 MiB/card embed table, T-161 bounded deadline. T-115 ticket how (campaign.json) details device embed/follow/DraftStop plan; it was never started (no t/T-115 branch).",
+   "Ticket acceptance not attempted: hg9 exact/quick/ab/profile require a GPU lease and HALT blocks them (forge/gpu.py:401-403; directive rule 9). No same-text, width, KLD or A/B number is claimed; expected_gain_pct is 0.0 for the committed diagnostic-only change."
+  ],
+  "lessons": [
+   "Under HALT only CPU work is possible; the committed G9_SRV_PROF extension is compile-verified (hg9 build OK 47 s) but unmeasured. First GPU step after owner recovery: hg9 gpu -e G9_SRV_PROF=1 -- g9-server with release env and bench prompts, to read draft enqueue vs draft wait, verify enqueue vs wait, settle sync.",
+   "Per MTP cycle trunk does up to 7 logical topk rounds (do draft0, up to 5 draft steps, settle); each row-split round synchronizes both ranks and does 2 k_topk launches + 2 D2H per card -> up to 14 rank syncs, 28 launches and 28 D2H a cycle. This is the host-wait cost SPEC-01/T-115 targets.",
+   "Draft steps still pay host embed_row + mtp_upload and ts_h cross-card exchange on every call (qwen4_host.inc:749-752). T-125 (skip ts_h for local MTP h pointers) is a prerequisite-adjacent exact lever and should be sequenced before chain work to avoid measuring an inflated baseline.",
+   "Device embed table exact size is 286,064,640 B (272.81 MiB/card) for token_embd.weight IQ4_NL [2048,248320]; fit.cpp currently counts only weights + fit_extra (DFlash2), so T-136/T-137 admission ledger must add it before G9_MTP_CHAIN is enabled.",
+   "HIP 7.14 has no hipGraph conditional node and hipStreamWaitValue cannot skip queued launches. Device-side DraftStop needs per-kernel active guards (touching many mv/attn/MoE kernels, paying ~65 us/skipped step) or a host depth predictor; neither is safe to ship without GPU tests under T-161 bounded waits.",
+   "Review note caps device round chaining (SPEC-01 and T-115) at 1-1.5 % score combined, not the 4 % ticket estimate; they are one lever and must be merged/sequenced, never added. Do not enable device-chain defaults until T-119/T-118/T-136/T-161 and HALT clearance."
+  ],
+  "follow_ups": [
+   {
+    "title": "Read the G9_SRV_PROF MTP split on rig and size SPEC-01/T-115",
+    "kind": "measure",
+    "lane": "spec",
+    "exact": true,
+    "expected_gain_pct": 0.0,
+    "confidence": 0.8,
+    "cost": "S",
+    "files": [
+     "tools/g9-server.cpp",
+     "src/core/spec_ctl.h",
+     "docs/env.md"
+    ],
+    "why": "T-119 failed with no result (WALL_CLOCK 353 s), so the host wait cost inside one MTP cycle is still unmeasured on this rig. Commit 7363eb1 now splits G9_SRV_PROF MTP cycles into draft enqueue/wait, verify enqueue/wait and settle sync; reading it is the cheapest prerequisite for SPEC-01/T-115, T-118 depth tuning and SPEC-02.",
+    "how": "After HALT clears and T-140/T-141 health passes: build trunk or t/SPEC-01; run hg9 gpu -e G9_SRV_PROF=1 -- g9-server release config (--mtp auto --mtp-file, G9_RSPLIT=1,0 G9_KV_HOST=1) on bench/prompts/bench.json code/prose/edit prompts for a few hundred tokens; collect the appended 'MTP cycles: ... [draft enqueue ..., draft wait ..., verify enqueue ..., verify wait ..., settle sync ...]' fields for each request log line. Also compare G9_SRV_PROF=0 cycle wall and a 3-repeat run; report ms/cycle and call counts/cycle and the fraction of the cycle that is host launch+wait. If possible, run one g9-gen G9_MTP_PROF baseline for comparison.",
+    "accept": "A table for code/prose/edit with cycle wall, drafts/cycle, draft enqueue ms (calls), draft wait ms (calls), verify enqueue ms, verify wait ms, settle sync ms (calls), >=3 repeats, and the derived upper bound on SPEC-01/T-115 gain.",
+    "risks": "G9_SRV_PROF syncs the stream for verify and adds timing calls; it is not a throughput path. Needs GPU lease after HALT and health check; no default change.",
+    "priority": 85.0,
+    "source": "SPEC-01"
+   }
+  ]
+ }
+}

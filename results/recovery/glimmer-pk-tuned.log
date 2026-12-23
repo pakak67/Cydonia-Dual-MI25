@@ -1,0 +1,111 @@
+=== Muse Glimmer mv_q4k_pk (TB=2, higher occupancy, default pk prefill) (2026-12-22T02:34:59Z) ===
+AER (pre): all_zero
+=== 1. g9-kld --prefill (default pk prefill) ===
+kld: /home/user/models/muse-glimmer-1.5-30b/Muse-Glimmer-1.5-30B-UD-Q4_K_XL.gguf vs /home/user/helios900/helios-g9/run/wt/muse-gguf/tests/muse/wiki128.kldbase
+  n_ctx 128, 1 chunks (running 1), vocab 202048, add_bos 1, scored 63 per chunk (from position 64)
+  chunk 0: mean KLD 0.002043, same top 100.00%  (43.9 tok/s so far)
+RESULT positions 63
+  Mean KLD: 0.002043 +- 0.000414
+  Median KLD: 0.000515
+  99.0% KLD: 0.011511
+  Maximum KLD: 0.016852
+  Same top p: 100.000 %
+  PPL(ours) 7.5390  PPL(base) 7.4888  RMS dp 1.4066 %
+KLD GATE PASS (mean <= 0.01, same top >= 95%)
+AER (kld): all_zero
+=== 2. g9-vbench --check (widths 1,4,8,12,16 + SWA-cross) ===
+load: setting token '<|message|>' (200023) attribute to USER_DEFINED (16), old attributes: 8
+load: setting token '<|start|>' (200022) attribute to USER_DEFINED (16), old attributes: 8
+check short(P=64) width 1: 0 of 48 columns differ -> PASS
+check short(P=64) width 4: 0 of 63 columns differ -> PASS
+check short(P=64) width 8: 0 of 62 columns differ -> PASS
+check short(P=64) width 12: 0 of 60 columns differ -> PASS
+check short(P=64) width 16: 0 of 60 columns differ -> PASS
+check swa-cross(P=2040) width 1: 0 of 48 columns differ -> PASS
+check swa-cross(P=2040) width 4: 0 of 63 columns differ -> PASS
+check swa-cross(P=2040) width 8: 0 of 62 columns differ -> PASS
+check swa-cross(P=2040) width 12: 0 of 60 columns differ -> PASS
+check swa-cross(P=2040) width 16: 0 of 60 columns differ -> PASS
+AER (vbench): all_zero
+=== 3. Code plain ===
+load: setting token '<|message|>' (200023) attribute to USER_DEFINED (16), old attributes: 8
+load: setting token '<|start|>' (200022) attribute to USER_DEFINED (16), old attributes: 8
+fit: weights 7.5 GB + buffers 0.7 GB + KV 6 KiB a token x 4096 tokens: 8.2 of 17.1 GB free (most that fits: --ctx 1347584)
+fit: weights 7.5 GB + buffers 0.7 GB + KV 6 KiB a token x 4096 tokens: 8.2 of 17.1 GB free (most that fits: --ctx 1347584)
+g9-gen: VRAM 7.8 of 17.2 GB in use
+
+
+prefill 183 tokens 3.16 s (57.8 tok/s)   decode 256 tokens 9.00 s (28.5 tok/s)
+AER (code-plain): all_zero
+=== 4. Code DFlash2 ===
+load: setting token '<|message|>' (200023) attribute to USER_DEFINED (16), old attributes: 8
+load: setting token '<|start|>' (200022) attribute to USER_DEFINED (16), old attributes: 8
+fit: weights 9.1 GB + buffers 0.9 GB + KV 6 KiB a token x 4096 tokens: 10.1 of 17.1 GB free (most that fits: --ctx 1064960)
+fit: weights 7.5 GB + buffers 0.7 GB + KV 6 KiB a token x 4096 tokens: 8.2 of 17.1 GB free (most that fits: --ctx 1346560)
+dflash2: /home/user/models/muse-glimmer-1.5-30b/dflash-Muse-Glimmer-1.5-30B-Q4_K_M.gguf: 1.66 GB on the card, taps at layers 2 14 26 38 50
+g9-gen: VRAM 7.8 of 17.2 GB in use
+
+
+prefill 183 tokens 3.08 s (59.5 tok/s)   decode 256 tokens 4.51 s (56.8 tok/s)
+dflash: 49 cycles, 6.86 drafts and 4.24 accepted a cycle; draft 19.44 ms, verify 72.44 ms a cycle; confidence scale 0.91
+AER (code-dfl): all_zero
+=== 5. Code DFlash2 + P2P ===
+load: setting token '<|message|>' (200023) attribute to USER_DEFINED (16), old attributes: 8
+load: setting token '<|start|>' (200022) attribute to USER_DEFINED (16), old attributes: 8
+fit: weights 9.1 GB + buffers 0.9 GB + KV 6 KiB a token x 4096 tokens: 10.1 of 17.1 GB free (most that fits: --ctx 1064960)
+fit: weights 7.5 GB + buffers 0.7 GB + KV 6 KiB a token x 4096 tokens: 8.2 of 17.1 GB free (most that fits: --ctx 1346560)
+g9: G9_RS_P2P: rank 0 (card 1) writes its halves and flags into card 0's VRAM (uncached, 3.0 MiB)
+g9: G9_RS_P2P: rank 1 (card 0) writes its halves and flags into card 1's VRAM (uncached, 3.0 MiB)
+g9: G9_RS_P2P=2: symmetric (can-access-peer 1->0 1, 0->1 1)
+dflash2: /home/user/models/muse-glimmer-1.5-30b/dflash-Muse-Glimmer-1.5-30B-Q4_K_M.gguf: 1.66 GB on the card, taps at layers 2 14 26 38 50
+g9-gen: VRAM 7.8 of 17.2 GB in use
+
+
+prefill 183 tokens 3.08 s (59.3 tok/s)   decode 256 tokens 4.57 s (56.1 tok/s)
+dflash: 49 cycles, 6.86 drafts and 4.24 accepted a cycle; draft 19.62 ms, verify 73.39 ms a cycle; confidence scale 0.91
+AER (code-dfl-p2p): all_zero
+PARITY Code plain vs DFlash2: EXACT MATCH
+PARITY Code plain vs DFlash2+P2P: EXACT MATCH
+=== 6. Prose DFlash2 + P2P ===
+load: setting token '<|message|>' (200023) attribute to USER_DEFINED (16), old attributes: 8
+load: setting token '<|start|>' (200022) attribute to USER_DEFINED (16), old attributes: 8
+fit: weights 9.1 GB + buffers 0.9 GB + KV 6 KiB a token x 4096 tokens: 10.1 of 17.1 GB free (most that fits: --ctx 1064960)
+fit: weights 7.5 GB + buffers 0.7 GB + KV 6 KiB a token x 4096 tokens: 8.2 of 17.1 GB free (most that fits: --ctx 1346560)
+g9: G9_RS_P2P: rank 0 (card 1) writes its halves and flags into card 0's VRAM (uncached, 3.0 MiB)
+g9: G9_RS_P2P: rank 1 (card 0) writes its halves and flags into card 1's VRAM (uncached, 3.0 MiB)
+g9: G9_RS_P2P=2: symmetric (can-access-peer 1->0 1, 0->1 1)
+dflash2: /home/user/models/muse-glimmer-1.5-30b/dflash-Muse-Glimmer-1.5-30B-Q4_K_M.gguf: 1.66 GB on the card, taps at layers 2 14 26 38 50
+g9-gen: VRAM 7.8 of 17.2 GB in use
+
+
+prefill 185 tokens 3.15 s (58.7 tok/s)   decode 256 tokens 6.92 s (37.0 tok/s)
+dflash: 86 cycles, 5.02 drafts and 1.99 accepted a cycle; draft 19.75 ms, verify 60.64 ms a cycle; confidence scale 0.84
+AER (prose-dfl): all_zero
+=== 7. pp512 & pp2048 (default pk prefill + P2P) ===
+load: setting token '<|message|>' (200023) attribute to USER_DEFINED (16), old attributes: 8
+load: setting token '<|start|>' (200022) attribute to USER_DEFINED (16), old attributes: 8
+fit: weights 7.5 GB + buffers 0.7 GB + KV 6 KiB a token x 4096 tokens: 8.2 of 17.1 GB free (most that fits: --ctx 1347584)
+fit: weights 7.5 GB + buffers 0.7 GB + KV 6 KiB a token x 4096 tokens: 8.2 of 17.1 GB free (most that fits: --ctx 1347584)
+g9: G9_RS_P2P: rank 0 (card 1) writes its halves and flags into card 0's VRAM (uncached, 3.0 MiB)
+g9: G9_RS_P2P: rank 1 (card 0) writes its halves and flags into card 1's VRAM (uncached, 3.0 MiB)
+g9: G9_RS_P2P=2: symmetric (can-access-peer 1->0 1, 0->1 1)
+g9-gen: VRAM 7.8 of 17.2 GB in use
+
+
+prefill 512 tokens 5.21 s (98.3 tok/s)   decode 32 tokens 1.14 s (28.0 tok/s)
+AER (pp512): all_zero
+load: setting token '<|message|>' (200023) attribute to USER_DEFINED (16), old attributes: 8
+load: setting token '<|start|>' (200022) attribute to USER_DEFINED (16), old attributes: 8
+fit: weights 7.5 GB + buffers 0.7 GB + KV 6 KiB a token x 4096 tokens: 8.2 of 17.1 GB free (most that fits: --ctx 1347584)
+fit: weights 7.5 GB + buffers 0.7 GB + KV 6 KiB a token x 4096 tokens: 8.2 of 17.1 GB free (most that fits: --ctx 1347584)
+g9: G9_RS_P2P: rank 0 (card 1) writes its halves and flags into card 0's VRAM (uncached, 3.0 MiB)
+g9: G9_RS_P2P: rank 1 (card 0) writes its halves and flags into card 1's VRAM (uncached, 3.0 MiB)
+g9: G9_RS_P2P=2: symmetric (can-access-peer 1->0 1, 0->1 1)
+g9-gen: VRAM 7.8 of 17.2 GB in use
+
+
+prefill 2048 tokens 17.38 s (117.9 tok/s)   decode 32 tokens 1.21 s (26.4 tok/s)
+AER (pp2048): all_zero
+=== ALL TUNED CHECKS PASSED ===
+AER (final): all_zero
+qwen4-f0 healthy

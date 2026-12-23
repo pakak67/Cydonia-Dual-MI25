@@ -1,0 +1,31 @@
+=== PRE AER ===
+HALT: absent
+0000:06:00.0 link=8.0 GT/s PCIex16 cap=115000000 temp=24000 aer_cor=0 aer_fat=0 aer_nf=0
+0000:09:00.0 link=8.0 GT/s PCIex16 cap=115000000 temp=26000 aer_cor=0 aer_fat=0 aer_nf=0
+=== 1. DRAFT PHASE PROFILE (G9_GLIMMER_PROF=1, Code1 -n 32) ===
+prefill 208 tokens 3.71 s (56.1 tok/s)   decode 32 tokens 0.46 s (68.9 tok/s)
+dflash: 5 cycles, 11.20 drafts and 5.60 accepted a cycle; draft 17.50 ms, verify 75.17 ms a cycle; confidence scale 0.92
+=== 2. PLAIN DECODE SPEED (Code1 -n 256, fast_greedy in g9-gen) ===
+prefill 208 tokens 2.10 s (99.2 tok/s)   decode 256 tokens 7.09 s (36.1 tok/s)
+=== 3. GEMM_MIN CROSSOVER ON CODE1 (208 tok) ===
+[Code1 gm=32] prefill 208 tokens 2.05 s (101.6 tok/s)   decode 4 tokens 0.09 s (43.2 tok/s)
+[Code1 gm=64] prefill 208 tokens 2.08 s (99.8 tok/s)   decode 4 tokens 0.09 s (44.2 tok/s)
+[Code1 gm=128] prefill 208 tokens 2.09 s (99.6 tok/s)   decode 4 tokens 0.09 s (43.1 tok/s)
+[Code1 gm=256] prefill 208 tokens 1.14 s (182.9 tok/s)   decode 4 tokens 0.09 s (45.1 tok/s)
+=== 4. SAFE PCHUNK=512 + G9_GEMM_KC=3328 (step-by-step AER guarded) ===
+[KC=3328 pmax=512] prefill 512 tokens 2.63 s (195.0 tok/s)   decode 16 tokens 0.43 s (37.3 tok/s)
+HALT: absent
+0000:06:00.0 link=8.0 GT/s PCIex16 cap=115000000 temp=28000 aer_cor=0 aer_fat=0 aer_nf=0
+0000:09:00.0 link=8.0 GT/s PCIex16 cap=115000000 temp=32000 aer_cor=0 aer_fat=0 aer_nf=0
+[KC=3328 pmax=2048] prefill 2048 tokens 9.56 s (214.1 tok/s)   decode 16 tokens 0.47 s (34.2 tok/s)
+HALT: absent
+0000:06:00.0 link=8.0 GT/s PCIex16 cap=115000000 temp=31000 aer_cor=0 aer_fat=0 aer_nf=0
+0000:09:00.0 link=8.0 GT/s PCIex16 cap=115000000 temp=36000 aer_cor=0 aer_fat=0 aer_nf=0
+[KC=3328 pmax=8192] prefill 8192 tokens 39.61 s (206.8 tok/s)   decode 16 tokens 0.49 s (32.6 tok/s)
+HALT: absent
+0000:06:00.0 link=8.0 GT/s PCIex16 cap=115000000 temp=38000 aer_cor=0 aer_fat=0 aer_nf=0
+0000:09:00.0 link=8.0 GT/s PCIex16 cap=115000000 temp=42000 aer_cor=0 aer_fat=0 aer_nf=0
+=== POST AER ===
+HALT: absent
+0000:06:00.0 link=8.0 GT/s PCIex16 cap=115000000 temp=37000 aer_cor=0 aer_fat=0 aer_nf=0
+0000:09:00.0 link=8.0 GT/s PCIex16 cap=115000000 temp=41000 aer_cor=0 aer_fat=0 aer_nf=0

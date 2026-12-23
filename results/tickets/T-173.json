@@ -1,0 +1,72 @@
+{
+ "ticket": {
+  "title": "Gate DEC-03 G9_RS_GDN after HALT clears",
+  "kind": "code",
+  "lane": "decode",
+  "exact": true,
+  "expected_gain_pct": 2.5,
+  "files": [
+   "src/models/qwen3.8-27b/qwen35.hip",
+   "src/models/qwen3.8-27b/qwen35.h",
+   "src/models/qwen4-35b-a3b/qwen4_graph.inc",
+   "docs/env.md"
+  ],
+  "seed_branch": "t/DEC-03",
+  "why": "Branch t/DEC-03 (a2757c1) implements the DEC-03 column-split one-column GDN head under G9_RS_GDN (default on, experimental in docs/env.md), with rsg_ in the decode graph key and Q4Step::conv unchanged. It builds on this rig (hg9 build OK in 90 s), compiles to k_rsg_head<128,0,4> 45 VGPR / 0 spills / 5616 B vs old 79 VGPR / 7616 B, and a CPU simulation of both kernels' arithmetic over 7 Qwen4 configs is bit-identical. Local hg9 exact/quick/ab were blocked by /var/lib/study/HALT, so the gate has never run; upstream 9f2f84d reported +2 % whole decode on two MI50s and the ticket estimates +2.5 %.",
+  "how": "After the owner clears /var/lib/study/HALT and T-140/T-141 pass, in /home/user/helios900/helios-g9/run/wt/DEC-03 (or a fresh worktree from t/DEC-03) run hg9 build; hg9 exact (must PASS: widths plus greedy code/prose/edit text identical to trunk); hg9 quick decode; then hg9 ab once (and a second pair if near +0.5 %). Run with G9_RS_GDN=0 as the old-kernel A/B and with G9_GRAPH_STAT=1 or G9_GRAPH_CHECK=1 to confirm the graph captures/replays with rsg_ and Q4Step::conv; optionally try G9_RS_GDN_P=2 vs 4 if the default does not gain. Record the local ms/pass and tok/s numbers in docs/env.md, change status from experimental to default only if it wins, and report no_gain with numbers if it does not.",
+  "accept": "hg9 exact PASS (widths and all greedy texts identical to trunk); hg9 ab score >= +0.5 % with no metric down more than 1 % (config.env:30-31); graph path verified (G9_GRAPH_STAT shows replays or G9_GRAPH_CHECK=1 reports no kernel-argument mismatch); docs/env.md carries the local measurement.",
+  "risks": "First GPU execution of the new agent-scope atomic scratch/counter kernel on gfx900; a hang or illegal memory access would point at counter reset/sog visibility (compare with upstream 9f2f84d), and G9_RS_GDN=0 is the immediate escape hatch. The last-block step 5 is serialized on 16 blocks; P=2 may be better if P=4 repeats too much alpha/beta/conv work. Must wait for HALT recovery; no GPU test may run before that.",
+  "id": "T-173"
+ },
+ "result": {
+  "status": "blocked",
+  "summary": "BLOCKED by /var/lib/study/HALT at 2026-12-21T02:08Z: still `2026-12-20T05:11:53Z 0000:09:00.0 mem unreadable` (49 B root-owned, mtime 2026-12-20 05:11), run/gpu.lease.json absent, run/gpu.want = `gate DEC-01`, last run/gpu-hours.jsonl entry 2026-12-20T05:11:54Z gate CFG-06, run/STATUS.txt warns gpu_halt. docs/directive.md:5,29,39 and forge/gpu.py:401-403 forbid any GPU lease or job while HALT exists, including hg9 exact/quick/ab/profile/gpu, so the T-173 gate (exact PASS, A/B score >= +0.5 %, graph replay/check, local timing in docs/env.md) could not run and no local ms/pass, tok/s, score or graph-replay number is claimed. Worktree /home/user/helios900/helios-g9/run/wt/T-173 is clean on t/T-173 at a2757c1 (the seed t/DEC-03 commit): 4 files (+232/-1), G9_RS_GDN default 1 and status experimental in docs/env.md:44-45, G9_RS_GDN=0 returns old k_gdn_head, G9_RS_GDN_P=2|4 forces P, Q4Step::conv unchanged, rsg_ allocated/zeroed at qwen35.hip:2768-2769 and added to the qwen4 decode graph key at qwen4_graph.inc:131. CPU verification done this session: `hg9 build` OK in 15 s (build-hg9.log); `hg9 kstats` still prints '0 kernels' due to bare llvm-readelf (forge/profiler.py:96-108), so build/kstats.co was parsed with absolute $ROCM/llvm/bin/llvm-readelf: 272 kernels, only the 6 new k_rsg_head variants differ from trunk; k_rsg_head<128,0,4> = 45 VGPR / 0 vspill / 0 scratch / 1676 B LDS / 5616 B code (old k_gdn_head<128,0,true> unchanged at 79/0/0/2120/7616); all P=2 and BF=1/2 variants compile with 0 spills. ISA of k_rsg_head<128,0,4> shows the intended ordering: plain global_store_dword to sog, s_waitcnt+buffer_wbinvl1_vol+s_barrier, global_atomic_add ... glc, counter reset store, then buffer_wbinvl1_vol + global_load_dword ... glc; no spin loop, s_sleep or CAS. Source comparison against gdn_head_body confirms identical expressions and order for steps 1-5 and identical conv-window condition; row split uses the existing out_gdn/G9_RS_KO exchange and layer split disables the kernel. GPU runtime and graph capture/replay remain unverified; next step is a fresh GPU gate after HALT clears, with an extra P=2 vs P=4 comparison if P=4 does not gain.",
+  "exact": true,
+  "evidence": [
+   "date -u 2026-12-21T02:07:59Z; /var/lib/study/HALT is 49 B root-owned, mtime 2026-12-20 05:11:53, content `2026-12-20T05:11:53Z 0000:09:00.0 mem unreadable`; run/gpu.lease.json absent; run/gpu.want contains `gate DEC-01`; tail of run/gpu-hours.jsonl ends `{\"t\": \"2026-12-20T05:11:54+00:00\", \"label\": \"gate CFG-06\", \"s\": 184.3, \"agent\": null}`.",
+   "docs/directive.md:5 `**No GPU work starts now.**`, :29 `9. **Only CPU work starts under HALT.**`, :39 `- start a GPU job while HALT exists, or before the owner recovery and the short device query pass;`; forge/gpu.py:401-403 sets `blocked = HALT.exists() or ...` while resetting lease t0, so no lease starts and a wait would not time out. run/STATUS.txt:8 warns `gpu_halt`.",
+   "git status --short in /home/user/helios900/helios-g9/run/wt/T-173 is empty; git log --oneline -2 = `a2757c1 DEC-03: one-column GDN head split over a head's 128 state columns (G9_RS_GDN)` then `fb5aa18 T-112: stage Qwen4 MTP prefill uploads (port upstream c477177)`; git diff fb5aa18e6e6f..HEAD --stat = docs/env.md 2 +, qwen35.h 2 +, qwen35.hip 227 +, qwen4_graph.inc 2 + (1 deletion).",
+   "`hg9 build` in run/wt/T-173: `BUILD OK in 15 s (full log: /home/user/helios900/helios-g9/run/wt/T-173/build-hg9.log)`; build-hg9.log ends with ninja linking bin/g9-gen (192/192), no GPU lease used (forge/engine.py:141-150 build runs with gpu=False).",
+   "`hg9 kstats` printed `0 kernels, 0 changed or new` because forge/profiler.py:96-108 calls bare llvm-readelf (the cached run/profile/kstats-fb5aa18e6e6f-qwen35.json is `{}`). Parsing build/kstats.co with forge.profiler.kstats(path, readelf=/home/user/therock-gfx900/lib/python3.12/site-packages/_rocm_sdk_devel/llvm/bin/llvm-readelf): 272 kernels, only 6 changed/new, all k_rsg_head; saved to run/scratch/T-173/kstats-qwen35-a2757c1.json. New: k_rsg_head<128,0,4> {vgpr 45, vspill 0, scratch 0, lds 1676, code 5616}; <128,1,4> {45,0,0,1676,5148}; <128,2,4> {45,0,0,1676,5128}; <128,0,2> {63,0,0,1676,6228}; <128,1,2> {63,0,0,1676,5760}; <128,2,2> {63,0,0,1676,5740}. Old k_gdn_head<128,0,true> unchanged: 79 VGPR / 0 vspill / 0 scratch / 2120 LDS / 7616 B (trunk JSON run/scratch/doc1-kernel-kstats-qwen35-fb5aa18.json).",
+   "ISA (llvm-objdump -d build/kstats.co, saved run/scratch/T-173/k_rsg_head-128-0-4.isa): lines 792-796 plain `global_store_dword` to sog then `s_waitcnt vmcnt(0) lgkmcnt(0)`, `buffer_wbinvl1_vol`, `s_barrier`; line 810 `global_atomic_add ... glc`; line 822 counter reset store; lines 839-843 `buffer_wbinvl1_vol` then `global_load_dword ... glc`; grep finds no s_sleep, CAS or spin loop. This matches upstream 9f2f84d's agent-scope scratch/counter pattern (plain sog store + threadfence/barrier + last-block invalidate), but it has not executed on gfx900.",
+   "Source review: src/models/qwen3.8-27b/qwen35.hip:438-607 k_rsg_head vs gdn_head_body (qwen35.hip:~230-410) has the same expressions and evaluation order for alpha/beta dot and warp reduce (qwen35.hip:472-492 vs 285-310), conv+silu and conv-window write under pc==0 (498-508 vs 315-326), l2norm sum and rsqrt scale (509-522 vs 327-349), 16-lane step 4 with eg/be/delta/at*scale and state write-back (523-556 vs 350-374), and step 5 gated rms norm + q8_1 quantization (558-607 vs 375-410). rs_gdn gates at qwen35.hip:3369-3401 (ssm_conv==4, SV==128, H<=63, on/gpf, !split_, P=4 for H<=16 else 2 for H<=32; P<2 old path) and layer_gdn calls it at :3416 before out_gdn(il,1).",
+   "Graph path static check: src/models/qwen4-35b-a3b/qwen4_graph.inc:131 mixes &rsg_ into the graph key; qwen4_graph.inc:143-144 sets v.conv = n_past_ & 1 each pass; qwen4_host.inc:335 launches k_q4g_bcast<<<...>>>(..., q4g_->v) from q4_embed before q4_body/q4g_run, so g_q4_step.conv is refreshed outside the captured graph; qwen35.hip:3395-3399 passes q4g_v<&Q4Step::conv>() and base cs with half>0 in graph mode and cs+p*half / cs+(p^1)*half with half=0 plain, exactly like the old k_gdn_head launch at qwen35.hip:3421-3427. Not executed on GPU (G9_GRAPH_STAT/G9_GRAPH_CHECK not run).",
+   "Row-split geometry and exchange path: tsplit.inc:473-478 rs_config halves n_head, n_head_kv, ssm_k_heads, ssm_v_heads and ssm_inner (Qwen4 metadata ssm inner 4096, v heads 32, state 128, conv 4 -> H=16 local, SV=128, P=4 gives 64 blocks); qwen35.hip:3287-3303 out_gdn with G9_RS_KO=1 takes rs_kcut(Wo, c_.ssm_inner) -> mvq8n + rs_ksum, unchanged by DEC-03. rs_gdn returns false under layer split (split_ at qwen35.hip:3372), where counters could be shared.",
+   "Not run because HALT forbids GPU work: hg9 exact, hg9 quick decode, hg9 ab (with G9_RS_GDN=0 A/B and G9_RS_GDN_P=2 vs 4), hg9 profile, G9_GRAPH_STAT=1 / G9_GRAPH_CHECK=1. docs/env.md:44-45 status remains `experimental` and carries no local ms/pass or tok/s number; no gate claim is made on this rig."
+  ],
+  "switch": "G9_RS_GDN",
+  "expected_gain_pct": 2.5,
+  "lessons": [
+   "HALT was still latched at 2026-12-21T02:08Z (`2026-12-20T05:11:53Z 0000:09:00.0 mem unreadable`, 49 B root-owned mtime Dec 20 05:11), so no GPU lease can start and the T-173 gate cannot run; hg9 build (CPU, gpu=False) works in 15 s with warm ccache.",
+   "hg9 kstats still prints 0 kernels because forge/profiler.py:96-108 calls bare llvm-readelf and the cached trunk kstats JSON is `{}`; parse build/kstats.co directly with forge.profiler.kstats(..., readelf=$ROCM/llvm/bin/llvm-readelf) and compare against run/scratch/doc1-kernel-kstats-qwen35-fb5aa18.json, which has the valid 266-kernel trunk set.",
+   "The DEC-03 commit is already the tip of t/T-173 (a2757c1, worktree clean); this session only changed nothing in the engine and verified build, kstats (6 new k_rsg_head variants, 0 spills, P=4 45 VGPR/5616 B vs old 79 VGPR/7616 B) and ISA memory ordering.",
+   "ISA of k_rsg_head<128,0,4> shows plain global_store_dword for sog, s_waitcnt+buffer_wbinvl1_vol+s_barrier, global_atomic_add ... glc, then buffer_wbinvl1_vol + global_load_dword ... glc in the last block; no spin or CAS. Source order matches gdn_head_body and upstream 9f2f84d/53c6d11, but first GPU execution remains the open risk.",
+   "Graph safety is only statically checked: rsg_ is in qwen4_graph.inc:131's key, k_q4g_bcast refreshes Q4Step::conv outside the graph (qwen4_host.inc:335), and layer_gdn's kernel args follow the old k_gdn_head graph/plain split; G9_GRAPH_STAT/G9_GRAPH_CHECK still need a GPU run.",
+   "If the next gate gets P=4 and the score is near or below +0.5 %, try G9_RS_GDN_P=2 and G9_RS_GDN_P=4 A/B; steps 1-3 (alpha/beta, conv+silu, l2norm) are repeated by every block of a head (4x at P=4), while P=2 on the row-split card launches 32 blocks instead of 64."
+  ],
+  "follow_ups": [
+   {
+    "title": "Gate DEC-03 G9_RS_GDN after HALT clears (retry of T-173)",
+    "kind": "code",
+    "lane": "decode",
+    "exact": true,
+    "expected_gain_pct": 2.5,
+    "confidence": 0.55,
+    "cost": "S",
+    "files": [
+     "src/models/qwen3.8-27b/qwen35.hip",
+     "src/models/qwen3.8-27b/qwen35.h",
+     "src/models/qwen4-35b-a3b/qwen4_graph.inc",
+     "docs/env.md"
+    ],
+    "seed_branch": "t/T-173",
+    "priority": 90,
+    "source": "T-173",
+    "why": "Branch t/T-173 (a2757c1, identical to t/DEC-03) implements the DEC-03 column-split one-column GDN head under G9_RS_GDN (default 1, experimental in docs/env.md:44-45), with rsg_ in the decode graph key and Q4Step::conv unchanged. T-173 was blocked by /var/lib/study/HALT at 2026-12-21T02:08Z (`2026-12-20T05:11:53Z 0000:09:00.0 mem unreadable`, no GPU lease; directive v2 forbids GPU work under HALT), so the gate has still never run. Verified CPU-only this session: hg9 build OK in 15 s; device kstats unchanged except the 6 new k_rsg_head variants with 0 spills (k_rsg_head<128,0,4> 45 VGPR / 1676 B LDS / 5616 B code vs old k_gdn_head<128,0,true> 79 VGPR / 2120 B LDS / 7616 B); ISA memory ordering (plain sog store, waitcnt+buffer_wbinvl1_vol+s_barrier, global_atomic_add glc, last-block buffer_wbinvl1_vol + glc load) matches upstream 9f2f84d; source expressions and order match gdn_head_body. First GPU execution of the new agent-scope atomic counter kernel is still untested; upstream 9f2f84d reported +2 % whole decode on two MI50s (not this rig) and the ticket estimates +2.5 %.",
+    "how": "After the owner clears /var/lib/study/HALT and T-140/T-141 pass, in /home/user/helios900/helios-g9/run/wt/T-173 (or a fresh worktree from t/T-173) run hg9 build; hg9 exact (must PASS: widths plus greedy code/prose/edit text identical to trunk); hg9 quick decode; then hg9 ab once (a second pair if within ~0.5 %). Run with G9_RS_GDN=0 as the old-kernel A/B and with G9_GRAPH_STAT=1 or G9_GRAPH_CHECK=1 to confirm the graph captures/replays with rsg_ and Q4Step::conv; optionally A/B G9_RS_GDN_P=2 vs 4 if the default does not gain. Record local ms/pass and tok/s in docs/env.md, change status from experimental to default only if it wins, and report no_gain with numbers if it does not.",
+    "accept": "hg9 exact PASS (widths and all greedy texts identical to trunk); hg9 ab score >= +0.5 % with no metric down more than 1 % (config.env:30-31); graph path verified (G9_GRAPH_STAT shows replays or G9_GRAPH_CHECK=1 reports no kernel-argument mismatch); docs/env.md carries the local measurement.",
+    "risks": "First GPU execution of the new agent-scope atomic scratch/counter kernel on gfx900; a hang or illegal memory access would point at counter reset/sog visibility (compare with upstream 9f2f84d), and G9_RS_GDN=0 is the immediate escape hatch. The last-block step 5 is serialized on 16 blocks; steps 1-3 repeat P times per head, so P=2 may beat P=4 if the repeated alpha/beta/conv/l2norm work dominates. Must wait for HALT recovery; no GPU test may run before that."
+   }
+  ]
+ }
+}

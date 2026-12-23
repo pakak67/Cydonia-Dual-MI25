@@ -1,0 +1,293 @@
+{
+ "scout": "R13",
+ "summary": "Gates can be fooled in several independent ways and can reject good work. (1) A/B: up to 4 pairs (often 2), accepts mean>=+0.5% and mean>SE. A Monte Carlo of the exact bench.ab code gives 17.1% false accept at true 0% and 47.4% acceptance at true +0.5% (77.3% at +1%) for pair-level sigma=1%, consistent with the 0.7-1.3% repeat variation of same-binary server runs on the fork author's rig and this rig's 150 W cap; one slow B1 (early cut) or a negative round-0 mean ends a good ticket. Same-text checks compare only a1/b1 rep0 texts, ignoring b2/a2 and later rounds, on 5 short prompts. (2) Trust: A/B uses server-reported prompt_n/prompt_ms/predicted_n/predicted_ms and ignores client wall_s. (3) Exactness: config-only exact tickets skip code review, gate_widths and KLD; exact KLD compares only three rounded printed numbers; gate_widths checks candidate forward_n against candidate decode on 10 of 24 widths at 112-token context. (4) Blind spots: g9-kld runs 512-token contexts (3060 scored positions at 12 chunks), MTP off, QSA and host KV off; no per-ticket gate touches MTP>short, QSA past 2051 tokens, host-KV misses past 49,152 tokens (long_prompt is ~24K, needle at 1/3), streaming, /v1/messages, tools, sampling, or multi-slot (server default 1 slot); the release soak is sequential and only checks len(text)>=20; GSM8K passes with 4 of 200 items lost and parses the first number after the last Answer:. (5) Policy: bench allows a 3% metric drop when mean log gain>=0.05 while directive says 1%; release only asks final score >-0.5% with no per-metric floor. Proposals (owner limits unchanged): forbid round-0 rejection/require 4 pairs or more pp8192 reps; cross-check timings against wall_s; check all 24 widths; whitelist bit-preserving config switches or run KLD/widths for config env changes; parse and bound median/p99/max/PPL and test past 49,152 tokens with a >49K needle; add a cheap live stream/tool/sampled/2-slot smoke; use a paired GSM8K loss bound and fixed parser; measure actual sigma when results/baseline.json exists (baseline was still compiling at 09:19 UTC).",
+ "findings": [
+  {
+   "claim": "A/B gate has low power and a material false-accept rate. bench.ab uses at most 2 rounds = 4 pairs (sometimes 2) and accepts when mean>=log(1.005) and mean>SE. Monte Carlo of its exact branching gives, for pair-level log-score sigma 0.5%/1.0%/1.5%: false accept at true 0% = 2.9%/17.1%/23.4%; accept at true +0.5% = 49.8%/47.4%/42.0%; at true +1% = 97.5%/77.3%/61.6%. Pair sigma=1% is ~0.7% per-measurement score noise; fork server runs vary ~0.7-1.3% CV and this rig is power-capped at 150 W.",
+   "evidence": [
+    "forge/bench.py:188-225: max_rounds=2, pairs appended twice a round; line 211 breaks at mean>=2*gain or mean<0; line 219 ok=mean>=gain and mean-se>0 and worst metric within allow",
+    "run/scratch/R13/ab_sim.py (run at 09:09): pair_sigma=0.01 -> true +0.0% accept 0.171; +0.5% accept 0.474; +1.0% accept 0.773; sigma=0.015 -> 0.234/0.420/0.616",
+    "run/engine/bench/README.md:696-698 (author rig): same-binary server runs 297.4/293.8/297.5, 217.3/212.6/217.4, 157.9/154.8/158.5 tok/s (~0.7-1.3% CV)",
+    "results/host.json: both cards power_cap_w=150; sources/digests/rig-facts.md: prefill follows the power cap (-27% from 150 to 125 W)"
+   ],
+   "kind": "derived",
+   "confidence": 0.8,
+   "applies_to_gfx900": true,
+   "effect": "No-op candidates pass accept ~1 in 6 at 1% pair noise and true +0.5-1% tickets fail ~20-50%; increase pairs/reps and require confidence instead of stopping at 2 pairs or negative round-0 mean."
+  },
+  {
+   "claim": "Two concrete false-reject paths in bench.ab: (a) after only a1,b1, a score < -1.2% or any metric < -6% sets cut and rejects after 2 measures; a true +2% candidate whose B1 alone reads -1.5% dies as 'early stop: clearly slower'. (b) after one ABBA round (2 pairs), mean<0 breaks the loop and rejects without the promised second round; a +0.5% candidate with pair scores +0.4% and -0.5% ends at -0.05% with only 2 pairs.",
+   "evidence": [
+    "run/scratch/R13/ab_demo.py output: 'early-cut: False early stop: clearly slower pairs 1' and 'r0-negative: False score -0.05 % is under the +0.5 % line pairs 2'",
+    "forge/bench.py:201-212: cut check only after pairs[0] from a1,b1; line 211 breaks on st.mean(s)<0 after round 0",
+    "docs/spec.md:67: 'a close result gets a second round'; forge/config.py:29 ACCEPT_GAIN=0.005"
+   ],
+   "kind": "measured",
+   "confidence": 0.95,
+   "applies_to_gfx900": true,
+   "effect": "Good work within +0.5-2% can be rejected after one noisy measurement; remove the round-0 mean<0 break and/or require two complete rounds before rejecting near the line."
+  },
+  {
+   "claim": "Exact-ticket greedy-text check is narrower than it looks: measure stores texts only for rep==0 of 5 prompts, and ab sets texts=(a1['texts'], b1['texts']) only from the first A and B measure of each round; b2 and a2 texts are never compared (and round 1 overwrites round 0). A scripted bench.ab run whose b2/a2 texts differ still returns accept=True and texts_equal=True. The 5 prompts are short (code/prose 181-274 chars + 420-480 max tokens; edit 3031 chars + 1100 max tokens, ~2K tokens), and no long-context or sampled prompt is compared.",
+   "evidence": [
+    "forge/bench.py:157-166: texts stored only if rep==0; forge/bench.py:204 texts=(a1,b1); :208 b2/a2 run but their texts discarded; :223 same compares only texts[0] vs texts[1]",
+    "run/scratch/R13/ab_demo.py output: 'texts b2/a2 differ ignored: accept True pairs 2 texts_equal True'",
+    "bench/prompts/bench.json: edit prompt 3031 chars/max_tokens 1100; code/prose prompts 181-274 chars/max_tokens 420-480; docs/qwen4-long-context.md:3 QSA starts past 2051 tokens (edit is near that limit, no prompt is far past it)"
+   ],
+   "kind": "measured",
+   "confidence": 0.95,
+   "applies_to_gfx900": true,
+   "effect": "An exact ticket with a rare or round-1 text change can pass; compare all texts from all runs and include a long-context prompt in the text check."
+  },
+  {
+   "claim": "Config-only tickets marked exact=true bypass code review, gate_widths and KLD entirely. engine.candidate returns trunk_arm(cfg,gpu).bin for config-only changes, so gate code=False: code_review returns None when only config changed; gate_api and gate_widths are skipped when exact; kld is not run and judge_kld compares M['trunk_kld'] with itself (demo prints exact-same-object True). An exact config ticket changing a numeric switch such as G9_ATTN_NCH, G9_GEMM_F16 or G9_TS_F16 is tested only by A/B and the 5 short texts.",
+   "evidence": [
+    "forge/engine.py:191-193 only_config_changed; :275-276 candidate returns Arm(tid, trunk_arm(cfg,gpu).bin, conf, c)",
+    "forge/campaign.py:569-570 code_review skipped; :609-610 gate_api only if code; :613 gate_widths only if code or not exact; :626 kld only if code or quant or not exact else M['trunk_kld']; :628 judge_kld gets k and trunk_kld",
+    "run/scratch/R13/gates_demo.py output: exact-same-object: True",
+    "run/engine/docs/env.md:55 G9_ATTN_NCH changes summation order; :106 G9_GEMM_F16 changes rounding; :226 G9_TS_F16 rounds long sums"
+   ],
+   "kind": "read in source",
+   "confidence": 0.95,
+   "applies_to_gfx900": true,
+   "effect": "A mislabelled exact config ticket changes numerics without KLD/width checks; either run KLD+widths for any env/args change or restrict exact=true to an explicit bit-preserving allowlist."
+  },
+  {
+   "claim": "g9-kld cannot see most of the served engine: it constructs Qwen35 with n_ctx from the 512-token reference and load_mtp=false, scores only positions 256..510 (255 per 512-token chunk = 3060 positions at KLD_CHUNKS=12), and --prefill runs one 511-token prefill chunk. With n_ctx=512 <= 2051, QSA and host KV are off in qsa_init. KLD therefore never exercises MTP verify, QSA block selection, host-KV misses, multi-chunk/server prefill, multi-slot, or any context past 511.",
+   "evidence": [
+    "run/engine/tools/g9-kld.cpp:33-40 n_ctx/n_chunk from base, first=n_ctx/2, nscore=n_ctx-1-first; :50-52 o.n_ctx=512, o.load_mtp=false; :89-94 decode/score loop; :132-134 output",
+    "forge/host.py:348-358 builds 12 chunks of 512 with llama-perplexity; forge/bench.py:250-262 calls g9-kld decode and --prefill",
+    "run/engine/src/models/qwen4-35b-a3b/qwen4_qsa.inc:567-571 qsa_on_=n_ctx>lim; n_ctx=512 turns qsa and host KV off",
+    "forge/config.py:29 KLD_CHUNKS=12 -> 12*255=3060 scored positions"
+   ],
+   "kind": "read in source",
+   "confidence": 0.95,
+   "applies_to_gfx900": true,
+   "effect": "Long-context, QSA, host-KV and MTP regressions pass the KLD gate; add at least one long-context tail-KLD or long needle check per ticket touching those paths."
+  },
+  {
+   "claim": "The exact-ticket KLD comparison is not bit-exactness. g9-kld prints mean KLD with %.6f, same-top with %.3f%%, PPL with %.4f, and judge_kld compares the parsed floats with abs diff<1e-9, so it only tests equality to print rounding. A single position with delta KLD <=0.0015 shifts a 3060-position mean by <=4.9e-7, below the 0.5e-6 print unit (gates_demo.py: 0.0264721 and 0.0264719 both print 0.026472). gate_widths also compares candidate forward_n to candidate decode (not to trunk), 48 columns per width at 64+48=112-token context.",
+   "evidence": [
+    "forge/bench.py:258-272 parses Mean KLD/Same top p/PPL and compares abs(new-trunk)<1e-9 for exact",
+    "run/engine/tools/g9-kld.cpp:132-134 printf formats %.6f / %.3f %% / %.4f",
+    "run/scratch/R13/gates_demo.py output: 'printf: 0.026472 0.026472' and 3060 KLD positions",
+    "run/engine/tools/g9-vbench.cpp:98-113 P=64 prefill, N=48 decode, forward_n compared with the same build's decode()"
+   ],
+   "kind": "derived",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "A tiny numerical change can pass as exact; print/compare more digits or a logits hash against trunk, and check widths at more context."
+  },
+  {
+   "claim": "For non-exact tickets judge_kld uses only mean KLD step/total and top-1 drop vs baseline; it ignores PPL, median/p99/max KLD and RMS dp that g9-kld already prints, and bench.kld does not check g9-kld's exit code (the Qwen4 baseline itself prints KLD GATE FAIL and exits 2 because 0.018-0.026 > 0.01). Because the budget is on the mean, 1% of 3060 positions (30.6) with +0.30 KLD adds only +0.003 mean while destroying max/p99; PPL can regress freely.",
+   "evidence": [
+    "forge/bench.py:254-261 ignores r.ok/r.rc and parses only kld/top1/ppl; :274-282 uses only kld step/total and top1 drop",
+    "run/engine/tools/g9-kld.cpp:132-137 prints Median/99%/Maximum KLD, PPL(ours/base), RMS dp and returns 2 on its absolute gate",
+    "run/engine/bench/verification/w9-kld-prefill.txt tail: 'KLD GATE FAIL (mean <= 0.01, same top >= 95%)'; docs/verification.md:89 explains Qwen4 sits at 0.0265",
+    "w9-kld-prefill.txt: prefill mean 0.018088, p99 0.249199, max 0.758089"
+   ],
+   "kind": "derived",
+   "confidence": 0.85,
+   "applies_to_gfx900": true,
+   "effect": "Localized distribution damage passes the KLD budget; parse and bound median/p99/max/RMS dp and PPL delta, and report the absolute gate status explicitly."
+  },
+  {
+   "claim": "gate_widths is narrower than the spec's 1-to-24 claim: CHECK_WIDTHS is '1,2,3,4,5,6,8,12,16,24', so widths 7,9,10,11,13-23 are never checked, and each check compares only 48 columns (tokens 64..111). Moreover if baseline_widths[0] is false, all later width failures are ignored in gate and release. Server lookup/MTP can use widths up to NMAX=24 (G9_VERIFY_N=24), including split thresholds at 8 (G9_MV_WIDE) and 9 (G9_HC_X, G9_LM9_P2).",
+   "evidence": [
+    "forge/bench.py:21 CHECK_WIDTHS; :236-246 runs g9-vbench --check with those widths",
+    "forge/campaign.py:613-617 only rejects if not ok and M['baseline_widths'][0]; forge/release.py:117-118 same skip",
+    "run/engine/tools/g9-vbench.cpp:85 clamps widths to 1..Qwen35::NMAX; :98-113 P=64, N=48, 48 columns per width",
+    "run/engine/src/models/qwen3.8-27b/qwen35.h:110 NMAX=24; run/engine/docs/env.md:183 G9_VERIFY_N=24"
+   ],
+   "kind": "read in source",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "A width-specific kernel bug (e.g. width 7 or 9-23) can pass; check all 24 widths and do not silently skip the gate if baseline check fails."
+  },
+  {
+   "claim": "The API gate is CPU-only and the live server surface is untested. g9-api-test exercises only conversion helpers/stream block formatting with no model (gpu=False); every forge chat is non-stream /v1/chat/completions temperature=0 thinking off; release.soak is a sequential single-slot loop that accepts any reply of length>=20; server_cmd passes no --slots and g9-server defaults to 1 slot. Therefore regressions in SSE streaming, /v1/messages (Anthropic), Ollama routes, tools/grammar, sampled generation/penalties or multi-slot concurrency pass every gate, even though the engine already ships tests/api.py, sampler.py, soak.py, nested_read.py and its docs warn greedy output hid a sampled bug (decode-graphs.md:69-70).",
+   "evidence": [
+    "forge/bench.py:110-112 chat body temperature=0, stream=False, enable_thinking=False; :229-232 gate_api runs g9-api-test with gpu=False",
+    "run/engine/tools/g9-api-test.cpp:1-8 comment says CPU conversions/stream events; run/engine/tools/g9-server.cpp:7,2452 --slots default 1; forge/bench.py:60-68 server_cmd adds no --slots",
+    "forge/release.py:87-100 soak is sequential and checks only len(text.strip())<20",
+    "run/engine/tests/README.md:14,19,21 lists api.py/sampler.py/soak.py/nested_read.py; docs/dev/decode-graphs.md:69-70 pageable-copy bug gave wrong sampled tokens while greedy hid it"
+   ],
+   "kind": "read in source",
+   "confidence": 0.95,
+   "applies_to_gfx900": true,
+   "effect": "A broken sampler, streaming or Anthropic/multi-slot server ships green; add a minimal live parity smoke (stream vs non-stream, Anthropic/Ollama equality, seeded sample repeat, 2-slot solo equality)."
+  },
+  {
+   "claim": "Long-prompt coverage stops far short of the served 196K context and never reaches the host-KV overflow path. long_prompt builds 96,000 chars (~24K tokens; corpus is 70,751 chars so ~25K repeat), places the needle at 32,000 chars (1/3), caps reply at 24 tokens and checks only '7421' in text. Host-KV cache S=qsa_slots()=max(8192,NMAX*512)=12288 blocks x 4 tokens = 49,152 tokens; qsa.inc:523-526 says below S every block sits in its own VRAM slot and no k_kvh_prep/k_kvh_fill runs, so a 24K prompt never exercises host misses. SERVE_CTX=196608 but no gate runs a prompt >~24K; gate calls long_prompt only for tickets with t['accuracy'], which redo sets after a failed audit (:788); ordinary tickets and quant tickets without accuracy get it only at audits/release, and audits run every 6 accepts.",
+   "evidence": [
+    "forge/release.py:67-77 long_prompt 96000 chars, cut len/3, 24 tokens, '7421' in text; report: corpus.txt 70751 chars",
+    "run/engine/src/models/qwen4-35b-a3b/qwen4_qsa.inc:523-527,547; run/engine/src/models/qwen3.8-27b/qwen35.h:110 NMAX=24; run/engine/docs/env.md:63,85 G9_KV_SLOTS=12288 blocks x4=49152 tokens",
+    "forge/campaign.py:631-636 long_prompt only if quant/accuracy (accuracy set in redo :788); :743-745 audit; :982-983 AUDIT_EVERY=6; config.env:44 SERVE_CTX=196608"
+   ],
+   "kind": "derived",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "A bug at >49K tokens (host-KV miss/eviction) or >24K QSA/decode ships; add a 64K-128K needle (or a low-G9_KV_SLOTS test) at least at release and for attention/host-KV tickets."
+  },
+  {
+   "claim": "GSM8K allows substantial unseen quality loss and its parser is fragile. At 200 items the 2.0pp limit is exactly 4 lost items (5 lost = 2.5pp fails); lost/won are computed but unused, so 24 lost + 20 won passes. It runs only for quant tickets, redo accuracy tickets, audits every 6 accepts and release, not ordinary code tickets. The scorer takes the first number after the last 'Answer:' or, without that literal, the first number of the whole reply; it does not check finish_reason (max_tokens 700). gates_demo.py: all 200 answers are integers, 21/200 questions contain the answer standalone, 7/200 would score right from echoing the first question number, and a correct reply 'She sells 9 eggs at $2 = $18.' without 'Answer:' scores False.",
+   "evidence": [
+    "run/scratch/R13/gates_demo.py output: gsm items 200 all_int True answer_in_question 21 echo_first_right 7; 'no-Answer correct final but earlier number: False'",
+    "forge/bench.py:290-309: parser _NUM on text.split('Answer:')[-1][0], ignores finish, judge_gsm8k uses only acc_pct difference and prints lost/won",
+    "forge/campaign.py:631-639 runs gsm8k only if quant or accuracy; :743-745 audit; :982-983 AUDIT_EVERY=6",
+    "docs/spec.md:70 'at most 2 points under the baseline on the same 200 items'"
+   ],
+   "kind": "derived",
+   "confidence": 0.95,
+   "applies_to_gfx900": true,
+   "effect": "A 2pp (or 4-item) regression and a many-item answer scramble pass; add a paired lost-count bound, parse the last/final Answer line only when finish is stop, and run a cheap subset on non-exact code tickets."
+  },
+  {
+   "claim": "The baseline can silently switch off exactness checks for the whole campaign. texts_stable is exact equality of the 5 greedy texts across three baseline measure runs; kld_stable is exact dict equality of two g9-kld runs including printed floats. If either is false, campaign.py skips the exact-ticket text check and gives exact tickets the non-exact +0.003 step/+0.006 total KLD budget instead of equality (report.py says so in BASELINE.md). results/baseline.json did not exist at 09:19 UTC; the first build was still compiling, so stability on this rig is unmeasured.",
+   "evidence": [
+    "forge/campaign.py:147-150 sets texts_stable = all(r['texts']==fl['runs'][0]['texts']) and kld_stable = kl == kl2 from two full bench.kld runs",
+    "forge/campaign.py:620 text check gated on M.get('texts_stable',True); :628 exact passed as t['exact'] and M.get('kld_stable',True)",
+    "forge/report.py:45-46 documents that instability disables text comparison / exact KLD equality",
+    "command at 09:19 UTC: ls results/baseline.json absent; run/logs/forge.log shows baseline build ninja still compiling mv.hip"
+   ],
+   "kind": "read in source",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "One flaky baseline text or last-digit KLD difference weakens every later gate; verify baseline.json and if unstable, keep text comparison with normalization or rerun baseline before trusting exact tickets."
+  },
+  {
+   "claim": "Gate limits differ from the directive and release is looser still. docs/directive.md:40 and config.env:30-31 set accept at +0.5% with no metric down >1%, but bench.py:218 allows 3*ACCEPT_REGRESS (~3%) whenever mean log score >=0.05 (~+5.13%), as spec.md:67 also states. release.full_gate runs only max_rounds=1 AB (2 pairs) and checks only score > -0.5%; it never checks per-metric regressions vs baseline, so a release 0.4% slower than baseline, or one with a metric much lower from cumulative per-ticket drift, passes.",
+   "evidence": [
+    "docs/directive.md:40 'no metric down more than 1 %'; config.env:30-31 ACCEPT_GAIN=0.005, ACCEPT_REGRESS=0.010; docs/spec.md:67 allows 3% at score >=5%",
+    "forge/bench.py:218-219 allow = regress if mean < 0.05 else 3 * regress; mean is log score (exp(0.05)-1 = 5.13%)",
+    "forge/release.py:126-131 max_rounds=1; add('faster than the baseline', r['score_pct'] > -0.5); no by_metric floor"
+   ],
+   "kind": "read in source",
+   "confidence": 0.95,
+   "applies_to_gfx900": true,
+   "effect": "A +5% score ticket can regress one metric 2.9%, and the shipped release can be 0.4% slower than baseline or carry cumulative metric loss; enforce the owner's stated per-metric floor in final_gate or report the exception explicitly."
+  },
+  {
+   "claim": "The 0.8 GiB/card memory limit in spec.md:88 is not gated. No forge code reads VRAM usage or checks a delta (grep over forge/*.py finds only host snapshot/probe fields). Cards are 15.984 GiB each and the spec says the base uses 14.2 GiB/card at 196K host KV, leaving ~1.78 GiB; a change adding up to ~1.7 GiB that still starts the server passes every gate while violating the 0.8 GiB limit.",
+   "evidence": [
+    "docs/spec.md:88 '15.98 GiB a card. The base uses 14.2 GiB a card at 196K context with host KV. A change may use at most 0.8 GiB a card more in total.'",
+    "results/host.json cards[0..1].vram_gib = 15.984; grep -rn 'vram|GiB|memory|0.8' forge/bench.py forge/release.py forge/campaign.py forge/engine.py found no budget check",
+    "run/engine/tools/g9-server.cpp prints weights/device GB at load (e.g. w9-kld-prefill.txt: 'weights: 555 matrices + 325 arrays, 12.31 GB on the device')"
+   ],
+   "kind": "read in source",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "VRAM growth beyond the spec limit can pass; capture used VRAM while the benchmark server runs (sysfs mem_info_vram_used or server log) and compare to baseline."
+  },
+  {
+   "claim": "The fork's docs claim run-to-run greedy nondeterminism from the three cold greedy runs in verification.md:49 ('three runs, three texts'), but verify_official_sdks.py:563 interpolates '[run {idx}]' into the user prompt, so the three requests had different prompts. That claim cannot justify disabling texts_stable. Also the 0/2,732 column check in verification.md:90 came from g9-gen --check-n logs (w9-gates.txt:10-15), not from forge's gate_widths (g9-vbench --check, 48 columns/width).",
+   "evidence": [
+    "run/engine/docs/verification.md:42,49 says cold greedy runs wrote three different texts",
+    "run/engine/bench/verify/verify_official_sdks.py:553-570 workload lambda idx builds user content with f'[run {idx}] ...'; sdk_verify.json cold_code_greedy unique_shas has 3 hashes for 3 differently tagged prompts",
+    "run/engine/bench/verification/w9-gates.txt:10-15 0 of 45 / 0 of 2732 columns from g9-gen --check-n; w9-gates.txt:24-25 g9-vbench --check 'PASS 24 bad 0'",
+    "forge/bench.py:236-246 gate_widths uses g9-vbench --check with CHECK_WIDTHS (10 widths x 48 columns)"
+   ],
+   "kind": "read in source",
+   "confidence": 0.95,
+   "applies_to_gfx900": true,
+   "effect": "Don't treat the fork's greedy-text instability note as measured nondeterminism; baseline texts_stable should be true if the binary is deterministic, and the stronger check-n fixture is not what the gate runs."
+  },
+  {
+   "claim": "KLD mean is sensitive to the chunk slice and commit, so the small absolute budget is not tight accuracy insurance. On the same commit 0cb5ad4, engine README reports 16-chunk prefill KLD 0.018312 vs 64-chunk 0.017222 (delta 0.00109, a third of the 0.003 step budget); Wave 9 4-chunk decode is 0.026472 while docs quote 16-chunk 0.01689 on another commit. Forge fixes KLD_CHUNKS=12, so absolute numbers from verification.md are not comparable to this rig's baseline without re-measuring; relative steps on the same base are, but the metric is slice-dependent.",
+   "evidence": [
+    "run/engine/bench/README.md:715: '64-chunk prefill KLD 0.017222... 16 chunks 0.018312 / 94.265 %' for commit 0cb5ad4",
+    "run/engine/bench/README.md:686,716: 16-chunk decode 0.016890; docs/verification.md:84-88 Wave 9 4x512 decode 0.026472, prefill 0.018088",
+    "forge/config.py:29 KLD_CHUNKS=12; forge/host.py:357 builds kldbase with --chunks KLD_CHUNKS"
+   ],
+   "kind": "reported by others",
+   "confidence": 0.85,
+   "applies_to_gfx900": true,
+   "effect": "Compare candidates only to the freshly built 12-chunk baseline, and treat the 0.003/0.006 KLD budget as coarse; add a second text slice or p99 cap to catch slice-specific damage."
+  },
+  {
+   "claim": "measure() repeats each code/prose/edit prompt three times against the same server and g9-server reuses cached prefixes/checkpoints, so after rep 0 the prompt is almost entirely reused (n_reused≈N-1) and only predicted_n/predicted_ms enter the metric. This makes the code/prose/edit numbers warm-cache decode rates and leaves a candidate that changes prompt-cache/checkpoint behavior able to shift measured conditions; combined with median over 6 rates from 2 prompts (edit: 3 rates from 1), a large regression on one prompt can hide behind the other.",
+   "evidence": [
+    "forge/bench.py:157-167: P['reps']=3 identical prompts per kind, median of all rates; bench/prompts/bench.json: code has 2 prompts, prose 2, edit 1, reps=3",
+    "run/engine/tools/g9-server.cpp:697-750 prefix reuse and checkpoint restore; :806 S.cur=T; :3019-3021 timings report prompt_n - n_reused",
+    "run/engine/docs/env.md:85 G9_KVH_ID; bench/prompts/bench.json: reps=3, edit has one prompt",
+    "forge/bench.py:218 by_metric only aggregates code/prose; detail holds per-rep rates but gate never inspects them"
+   ],
+   "kind": "read in source",
+   "confidence": 0.85,
+   "applies_to_gfx900": true,
+   "effect": "A candidate can change cache behavior or regress one code/prose prompt while the median rises; use a cold first rep or cache_prompt=false for the scored decode and check per-prompt rates."
+  }
+ ],
+ "tickets": [
+  {
+   "id": "R13-1",
+   "title": "Calibrate A/B noise from baseline runs and gate logs",
+   "kind": "measure",
+   "lane": "quality",
+   "exact": false,
+   "expected_gain_pct": 0.0,
+   "confidence": 0.9,
+   "cost": "S",
+   "files": [
+    "forge/bench.py",
+    "forge/campaign.py",
+    "results/baseline.json",
+    "results/tickets"
+   ],
+   "why": "The gate's +0.5% threshold and 2-pair early stop have not been calibrated on this 150 W rig. We estimated from another rig's reported repeat variation that pair-level noise could be ~1% and Monte Carlo showed ~17% false accept at true 0% and only ~77% acceptance at true +1%, but results/baseline.json was not available when R13 ran (baseline build still compiling at 09:19 UTC). A cheap analysis of the three baseline measure runs and existing gate logs gives the actual sigma and lets the owner decide whether the decision rule is sound without changing owner limits.",
+   "how": "1) Wait until results/baseline.json exists; read its runs[0..2] (same binary, three measure() calls). For each of the 7 WEIGHTS metrics compute mean, stdev and CV across the 3 runs; compute the 3 pairwise log score ratios with forge.bench.score and their sd. 2) Read every results/tickets/*.json gate.runs array (per-measure metric values, arm, run) and extract the observed A-vs-B pair log score differences; compare their sd to the baseline CV prediction. 3) Also inspect per-measure detail.pp8192.rates (2 reps) and detail.code/prose/edit for within-prompt spread. 4) Feed the measured pair sigma into run/scratch/R13/ab_sim.py (or reimplement the exact branches from forge/bench.py:201-219) and report accept probability at true 0%, +0.5%, +1%, +2% and early-cut/round-0 rejection rates. No engine commit and no forge edit; return the table and a recommendation on pairs/reps in the measure ticket JSON.",
+   "accept": "A report with: per-metric baseline mean/CV across 3 runs, observed pair-score sd (n>=8 pairs if logs exist, else baseline pairwise), simulated accept/cut table for the measured sigma, and a yes/no on whether the current rule meets the +0.5% acceptance goal at 0 and +0.5/+1% true effect. Explicitly say if baseline.json is still missing.",
+   "risks": "If baseline build is delayed, the analyst must wait or use the existing gate logs; do not start GPU jobs just to wait. No code changes to forge or config.env."
+  },
+  {
+   "id": "R13-2",
+   "title": "Time a live-server parity smoke with existing engine tests",
+   "kind": "measure",
+   "lane": "quality",
+   "exact": false,
+   "expected_gain_pct": 0.0,
+   "confidence": 0.85,
+   "cost": "S",
+   "files": [
+    "tests/api.py",
+    "tests/sampler.py",
+    "tests/soak.py",
+    "tests/nested_read.py",
+    "tools/g9-server.cpp"
+   ],
+   "why": "Forge gates never exercise the live server beyond non-stream /v1/chat/completions temperature=0 single-slot: streaming, /v1/messages, Ollama, tools, sampled generation and multi-slot concurrency are untested (see finding on g9-api-test/soak). The fork already has tests/api.py, sampler.py, soak.py and nested_read.py, but its full suite is hours. The owner needs a measured cost for a minimal subset before deciding to add it to the per-ticket or release gate.",
+   "how": "Start the trunk build's g9-server through hg9 (use a short GPU lease; never start a GPU program outside hg9) on the local benchmark config, first with default slots and then with --slots 2 as a separate short run. Measure wall seconds and pass/fail for four probes: (a) one 64-token prompt with stream=false vs stream=true must give identical text and finish; (b) the same prompt via /v1/messages must equal the /v1/chat/completions reply; (c) one temperature=0.8 seed=7 request repeated twice must give identical text (sampled determinism), and temperature=1 with seed=7 twice too; (d) with --slots 2, launch two different greedy prompts concurrently and compare each reply to its solo reply (tests/soak.py pattern). Reuse code from tests/api.py and tests/soak.py rather than writing a new framework; record the server log path. Deliver each check's seconds and result; expected budget under ~2 minutes total plus load.",
+   "accept": "Table with check, server flags, wall seconds, PASS/FAIL and exact mismatch snippet if any; total wall time and recommendation whether each probe is cheap enough (<~60 s) for the gate. No engine commit and no edit to forge/bench/prompts.",
+   "risks": "Server load/warmup takes 20-60 s and uses a GPU lease; --slots 2 allocates a second KV cache, so use a small ctx (e.g. --ctx 4096) for the concurrency probe if memory is tight. Stop the server and release the lease cleanly."
+  },
+  {
+   "id": "R13-3",
+   "title": "Probe all 24 widths and 64K host-KV overflow on trunk",
+   "kind": "measure",
+   "lane": "quality",
+   "exact": false,
+   "expected_gain_pct": 0.0,
+   "confidence": 0.8,
+   "cost": "S",
+   "files": [
+    "tools/g9-vbench.cpp",
+    "tools/g9-kld.cpp",
+    "src/models/qwen4-35b-a3b/qwen4_qsa.inc"
+   ],
+   "why": "The controller's width gate checks only 10 widths (missing 7,9,10,11,13-23) on a 112-token context, and its long prompt is ~24K tokens while host-KV cache slots cover 49,152 tokens, so the host-miss/overflow path and long-context QSA decode are not exercised by any per-ticket gate. Trunk itself may already fail one of these; the owner needs pass/fail and timed cost before tightening checks.",
+   "how": "Using hg9 gpu on trunk binaries and the registered Qwen4 UD-Q4_K_XL model: (1) run g9-vbench MODEL -f bench/prompts/kld-text.txt --ctx 4096 --check --reps 1 --widths 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24 and time it; repeat with the current 10 widths for comparison. (2) Start the trunk server through hg9 with default G9_KV_SLOTS=12288 and send a 64K-token needle prompt built like forge/release.py long_prompt but longer (repeat bench/prompts/corpus.txt at least ~3x; place '7421' at the 1/3 position; max_tokens 24); record prompt_n, wall seconds and whether '7421' is in the reply. (3) Repeat the needle with G9_KV_SLOTS=4096 (16,384 cached tokens) to force the k_kvh_prep/k_kvh_fill overflow path on the same prompt; record reply and time. Do not edit forge, bench/prompts or engine files; return numbers.",
+   "accept": "Report: all 24 width results (0 cols differ PASS/FAIL and seconds for 24 vs 10 widths); 64K needle prompt_n, wall seconds, reply PASS/FAIL under default slots and under G9_KV_SLOTS=4096; any server log lines for host KV overflow/movable memory; recommendation on whether either check is cheap enough to add at release or audits.",
+   "risks": "64K-token prefill can take ~40-100 s at 150 W and allocates large pinned host RAM (host KV); keep the ctx modest (e.g. --ctx 131072), run one server at a time under hg9, and watch thermal aborts. G9_KV_SLOTS only affects that diagnostic run, not trunk config."
+  }
+ ],
+ "open_questions": [
+  "Baseline stability (texts_stable, kld_stable) and actual per-metric A/B sigma are unknown: baseline build was still compiling at 09:19 UTC and results/baseline.json did not exist; read it as soon as bringup finishes.",
+  "What is the actual prompt_n of long_prompt's 96,000-char prompt on this tokenizer, and how long does a 64K/128K needle take on this 150 W rig?",
+  "Do any queued/seed config tickets declare exact=true while changing env switches that docs/env.md says change rounding or summation order? Check before accepting them under the current gate.",
+  "Which live API checks are cheap enough for a per-ticket gate (stream vs non-stream, /v1/messages, sampled seed repeat, 2-slot solo equality)? The cost on this rig is unmeasured.",
+  "Why is the 12-chunk baseline KLD expected to differ from the documented 4-chunk 0.026472/0.018088 and 16-chunk values? Confirm baseline.json once available and never compare across chunk counts.",
+  "Should the owner resolve the 1% per-metric regress limit in directive.md:40 vs the 3% exception in spec.md:67/bench.py:218, and should release.full_gate require per-metric floors vs baseline and score >0?",
+  "Should final release also require the baseline itself to pass gate_widths (currently baseline_widths false silently disables the width gate), and should baseline.json failing texts_stable/kld_stable trigger a rerun?",
+  "Is G9_GRAPH_CHECK/dgraph_check needed in gates for graph-touching exact tickets? docs/dev/decode-graphs.md:94 says equal text does not prove frozen-argument safety."
+ ]
+}

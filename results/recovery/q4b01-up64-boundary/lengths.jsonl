@@ -1,0 +1,12 @@
+{"n": 512, "kind": "fresh", "generated": 16, "time_s": 0.6157652550000421, "sha": "f6b5d7b4cb441f2f553024f6132cc15d47c62460fe43e0e03a7e2f190e1188e7", "reused": 0}
+{"n": 513, "kind": "fresh", "generated": 16, "time_s": 0.5807381740000892, "sha": "ab0ef234a9c6744fbd3ea99141a874f36bb112a01677c7cb410eaac525a673bd", "reused": 0}
+{"n": 514, "kind": "fresh", "generated": 16, "time_s": 0.5372436790003121, "sha": "08c1375e1fff27e9a895a1ac64901526bb561aa9acdf7c327d305b5ae6eec28f", "reused": 0}
+{"n": 1024, "kind": "fresh", "generated": 16, "time_s": 0.8782331870002054, "sha": "09242169e88cad2b5c878b1e434f61de367c63e302c7878f3df9e39ab0b0d8a1", "reused": 0}
+{"n": 1025, "kind": "fresh", "generated": 16, "time_s": 0.8291284779998023, "sha": "08c1375e1fff27e9a895a1ac64901526bb561aa9acdf7c327d305b5ae6eec28f", "reused": 0}
+{"n": 2048, "kind": "fresh", "generated": 16, "time_s": 1.5726528860000144, "sha": "08c1375e1fff27e9a895a1ac64901526bb561aa9acdf7c327d305b5ae6eec28f", "reused": 0}
+{"n": 8192, "kind": "fresh", "generated": 16, "time_s": 7.024764621000031, "sha": "d8a85145fb0369c76070cdd6d48c6fd1e007c4ce47ced69a64a40a48f2ead7e7", "reused": 0}
+{"n": 27823, "kind": "fresh", "generated": 16, "time_s": 24.721711373999824, "sha": "83fa16391e0afc8ef2d03a2aa59911de4eac0dfe130456c140d8f53a123034a6", "reused": 0}
+{"n": 549, "kind": "fresh", "generated": 16, "time_s": 0.5959915879998334, "sha": "53f86c5fe0bf59a207679690856ec193c1f3a3cd07e8b40e45415d083fa7b40b", "reused": 0}
+{"n": 549, "kind": "repeat", "generated": 16, "time_s": 0.10945744799983004, "sha": "53f86c5fe0bf59a207679690856ec193c1f3a3cd07e8b40e45415d083fa7b40b", "reused": 548}
+{"n": 1025, "kind": "extend", "generated": 16, "time_s": 0.5150102329998845, "sha": "a07c24a12243444d92a6681261432cf49ed0b649ab1e7eb52bb7ead838c3ebbd", "reused": 548}
+{"n": 549, "kind": "rewind", "generated": 16, "time_s": 0.10951851700019688, "sha": "53f86c5fe0bf59a207679690856ec193c1f3a3cd07e8b40e45415d083fa7b40b", "reused": 548}

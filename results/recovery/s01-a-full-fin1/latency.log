@@ -1,0 +1,33 @@
+g9: layer split: layers 0-22 on card 1, 23-39 and the head on card 0
+g9: tune /home/user/helios900/helios-g9/run/wt/mi25-stability/build/bin/../../tune/Qwen4-35B-A3B-UD-Q4_K_XL.tune: 2 entries
+weights: 258 matrices + 148 arrays, 11.82 GB on the device, 4.5 s
+weights: 316 matrices + 188 arrays, 12.64 GB on the device, 3.9 s
+qwen4: n-gram table /home/user/models/qwen4-udq4/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf, 11.52 GB (host mmap)
+qwen35: MTP head: built-in
+qwen4: host KV: 0.1 GB host RAM a slot (4096 ctx), VRAM ring 4096 rows + 12288 cached blocks a layer (0.02 s)
+g9: split: weights 12.64 GB on card 1, 11.82 GB on card 0; free 2.87 / 3.54 GB
+qwen4 ple gather: 625 calls 8055 tokens 40.824 ms (0.0051 ms a token; max call 15.629 ms)
+width 1: 17.30 ms a pass (median of 24; min 17.20)
+width 2: 24.71 ms a pass (median of 24; min 24.56)
+width 3: 29.42 ms a pass (median of 24; min 29.09)
+width 4: 35.04 ms a pass (median of 24; min 34.72)
+width 5: 39.63 ms a pass (median of 24; min 39.10)
+width 6: 45.82 ms a pass (median of 24; min 45.16)
+width 7: 51.90 ms a pass (median of 24; min 50.86)
+width 8: 57.67 ms a pass (median of 24; min 56.65)
+width 9: 64.79 ms a pass (median of 24; min 63.44)
+width 10: 71.34 ms a pass (median of 24; min 70.92)
+width 11: 76.02 ms a pass (median of 24; min 75.16)
+width 12: 82.50 ms a pass (median of 24; min 81.46)
+width 13: 89.89 ms a pass (median of 24; min 88.74)
+width 14: 98.16 ms a pass (median of 24; min 94.93)
+width 15: 105.99 ms a pass (median of 24; min 104.99)
+width 16: 109.90 ms a pass (median of 24; min 108.34)
+width 17: 114.58 ms a pass (median of 24; min 113.10)
+width 18: 121.63 ms a pass (median of 24; min 120.00)
+width 19: 130.35 ms a pass (median of 24; min 127.20)
+width 20: 137.94 ms a pass (median of 24; min 133.86)
+width 21: 145.49 ms a pass (median of 24; min 142.17)
+width 22: 151.55 ms a pass (median of 24; min 149.36)
+width 23: 159.27 ms a pass (median of 24; min 154.81)
+width 24: 164.21 ms a pass (median of 24; min 162.04)

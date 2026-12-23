@@ -1,0 +1,1 @@
+Dec 22 06:47:00 mi25-host kernel: perf: interrupt took too long (2512 > 2500), lowering kernel.perf_event_max_sample_rate to 79000

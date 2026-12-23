@@ -1,0 +1,2 @@
+Dec 21 20:25:36 mi25-host kernel: workqueue: delayed_fput hogged CPU for >10000us 35 times, consider switching to WQ_UNBOUND
+Dec 21 20:26:15 mi25-host kernel: workqueue: kfd_process_wq_release [amdgpu] hogged CPU for >10000us 5 times, consider switching to WQ_UNBOUND

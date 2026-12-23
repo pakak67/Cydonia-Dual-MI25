@@ -1,0 +1,94 @@
+{
+ "ticket": {
+  "title": "Port upstream G9_RS_P2P=2 symmetric P2P exchanges for row split",
+  "kind": "code",
+  "lane": "infra",
+  "exact": true,
+  "expected_gain_pct": 0,
+  "files": [
+   "src/models/qwen3.8-27b/tsplit.inc",
+   "src/models/qwen4-35b-a3b/qwen4_rsplit.inc",
+   "src/models/qwen4-35b-a3b/qwen4_host.inc",
+   "docs/env.md"
+  ],
+  "why": "The top software guess (#2) is the row-split host-mapped TsComm exchange/prefill path, the only place shaders store to host memory (tsplit.inc:122-355; qwen4_hcpf.inc:75-99; qwen4_host.inc:679-730). Upstream origin/gfx900-mi25 already has a9f47da G9_RS_P2P symmetric P2P exchanges default 2 on row split, with Wave 10 w10-p2p.txt reporting 0 page faults, check-n 48/48 PASS and 218.1 tok/s two-card; P2P removes the host-mapped staging writes in the suspect path and is a tested alternative to debugging them. It remains a guess-level fix: the 09:23 fault may be card09 hardware/BIOS (#3), which P2P would not fix.",
+  "how": "Port a9f47da and its dependencies from origin/gfx900-mi25 into this tree behind G9_RS_P2P (default 0 in this tree, 2 to enable), covering tsplit.inc, qwen4_rsplit.inc, qwen4_host.inc and docs/env.md. Preserve exact summation order (verify bit-identical outputs with hg9 exact against trunk, G9_RS_P2P=0 vs 2). Run hg9 kld, hg9 build, hg9 quick, and then (only after owner approval) the 25-min row-split vs layer-split test in T-174's evidence.",
+  "accept": "G9_RS_P2P=0 is bit-identical to trunk; hg9 exact/kld pass; with G9_RS_P2P=2 hg9 quick/ab run clean; long GPU soak shows zero UTCL2 page faults.",
+  "risks": "Large cross-card change touching exchange ordering and memory mapping; P2P support on MI25/BIOS may differ from upstream cards; could introduce new hangs/faults. Does not address the latent QSA QG overflow or 60-block barrier wedge.",
+  "id": "T-178"
+ },
+ "result": {
+  "status": "blocked",
+  "summary": "BLOCKED on GPU gates by /var/lib/study/HALT (still reads '2026-12-20T05:11:53Z 0000:09:00.0 mem unreadable', mtime 2026-12-20 05:11:53, re-checked 2026-12-21 02:18 UTC; run/gpu.want='gate DEC-01'). Directive v2 rules 9/10/29/37/39 and forge/gpu.py:401-403 forbid every GPU lease/job while HALT exists, so hg9 exact, kld, quick, ab and the owner-approved row-split soak were NOT run; no GPU exactness/gain/soak claim is made.\n\nDelivered on branch t/T-178, commit 7dd6ce5 (base fb5aa18): port of origin/gfx900-mi25 a9f47da plus the symmetric layout/fl() changes from c9b7d0f, keeping the required default G9_RS_P2P=0 here (unset/0 host memory; 1 one-way; 2 symmetric when both cards reach each other's VRAM; G9_RS_P2P_LONG=1 by default in symmetric mode moves the long prefill sums lb/lf too).\n- New src/models/qwen3.8-27b/rs_p2p.inc: TsComm::p2p_init/p2p_free move each rank's exchange buffers (dbuf, flags via dfl, rb, rf, and with LONG lb/lf) into the reader card's uncached (fallback fine-grained) VRAM, enable peer access writer->holder, zero the region, and fall back to host memory with a log line if peer access or allocation fails. Destructor frees the VRAM regions.\n- tsplit.inc: dfl[2][2] + fl(r,q,slot), p2p state/init/free, sum and sum_own use fl(), include rs_p2p.inc. qwen4_rsplit.inc join uses fl(r,r,slot)/fl(r,r^1,slot).\n- docs/env.md: G9_RS_P2P and G9_RS_P2P_LONG rows; upstream Wave10 toaster numbers are attributed to origin/gfx900-mi25 09b1b61 bench/verification/w10-p2p.txt and marked not measured on this rig.\n- qwen4_host.inc needed no edit: audited its exchange sites (ts_sum lines 592/598, comm_->xch 606, ts_h 752, ts_sum 769/772, mixer pointers CM.rb/rf at 216) and qwen4_hcpf.inc (xch 89/94); all use TsComm pointers moved by p2p_init, covering prefill and MTP-pair shader host-mapped stores when G9_RS_P2P=2 and LONG=1.\n\nExactness by construction: only buffer pointer addresses change (same kernels, slots, sequence numbers, deadlines, bytes and summation order). With G9_RS_P2P=0 p2p_init returns before touching anything and fl(r,q,slot) equals the old dflags[r]+((q*2+slot)*TS_NB*TS_FS), so the trunk path is unchanged. GPU bit-identity of G9_RS_P2P=0 vs 2, KLD, quick/ab and zero-UTCL2-fault soak remain unverified.\n\nCPU build passed: `hg9 build` -> BUILD OK in 103 s (1 s after comment-only edit); full log build-hg9.log, binaries in build/bin. Worktree clean after commit.",
+  "exact": true,
+  "switch": "G9_RS_P2P (default 0; 2 symmetric, 1 one-way), G9_RS_P2P_LONG",
+  "expected_gain_pct": 0,
+  "evidence": [
+   "HALT state checked 2026-12-21 02:18 UTC: `stat -c '%y %s' /var/lib/study/HALT` = 2026-12-20 05:11:53 +0000, 49 bytes; content '2026-12-20T05:11:53Z 0000:09:00.0 mem unreadable'. run/gpu.want = 'gate DEC-01'. docs/directive.md v2 rules 9/10/29/37/39 and 'Never' forbid starting any GPU job/lease under HALT; forge/gpu.py:398-408 resets lease t0 and blocks while HALT exists. Therefore hg9 exact/kld/quick/ab/gpu were not invoked and no GPU work was started.",
+   "Commit 7dd6ce5 on branch t/T-178 (parent fb5aa18), working tree clean: `git show --stat --oneline HEAD` -> docs/env.md (+2), src/models/qwen3.8-27b/rs_p2p.inc (new 98 lines), src/models/qwen3.8-27b/tsplit.inc (+16/-3), src/models/qwen4-35b-a3b/qwen4_rsplit.inc (+1/-1); 4 files changed, 114 insertions(+), 4 deletions(-).",
+   "Upstream source: `git show a9f47da` on origin/gfx900-mi25 = 'G9_RS_P2P: symmetric P2P exchanges (TsComm halves and flags in the reader's VRAM), one-way and host fallbacks' (rs_p2p.inc, tsplit.inc, qwen4_rsplit.inc, docs/env.md); `git show c9b7d0f` adds rs_split default and fl() usage from tsplit.inc:258/294 and qwen4_rsplit.inc:1132. Upstream Wave10 evidence is origin/gfx900-mi25 09b1b61 bench/verification/w10-p2p.txt (toaster, two MI25s, 16 GiB BARs): 0 page faults, check-n 48/48 PASS, KLD same bits, 218.1 tok/s two-card server; these are other-machine numbers, not this rig's.",
+   "rs_p2p.inc:23-37 p2p_init reads G9_RS_P2P, `if (want <= 0) return;` (default 0 = host path, no allocation/log/device change), probes hipDeviceCanAccessPeer both ways, selects symmetric for want>=2 && can[0] && can[1], else one-way, else logs and returns host memory.",
+   "rs_p2p.inc:39-86: lng = lbuf[0] && lbuf[1] && (G9_RS_P2P_LONG ? atoi!=0 : mv[0]&&mv[1]); allocates dbuf(2 slots)+flags(2 slots)+rb+rf and lb/lf with hipExtMallocWithFlags(hipDeviceMallocUncached, fallback hipDeviceMallocFinegrained) on holder card h=dev[q^1] after hipDeviceEnablePeerAccess(h,0) on writer card w=dev[q]; zeroes region with hipMemset+hipDeviceSynchronize; writes identical device addresses dbuf[r][q], dfl[r][q], rb[r][q], rf[r][q], lb[r][q], lf[r][q] for both r; falls back with a message on failure. p2p_free at rs_p2p.inc:91-98 frees each p2p_mem[q] on dev[q^1].",
+   "tsplit.inc:226 dfl[2][2], 258 fl(r,q,slot), 261-263 p2p fields/prototypes, 294 initializes dfl[r][q]=dflags[r]+q*2*TS_NB*TS_FS, 301 p2p_init() after all buffers, 305 p2p_free() first in destructor, 346-349/359 sum and sum_own use fl(r,r)/fl(r,r^1), 370 includes rs_p2p.inc. qwen4_rsplit.inc:1132 join uses fl(r,r,slot)/fl(r,r^1,slot). No dflags direct use remains (grep).",
+   "Exactness of host path: for q=r, fl(r,r,slot) = dflags[r]+(r*2+slot)*TS_NB*TS_FS and for q=r^1, fl(r,r^1,slot) = dflags[r]+((r^1)*2+slot)*TS_NB*TS_FS, identical to the pre-patch expressions (e.g. qwen4_rsplit.inc old lines 1132); G9_RS_P2P=0 returns at rs_p2p.inc:25 before changing any pointer, p2p_mem stays null so p2p_free is a no-op. All kernels and summation order are unchanged; P2P only relocates dbuf/dfl/rb/rf/lb/lf. GPU bit-identity was not run (HALT).",
+   "qwen4_host.inc prefill/MTP-pair path audit: line 216 passes CM.rb/CM.rf into HcCs; lines 592/598 ts_sum -> comm_->sum; line 606 comm_->xch; line 752 ts_h -> comm_->sum; lines 769/772 ts_sum; qwen4_hcpf.inc lines 89/94 comm_->xch. All resolve through TsComm pointers that p2p_init moves (lb/lf with LONG=1 covers k_ts_suml/k_ts_xch in prefill), so qwen4_host.inc requires no source change.",
+   "Hardware feasibility data (read-only sysfs, no GPU job): `cat /sys/bus/pci/devices/0000:06:00.0/resource` and 0000:09:00.0 show 16G prefetchable BAR regions (`lspci -vv`: Region 0 size=16G on both; base 0x380000000000 and 0x380800000000), matching upstream's two-16-GiB-BAR MI25 configuration. Still unverified on this rig because HALT blocks all device queries/soaks.",
+   "docs/env.md:202-203 documents both switches with default 0, values 1/2 and LONG default, attribution of upstream Wave10 numbers to origin/gfx900-mi25 09b1b61 bench/verification/w10-p2p.txt and 'not yet measured on this rig'. No other switch changed; config.env/forge/systemd untouched.",
+   "CPU build: `hg9 build` in /home/user/helios900/helios-g9/run/wt/T-178 -> 'BUILD OK in 103 s (full log: /home/user/helios900/helios-g9/run/wt/T-178/build-hg9.log)'; qwen35.hip.o compiled; after comment/docs edit `hg9 build` -> 'BUILD OK in 1 s'; binaries g9-api-test/g9-gen/g9-kld/g9-server/g9-vbench exist in build/bin. No GPU tests (exact/kld/quick/ab/soak) were run because HALT forbids them."
+  ],
+  "lessons": [
+   "HALT is still latched at 2026-12-21T02:18Z so T-178's GPU acceptance (hg9 exact/kld/quick/ab and long zero-UTCL2-fault soak) cannot be run; only the switch-gated implementation, docs and CPU build are delivered. Report blocked, not done.",
+   "Keeping G9_RS_P2P default 0 preserves trunk behavior exactly in source terms: p2p_init returns immediately and fl() computes the identical host flag addresses; G9_RS_P2P=2 is opt-in until GPU exactness and soak pass.",
+   "Both MI25s on this rig report 16 GiB BARs (0000:06:00.0 and 0000:09:00.0 Region 0), so hipDeviceCanAccessPeer and symmetric P2P are plausible here, but card 09 still has the unresolved UTC2/RW=1 row-split fault and mem-unreadable HALT; P2P may not fix a card09 hardware/BIOS cause.",
+   "qwen4_host.inc and qwen4_hcpf.inc reach every cross-card exchange through TsComm pointers (rb/rf, lb/lf, dbuf/dfl); moving those pointers in p2p_init covers prefill, MTP pairs and decode without editing those files."
+  ],
+  "follow_ups": [
+   {
+    "title": "Gate T-178 G9_RS_P2P=2 on GPU exactness, KLD, A/B and owner-approved row-split soak after HALT clears",
+    "kind": "measure",
+    "lane": "infra",
+    "exact": true,
+    "expected_gain_pct": 0,
+    "confidence": 0.85,
+    "cost": "M",
+    "priority": 85,
+    "source": "T-178 commit 7dd6ce5; T-174 owner-approved GPU test plan; run/gpu.want gate DEC-01",
+    "files": [
+     "src/models/qwen3.8-27b/rs_p2p.inc",
+     "src/models/qwen3.8-27b/tsplit.inc",
+     "src/models/qwen4-35b-a3b/qwen4_rsplit.inc",
+     "docs/env.md"
+    ],
+    "why": "T-178 implemented the upstream a9f47da/c9b7d0f G9_RS_P2P port behind G9_RS_P2P (default 0) and fixed the CPU build, but HALT latched at 2026-12-20T05:11:53Z forbids every GPU lease, so hg9 exact/kld/quick/ab and the long zero-UTCL2-fault soak in the acceptance criteria are unverified. The switch removes shader host-mapped TsComm stores when 2 and LONG=1, but may not fix a card09 hardware/BIOS cause and could expose P2P-specific faults/hangs.",
+    "how": "Only after the owner clears HALT and the bounded hg9 gpu --max 120 query passes: (1) on this branch run hg9 exact, hg9 kld, hg9 quick and hg9 ab; (2) compare hg9 exact outputs with G9_RS_P2P=0 vs 2 (check-n / G9_GRAPH_CHECK=1) and confirm P2P log line shows symmetric; (3) run the T-174 owner-approved 25-min row-split soak with G9_RS_P2P=2 at 115/115 W (and the layer-split control if needed), watching kernel regex page fault|sq_intr: error|GPU reset|ring timeout|ret = -22 and temps, stopping at first fault; (4) if clean, extend to the >=4 h mixed-load/2-cold-boot zero-fault soak. Do not start any GPU job while HALT exists, do not change caps, do not report a short clean pass as proof.",
+    "accept": "hg9 exact, hg9 kld, hg9 quick and hg9 ab pass with G9_RS_P2P=2; G9_RS_P2P=0 matches trunk bit-for-bit; owner-approved long row-split soak logs zero UTCL2 page faults, resets, ring timeouts and TsComm 30 s timeouts, with clean server exits and no new hangs.",
+    "risks": "Any fault may wedge card09 until the owner power-cycles; another restart consumes the limited reboot budget. P2P support on this rig's MI25 BIOS is inferred from 16 GiB BARs, not tested. A 20-60 minute clean run does not prove a fix (fb5aa18 passed 20 min then faulted).",
+    "id": "T-178-A"
+   },
+   {
+    "title": "Promote G9_RS_P2P=2 to the row-split default only after T-178 GPU validation and soak pass",
+    "kind": "config",
+    "lane": "infra",
+    "exact": true,
+    "expected_gain_pct": 0,
+    "confidence": 0.45,
+    "cost": "S",
+    "priority": 60,
+    "source": "T-178; upstream origin/gfx900-mi25 c9b7d0f (default 2 on row split) and w10-p2p.txt",
+    "files": [
+     "src/models/qwen3.8-27b/tsplit.inc",
+     "src/models/qwen3.8-27b/rs_p2p.inc",
+     "docs/env.md"
+    ],
+    "why": "Upstream Wave 10 on toaster (two MI25s) measured G9_RS_P2P=2 faster decode passes (0.17-1.07 ms, MTP decode +3.3 %) with check-n 48/48 and bit-identical KLD, and upstream made it the row-split default in c9b7d0f. This rig has not measured it and has an unresolved card09 row-split page-fault history, so the default must stay 0 here until validation shows both a clean soak and a real gain.",
+    "how": "After T-178-A passes, add the row-split-only default (as c9b7d0f's rs_split flag on TsComm/TsGroup, keeping G9_TSPLIT default 0) or change the unset default in rs_p2p.inc to 2, update docs/env.md with this rig's measured figures and A/B result, and run hg9 exact/kld/quick/ab plus a repeat soak with the default path (no explicit G9_RS_P2P). Revert to 0 if any fault, hang, timeout or parity difference appears.",
+    "accept": "Without setting G9_RS_P2P, row split logs symmetric P2P, hg9 exact/kld/quick/ab pass, and a repeated owner-approved soak shows zero UTCL2 page faults and no regression vs G9_RS_P2P=0.",
+    "risks": "Defaulting P2P on could expose card09 to a new failure mode in ordinary server use; if the card09 fault is hardware/BIOS-related, P2P will not prevent it. Keep the explicit =0 host fallback documented and tested.",
+    "id": "T-178-B",
+    "depends": [
+     "T-178-A"
+    ]
+   }
+  ]
+ }
+}

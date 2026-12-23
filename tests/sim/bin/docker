@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""docker stand-in: runs the container's script on this host, and turns the engine's cmake build into copying the pretend engine."""
+import json, os, signal, subprocess, sys, time
+from pathlib import Path
+a = sys.argv[1:]; run = Path(os.environ["HG9_RUN"]); pids = run / "simc"; pids.mkdir(parents=True, exist_ok=True)
+SIM = Path(os.environ["HG9_SIMROOT"]) / "tests" / "sim"
+def alive(p):
+    try: os.kill(p, 0); return True
+    except OSError: return False
+def stop(names):
+    for n in names:
+        f = pids / n
+        if f.exists():
+            p = int(f.read_text())
+            try: os.killpg(p, signal.SIGKILL)
+            except OSError: pass
+            f.unlink(missing_ok=True)
+if a[0] == "run":
+    env, name, wd, i = {}, "x", "/", 1
+    one = {"-e", "--name", "-w", "-v", "--label", "--network", "--ipc", "--ulimit", "--security-opt", "--user", "--device", "--group-add", "--cpuset-cpus"}
+    while a[i].startswith("-"):
+        if a[i] in one:
+            if a[i] == "-e": k, v = a[i + 1].split("=", 1); env[k] = v
+            if a[i] == "--name": name = a[i + 1]
+            if a[i] == "-w": wd = a[i + 1]
+            i += 2
+        else: i += 1
+    script = a[i + 3]; base = {k: v for k, v in os.environ.items() if not k.startswith(("G9_", "HSA_", "HIP_"))}; base.update(env)
+    if "cmake --build build" in script:
+        if not (run / "simstate" / "docker_ok").exists() and (run / "simstate" / "fail_first_build").exists():
+            print("ninja: error: loading 'build.ninja': simulated: no space left in /tmp"); sys.exit(1)
+        t = Path(wd)
+        if list(t.glob("sim/*.break")):
+            print("src/models/qwen4-35b-a3b/qwen4_rsplit.inc:812:7: error: use of undeclared identifier 'rowbase'"); sys.exit(1)
+        (t / "build" / "bin").mkdir(parents=True, exist_ok=True); (t / "build" / "build.ninja").write_text("")
+        s = {"decode": 1.0, "prefill": 1.0, "text": "", "widths_ok": True, "kld": 0.0, "acc": 0, "crash": False}
+        for f in sorted(t.glob("sim/*.json")):
+            d = json.loads(f.read_text()); s["decode"] *= d.get("decode", 1); s["prefill"] *= d.get("prefill", 1); s["kld"] += d.get("kld", 0); s["acc"] += d.get("acc", 0); s["text"] += d.get("text", "")
+            s["widths_ok"] &= d.get("widths_ok", True); s["crash"] |= d.get("crash", False)
+        lib = (SIM / "engine" / "simlib.py").read_text()
+        for f in (SIM / "engine").glob("g9-*"):            # each binary carries its own copy: the controller stores the five files alone
+            src = f.read_text(); o = t / "build" / "bin" / f.name
+            if "from simlib" in src:
+                shebang, rest = src.split("\n", 1)
+                rest = "\n".join(l for l in rest.splitlines() if not l.startswith("from simlib"))
+                src = f"{shebang}\nSIM = {s!r}\n{lib}\n{rest}\n"
+            o.write_text(src); o.chmod(0o755)
+        time.sleep(0.2); sys.exit(0)
+    if os.environ.get("HG9_SIM_GPUERR") and "g9-" in script: sys.exit(1)
+    p = subprocess.Popen(["bash", "-c", script], cwd=wd, env=base, start_new_session=True)
+    (pids / name).write_text(str(p.pid))
+    rc = p.wait(); (pids / name).unlink(missing_ok=True); sys.exit(rc if rc >= 0 else 137)
+elif a[0] == "ps": print("\n".join(f.name for f in pids.iterdir() if alive(int(f.read_text() or 0))))
+elif a[0] in ("kill", "stop", "rm"): stop([x for x in a[1:] if not x.startswith("-") and not x.isdigit()])
+elif a[0] == "info": print("27.0")
+sys.exit(0)

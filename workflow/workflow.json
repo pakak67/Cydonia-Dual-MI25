@@ -1,0 +1,27 @@
+{
+ "name": "cydonia",
+ "version": 1,
+ "note": "The campaign as a graph. forge/campaign.py implements it; this file is the map for people and agents, and a test checks that both name the same phases, roles and schemas.",
+ "harness": {"tool": "dsh headless", "version": "0.3.0-rc.4", "model": "deepseek-flash", "effort": "max", "permission": "danger-full-access", "approval": "never"},
+ "phases": [
+  {"id": "prepare", "after": [], "by": "controller", "does": "git, engine clone, private dsh, key, one test request", "done_when": "the model answers through dsh"},
+  {"id": "baseline", "after": ["prepare"], "by": "controller", "does": "GPUs cleared, caps applied, images, build, models, KLD reference, gates, three measurements, GSM8K, profile", "done_when": "tag green/0000-baseline, release staged"},
+  {"id": "research", "after": ["prepare"], "by": "agents", "parallel_with": ["baseline"], "steps": [
+   {"role": "scout", "count": "one per entry of workflow/scouts.json", "schema": "research"},
+   {"role": "verifier", "count": 6, "schema": "verify"},
+   {"role": "synthesizer", "count": 1, "schema": "doc", "writes": "research/RESEARCH.md"}]},
+  {"id": "review", "after": ["research", "baseline"], "by": "agents", "steps": [
+   {"role": "expert-hardware", "rounds": 2, "schema": "review"}, {"role": "expert-kernel", "rounds": 2, "schema": "review"}, {"role": "expert-engine", "rounds": 2, "schema": "review"},
+   {"role": "expert-quantization", "rounds": 2, "schema": "review"}, {"role": "expert-workflow", "rounds": 2, "schema": "review"}, {"role": "adjudicator", "count": 1, "schema": "adjudication"}]},
+  {"id": "documents", "after": ["review"], "by": "agents", "steps": [
+   {"role": "expert-engine", "writes": "docs/spec.md", "schema": "doc"}, {"role": "expert-kernel", "writes": "docs/build-plan.md", "schema": "doc"}, {"role": "expert-hardware", "writes": "docs/directive.md", "schema": "doc"},
+   {"role": "expert-workflow", "writes": "docs/workflow.md docs/orchestrator.md docs/agents.md docs/kickoff.md", "schema": "doc"}, {"role": "adjudicator", "writes": "docs/decisions.md", "schema": "doc"}, {"role": "consistency", "count": "up to 2 rounds", "schema": "consistency"}], "done_when": "tag docs-v2"},
+  {"id": "build", "after": ["baseline"], "by": "both", "note": "configuration tickets and `early` ports start with the baseline; the rest after the documents", "loop": [
+   {"step": "implement", "roles": ["implementer-kernel", "implementer-engine", "implementer-quant", "analyst"], "parallel": "MAX_IMPLEMENTERS", "schema": "implement"},
+   {"step": "merge with trunk and build", "by": "controller"}, {"step": "code review", "role": "code-reviewer", "schema": "codereview"},
+   {"step": "gate", "by": "controller", "serial": true, "checks": ["g9-api-test", "checked widths (10: 1,2,3,4,5,6,8,12,16,24)", "A/B against trunk", "KLD", "GSM8K for quantization"]},
+   {"step": "orchestrate", "role": "orchestrator", "when": "first call after 4 gate results or a queue shorter than MAX_IMPLEMENTERS; later after 6 results or a short queue with at least 2 new results", "schema": "orchestrate"}, {"step": "audit", "by": "controller", "when": "AUDIT_EVERY accepts"}],
+   "done_when": "deadline minus the release reserve, or nothing left to gain"},
+  {"id": "release", "after": ["build"], "by": "both", "does": "fresh build of the newest green state, full gate, soak, service, REPORT.md; walks back at most the 5 newest accepted tags then green/0000-baseline if a check fails", "steps": [{"role": "release-writer", "writes": "ENGINE.md", "schema": "doc"}], "done_when": "the service answers"}],
+ "any_time": [{"role": "healer", "when": "a controller step fails", "schema": "heal"}]
+}

@@ -1,0 +1,189 @@
+{
+ "note": "The research swarm. One agent each, all at once. `read` paths are relative to the package unless they start with engine: or clone.",
+ "scouts": [
+  {
+   "id": "R01",
+   "title": "Decode map",
+   "question": "Follow one plain decode token and one 5-column draft check through the engine under G9_RSPLIT. Which kernels run, how often, on which data, with which exchanges and host waits? Where is time lost that is neither reading weights nor computing?",
+   "read": [
+    "sources/digests/ruby-gfx900.md",
+    "sources/digests/rig-facts.md",
+    "engine: src/models/qwen4-35b-a3b/qwen4_dec.inc, qwen4_rsplit.inc, qwen4_graph.inc, src/models/qwen3.8-27b/qwen35.hip (layer_gdn, decode, forward_n)",
+    "engine: docs/dev/decode-graphs.md"
+   ],
+   "deliver": "Findings with file and line, commit or command output as evidence. One finding per stage of a layer: kernel name, launches, bytes read, threads and blocks, exchanges. At most 5 tickets, each with a number behind its gain.",
+   "minutes": 120
+  },
+  {
+   "id": "R02",
+   "title": "Prefill map",
+   "question": "Follow a 2,048-token prompt through prefill under G9_RSPLIT. For each part of a layer: which matmul path, which shape, how many FLOPs, which exchanges, which waits? What limits it on a card with 16.4 TFLOP/s of FP16 and an x8 link?",
+   "read": [
+    "sources/digests/ruby-gfx900.md",
+    "sources/digests/rig-facts.md",
+    "sources/digests/earlier-findings.md",
+    "engine: src/kernels/gemm.hip, mmqk_pk.inc, src/models/qwen4-35b-a3b/qwen4_batch.inc, qwen4_qsread.inc"
+   ],
+   "deliver": "Findings with file and line, commit or command output as evidence. A FLOP and byte count per part for a 1,024-token chunk. At most 5 tickets.",
+   "minutes": 120
+  },
+  {
+   "id": "R03",
+   "title": "Upstream delta",
+   "question": "Which speed changes in upstream 2.1.3 since the common ancestor 9f68dec are worth having on gfx900, and what exactly does each port need? Read the code of the candidates, not only the commit messages.",
+   "read": [
+    "sources/digests/ruby-gfx906.md",
+    "engine: git log 9f68dec..upstream-pin; git show <commit>; docs/env.md on both branches"
+   ],
+   "deliver": "Findings with file and line, commit or command output as evidence. One finding per candidate: what it does, what in it needs v_dot4, which fork code it touches, what the fork already has instead. Tickets only for candidates the seed backlog (workflow/backlog.json) does not hold.",
+   "minutes": 90
+  },
+  {
+   "id": "R04",
+   "title": "News since the pins",
+   "question": "What has changed since the pinned commits: the fork (remote origin), upstream (remote upstream), MI-Scream, discussion 2 and the issues of both Ruby repositories, other gfx900 or Vega LLM work from the last two months? Use git fetch results and the web.",
+   "read": [
+    "sources/SOURCES.lock.json",
+    "sources/digests/discussion-2.md"
+   ],
+   "deliver": "Findings with file and line, commit or command output as evidence. Links and dates. Say which new commits matter for two MI25 and why. Trunk stays on its pin: a useful commit becomes a ticket that cherry-picks it.",
+   "minutes": 60
+  },
+  {
+   "id": "R05",
+   "title": "Speculation ideas from ninfer-all",
+   "question": "How does ninfer-all schedule drafting, checking and lookup so that the host waits once a round? What of it fits this engine's MTP head, commit kernels and server loop?",
+   "read": [
+    "sources/digests/ninfer-all.md",
+    "clone of ninfer-all: the Qwen4 engine, its speculation and scheduler sources",
+    "engine: tools/g9-server.cpp, src/core/spec_ctl.h, docs/mtp-head.md"
+   ],
+   "deliver": "Findings with file and line, commit or command output as evidence. A step-by-step comparison of one round in both engines. At most 4 tickets.",
+   "minutes": 90
+  },
+  {
+   "id": "R06",
+   "title": "Kernels and host tricks from MI-Scream",
+   "question": "Which of MI-Scream's kernels are faster than the fork's for the same job on the same card, and why (registers, threads, layout, instructions)? Which host settings does it rely on?",
+   "read": [
+    "sources/digests/mi-scream.md",
+    "clone of mi-scream: all kernels and its README",
+    "engine: the kernels that do the same job"
+   ],
+   "deliver": "Findings with file and line, commit or command output as evidence. Same-job comparisons with microseconds or bytes a microsecond where either project states them. At most 5 tickets.",
+   "minutes": 90
+  },
+  {
+   "id": "R07",
+   "title": "Speculation arithmetic",
+   "question": "With this engine's cost per pass by columns and per draft step, which draft depth, stop rule and lookup width maximize tokens a second at 60, 75, 85 and 95 % acceptance? What would a cheaper check or a cheaper draft step be worth?",
+   "read": [
+    "sources/digests/ruby-gfx900.md",
+    "engine: src/core/spec_ctl.h, docs/mtp-head.md",
+    "results/BASELINE.md when it exists"
+   ],
+   "deliver": "Findings with file and line, commit or command output as evidence. A small script in your scratch directory that computes it, its output, and the sensitivity: tokens a second gained per 0.1 ms off a check of 5 columns and per 0.1 ms off a draft step.",
+   "minutes": 75
+  },
+  {
+   "id": "R08",
+   "title": "Fewer bytes on the dense path",
+   "question": "The dense path is about 80 % of a token's bytes. Which tensors can go to fewer bits, at what expected loss, and what would each need from a gfx900 kernel? Consider load-time conversion as well as a new GGUF.",
+   "read": [
+    "sources/digests/earlier-findings.md",
+    "sources/digests/ninfer-all.md",
+    "engine: src/kernels/mv_gfx900.hip (the Q6_K head), src/models/qwen4-35b-a3b/qwen4_mixn.inc",
+    "llama.cpp: tools/quantize, and published KLD or PPL numbers per tensor class for Qwen4 or Qwen3.6 35B-A3B"
+   ],
+   "deliver": "Findings with file and line, commit or command output as evidence. Per tensor class: GB a token now and after, milliseconds saved a pass on two cards, expected accuracy loss and where that number comes from. At most 4 tickets.",
+   "minutes": 100
+  },
+  {
+   "id": "R09",
+   "title": "The PCIe side",
+   "question": "Every cross-card exchange of decode and prefill: bytes, direction, mechanism, round trips, and its cost with one card on x8 and the other on x16. What do a swapped home card, peer writes, overlapped directions or smaller payloads change?",
+   "read": [
+    "sources/digests/rig-facts.md",
+    "engine: src/models/qwen3.8-27b/tsplit.inc, src/models/qwen4-35b-a3b/qwen4_rsplit.inc",
+    "sources/helios/architecture-spec.md (interconnect chapters)"
+   ],
+   "deliver": "Findings with file and line, commit or command output as evidence. A table of exchanges for one plain token and for one 1,024-token chunk. At most 4 tickets.",
+   "minutes": 90
+  },
+  {
+   "id": "R10",
+   "title": "FP16 matmul on Vega",
+   "question": "What is the fastest known FP16 matmul on gfx900, and how is it built? Compare rocBLAS's Tensile kernels for gfx900, the fork's k_gemm_hk, and published hand-written ones. What tile, packing and K unroll fit 256 VGPRs and 32 KB of code?",
+   "read": [
+    "sources/digests/earlier-findings.md",
+    "engine: src/kernels/gemm.hip",
+    "the web: Tensile gfx900 schedules, Vega GEMM write-ups"
+   ],
+   "deliver": "Findings with file and line, commit or command output as evidence. Achieved TFLOP/s with sources. A sketch of one kernel: registers, instructions an inner iteration, expected rate. At most 3 tickets.",
+   "minutes": 100
+  },
+  {
+   "id": "R11",
+   "title": "Compiler and code generation",
+   "question": "How do the compilers at hand (ROCm 6.3.4 in the container, the native 7.14) treat these kernels: spills, code size, scheduling, loop unrolling, SGPR use? Which flags, attributes or source patterns help on gfx900?",
+   "read": [
+    "sources/digests/ruby-gfx900.md (static facts)",
+    "engine: CMakeLists.txt, scripts/lab.sh, tools/g9-lab.cpp",
+    "LLVM AMDGPU usage guide"
+   ],
+   "deliver": "Findings with file and line, commit or command output as evidence. Use `hg9 kstats`. Patterns with before and after numbers. At most 4 tickets.",
+   "minutes": 90
+  },
+  {
+   "id": "R12",
+   "title": "Runtime and host",
+   "question": "What does the HIP and HSA runtime of ROCm 6.3.4 cost per launch, wait and copy, and which environment variables, queue settings, thread placements and kernel parameters lower it on gfx900 without a reboot?",
+   "read": [
+    "sources/digests/rig-facts.md",
+    "results/host.json",
+    "sources/helios/architecture-spec.md (host chapters) and red-team-errata.md",
+    "ROCR and CLR sources or documentation for each variable you name"
+   ],
+   "deliver": "Findings with file and line, commit or command output as evidence. For each variable: what it does in 6.3.4, with a link to the source, and whether it applies to gfx900. Config tickets (`config_patch`) for those the seed backlog does not hold.",
+   "minutes": 90
+  },
+  {
+   "id": "R13",
+   "title": "Gates and quality",
+   "question": "Can the gates be fooled, and can they reject good work? Look at the noise of the A/B test, the KLD budget, the greedy-text test, 200 GSM8K items, the long prompt. Where would a broken engine pass?",
+   "read": [
+    "forge/bench.py",
+    "docs/spec.md",
+    "bench/prompts/bench.json",
+    "engine: bench/verification/, docs on g9-kld"
+   ],
+   "deliver": "Findings with file and line, commit or command output as evidence. Concrete failure cases. Proposals for tighter or cheaper checks; the controller's owner-set limits stay as they are.",
+   "minutes": 60
+  },
+  {
+   "id": "R14",
+   "title": "What HELIOS still owes us",
+   "question": "The HELIOS documents describe a clean-room engine this campaign does not build. Which of their measured facts, hard gates and errata apply to the fork, and which of the fork's habits violate one?",
+   "read": [
+    "sources/helios/architecture-spec.md",
+    "sources/helios/adjudication.md",
+    "sources/helios/red-team-errata.md",
+    "docs/decisions.md"
+   ],
+   "deliver": "Findings with file and line, commit or command output as evidence. Each applicable gate or erratum (RT number) with the place in the fork it concerns. At most 4 tickets.",
+   "minutes": 100
+  },
+  {
+   "id": "R15",
+   "title": "Flash-Next on this rig",
+   "question": "What would Flash-Next need on two MI25 with the fork (docs/design/flash-next.md), and what speed is realistic?",
+   "read": [
+    "engine: docs/design/flash-next.md",
+    "sources/digests/mi-scream.md"
+   ],
+   "deliver": "Findings with file and line, commit or command output as evidence. A go or no-go with numbers.",
+   "minutes": 75,
+   "flag": "LANE_FLASHNEXT"
+  }
+ ]
+}

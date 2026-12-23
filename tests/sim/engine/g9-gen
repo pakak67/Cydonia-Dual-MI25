@@ -1,0 +1,8 @@
+#!/usr/bin/env python3
+import sys
+from simlib import load, jitter
+s = load(); a = sys.argv
+if "--pp" in a:
+    n = int(a[a.index("--pp") + 1])
+    for i in (1, 2): r = 1500 * s["prefill"] * jitter(); print(f"run {i}: {n / r:.3f} s ({r:.1f} tok/s)")
+else: print("text"); print("decode 64 tokens in 0.6 s (106.0 tok/s)")

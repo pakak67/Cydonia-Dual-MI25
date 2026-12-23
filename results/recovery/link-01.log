@@ -1,0 +1,7 @@
+device 0 0000:06:00.0 gfx900:xnack- cu=64
+0000:06:00.0 H2D median 6.922 GB/s
+0000:06:00.0 D2H median 7.080 GB/s
+device 1 0000:09:00.0 gfx900:xnack- cu=64
+0000:09:00.0 H2D median 0.881 GB/s
+0000:09:00.0 D2H median 0.848 GB/s
+[exit 0, 4 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1221-191336-2231050.log]

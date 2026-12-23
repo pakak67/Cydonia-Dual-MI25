@@ -1,0 +1,182 @@
+=== 07:00:06 q4b01 f0 screen --trial r2 ===
+ready 20.5
+code 0 0 216.98
+code 1 0 259.95
+prose 0 0 160.35
+prose 1 0 135.32
+edit 0 0 407.35
+pp2048 0 0 1198.66
+[exit 0, 36 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-070009-357122.log]
+=== 07:00:45 q4b01 qsa24 boundary ===
+ready 20.5
+512 0.6
+513 0.58
+514 0.54
+1024 0.88
+1025 0.83
+2048 1.57
+8192 7.41
+27823 26.64
+549 0.59
+549 0.11
+1025 0.51
+549 0.11
+[exit 0, 62 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-070048-362504.log]
+=== 07:01:50 q4b01 qsa24 prefill ===
+ready 21.0
+pp512 0 0 1104.91
+pp512 0 1 1133.61
+pp2048 0 0 1198.18
+pp2048 0 1 1199.66
+pp8192 0 0 1068.68
+pp8192 0 1 1073.71
+[exit 0, 46 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-070156-371912.log]
+=== 07:02:42 q4b01 qsa24 widths ===
+
+[exit 0, 30 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-070248-379279.log]
+=== 07:03:18 q4b01 mtp-last boundary ===
+ready 21.0
+512 0.63
+513 0.58
+514 0.53
+1024 0.85
+1025 0.79
+2048 1.51
+8192 6.69
+27823 23.33
+549 0.57
+549 0.11
+1025 0.49
+549 0.11
+[exit 0, 58 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-070321-383826.log]
+=== 07:04:19 q4b01 mtp-last prefill ===
+ready 21.0
+pp512 0 0 1103.15
+pp512 0 1 1178.71
+pp2048 0 0 1258.26
+pp2048 0 1 1273.43
+pp8192 0 0 1201.52
+pp8192 0 1 1203.75
+[exit 0, 44 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-070424-392819.log]
+=== 07:05:08 q4b01 mtp-last screen ===
+ready 21.0
+code 0 0 217.7
+code 1 0 259.47
+prose 0 0 160.17
+prose 1 0 134.66
+edit 0 0 409.75
+pp2048 0 0 1253.36
+[exit 0, 37 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-070514-399795.log]
+=== 07:05:51 q4b01 mtph boundary ===
+ready 21.1
+512 0.62
+513 0.6
+514 0.59
+1024 0.88
+1025 0.82
+2048 1.57
+8192 6.97
+27823 24.51
+549 0.59
+549 0.11
+1025 0.51
+549 0.11
+[exit 0, 60 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-070554-405557.log]
+=== 07:06:54 q4b01 mtph screen ===
+ready 21.0
+code 0 0 218.86
+code 1 0 262.2
+prose 0 0 161.67
+prose 1 0 134.65
+edit 0 0 405.02
+pp2048 0 0 1205.21
+[exit 0, 37 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-070700-414555.log]
+=== 07:07:36 q4b01 up64 boundary ===
+ready 21.0
+512 0.62
+513 0.58
+514 0.54
+1024 0.88
+1025 0.83
+2048 1.57
+8192 7.02
+27823 24.72
+549 0.6
+549 0.11
+1025 0.52
+549 0.11
+[exit 0, 60 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-070739-420319.log]
+=== 07:08:40 q4b01 up64 screen ===
+ready 21.0
+code 0 0 214.79
+code 1 0 255.72
+prose 0 0 158.16
+prose 1 0 133.27
+edit 0 0 402.37
+pp2048 0 0 1189.85
+[exit 0, 37 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-070845-429316.log]
+=== 07:09:23 q4b01 up64 widths ===
+
+[exit 0, 29 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-070928-435478.log]
+=== 07:09:57 q4b01 rsgdn boundary ===
+ready 20.5
+512 0.58
+513 0.59
+514 0.56
+1024 0.87
+1025 0.84
+2048 1.57
+8192 7.0
+27823 24.52
+549 0.59
+549 0.11
+1025 0.51
+549 0.11
+[exit 0, 60 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-071000-440017.log]
+=== 07:11:00 q4b01 rsgdn screen ===
+ready 20.5
+code 0 0 217.67
+code 1 0 258.98
+prose 0 0 159.87
+prose 1 0 135.09
+edit 0 0 406.77
+pp2048 0 0 1202.31
+[exit 0, 36 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-071106-449022.log]
+=== 07:11:42 q4b01 rsgdn widths ===
+
+[exit 0, 29 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-071148-455163.log]
+=== 07:12:17 q4b01 fb2h boundary ===
+ready 21.0
+512 0.62
+513 0.58
+514 0.55
+1024 0.88
+1025 0.83
+2048 1.58
+8192 7.01
+27823 24.64
+549 0.59
+549 0.11
+1025 0.51
+549 0.11
+[exit 0, 60 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-071220-459700.log]
+=== 07:13:20 q4b01 fb2h coding ===
+ready 20.5
+coding greedy code_lru: 169.8 tok/s ttft=0.169s n=256
+coding greedy edit_patch: 157.62 tok/s ttft=0.214s n=256
+coding greedy tool_call: 224.26 tok/s ttft=0.39s n=84
+coding sampled_topk20 code_lru: 168.34 tok/s ttft=0.138s n=256
+coding sampled_topk20 edit_patch: 149.15 tok/s ttft=0.197s n=256
+coding sampled_topk20 tool_call: 238.96 tok/s ttft=0.34s n=101
+coding sampled_fullvocab code_lru: 105.31 tok/s ttft=0.158s n=256
+coding sampled_fullvocab edit_patch: 105.95 tok/s ttft=0.207s n=256
+coding sampled_fullvocab tool_call: 132.39 tok/s ttft=0.343s n=74
+fresh_prefill 2048: 1335.99 tok/s (1.533s) reused=0
+fresh_prefill 8192: 1174.5 tok/s (6.975s) reused=0
+fresh_prefill 32768: 1126.63 tok/s (29.085s) reused=0
+ctx64k cold: pp=1090.3 tok/s decode=201.8 tok/s
+ctx64k append +31: reused=65535/65567 fresh=32
+ctx64k append +128: reused=65598/65695 fresh=97
+ctx64k append +512: reused=65726/66207 fresh=481
+[exit 0, 138 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-071326-468723.log]
+=== PASS 2 SCREENING COMPLETE 07:15:44 ===

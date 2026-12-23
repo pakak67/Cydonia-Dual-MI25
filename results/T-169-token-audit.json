@@ -1,0 +1,5323 @@
+{
+ "ticket": "T-169",
+ "generated_utc": "2026-12-21T02:21:04+00:00",
+ "provenance": {
+  "tokenizer": {
+   "source": "engine tools/g9-toka.cpp using g9::Text (vendored llama.cpp vocab-only load) from the engine worktree; same tokenizer/chat-template code as g9-server/g9-vbench",
+   "gguf": "/home/user/models/qwen4-udq4/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+   "gguf_sha256": "df7f699db92f4950ec820c89925eb40d912ea6a4c3f0388610b37ffe8a9421e6",
+   "gguf_sha256_source": "run/models.json",
+   "gguf_bytes": 24719106144,
+   "n_vocab": 248320,
+   "vocab_dump_sha256": "35feb8a51eec65417aae5d139728734067e5a738800c813ce1f6919f121da2eb",
+   "vocab_entries": 248320,
+   "tool_source_sha256": "7bf2e9a9a4236a5e68223d464c256dba1d75cb20a0a1667f2431bd8cb2264442",
+   "tool_binary_sha256": "0d93e2d9a33251d184b6a5f7abf2e0c61f43f336064d69a58866e122183ffa26",
+   "control_tokens": 33,
+   "control_token_range": [
+    248044,
+    248076
+   ],
+   "tokenizer_attr_counts": {
+    "4": 248044,
+    "8": 33,
+    "2": 243
+   }
+  },
+  "files": {
+   "bench/prompts/bench.json": {
+    "sha256": "f78bf418a08c6f26e0589936958b8f5e023dcec476bd38c6f973c3571af32ad7",
+    "bytes": 4868
+   },
+   "bench/prompts/corpus.txt": {
+    "sha256": "642dafe7350eeb4a32a63884f35458827ef61b91488360be1dcfd4d25950a818",
+    "bytes": 70817
+   },
+   "bench/prompts/kld-text.txt": {
+    "sha256": "f9fb984076c42c5bd214df4eecf6804082c069e3c70ccb0f8511fe7434b15be6",
+    "bytes": 34068
+   },
+   "results/baseline.json": {
+    "sha256": "6afe15a2592a6057ff3b00037897b6d63098fa511844d5f91586121b35c68fb7",
+    "bytes": 37574
+   },
+   "run/models.json": {
+    "sha256": "f261cbf9d61deca118f4a29d90e208fad57a48a281d385302d60244ea050f1cd",
+    "bytes": 873
+   },
+   "run/logs/baseline/baseline-0-server.log": {
+    "sha256": "0c0567b03e668262f5d46d7d70f2cd0a6b24ef6835d21ab8a7d41f8e1cfa055f",
+    "bytes": 9039
+   }
+  },
+  "script": {
+   "path": "bench/t169_token_audit.py",
+   "sha256": "f1171dcf67e52ecef50d149041e00c87fdfc37d6507ad1ecec9b7dc8653df74b"
+  },
+  "engine": {
+   "branch": "t/T-169",
+   "base": "fb5aa18e6e6f841242c2d4e45f811b839143a35c",
+   "worktree_commit": "a5a3b74d7e896e8c766f0d0b7265556fd1f6f679"
+  },
+  "package_head": "18f425e5971dbede5b3afec47dca2bace5bf467c",
+  "validation": {
+   "prompt_tokens_from_release_baseline_log": {
+    "code0": 79,
+    "code1": 84,
+    "prose0": 79,
+    "prose1": 64,
+    "edit0": 792,
+    "pp512": [
+     625,
+     627,
+     640,
+     635
+    ],
+    "pp2048": [
+     2165,
+     2165,
+     2169,
+     2167
+    ],
+    "pp8192": [
+     10279,
+     10300
+    ]
+   },
+   "reply_tokens_from_release_baseline_log": {
+    "code0": 480,
+    "code1": 480,
+    "prose0": 420,
+    "prose1": 420,
+    "edit0": 744
+   },
+   "note": "g9-toka reproduces every prompt and greedy reply token count in run/logs/baseline/baseline-0-server.log exactly"
+  },
+  "reply_provenance": "results/baseline.json runs[0].texts (all 3 baseline runs identical, texts_stable=true); greedy, temperature 0, thinking off, baseline build 7e7ba3f0. No sampled (temperature 0.7) reply text is stored in baseline logs/results; the baseline server log records only counts and MTP cycle averages. Reply rare-id counts are therefore canonical re-tokenizations of the golden text (estimate for actual generated token ids; predicted_n matches token count)."
+ },
+ "method": "CPU-only: tokenize scored prompts (chat template for code/prose/edit/pp*, raw g9-vbench path for kld-text) and golden greedy replies (results/baseline.json) with the engine tokenizer; count id ranges and simulate T-116's 512-row ring (branch t/T-116 commit 957ea37); translate reply ring-hit fractions into cycle-count upper bounds using baseline-0 server log cycle counts and baseline.json rates.",
+ "thresholds": {
+  "listed": 65536,
+  "dml_rows": 512,
+  "window_512": [
+   65536,
+   66047
+  ],
+  "window_ticket_inclusive": [
+   65536,
+   66048
+  ],
+  "vocab": 248320
+ },
+ "items": [
+  {
+   "cls": "code",
+   "kind": "prompt",
+   "tag": "p_code0",
+   "mode": "chat",
+   "source": "bench/prompts/bench.json",
+   "stats": {
+    "n": 79,
+    "ge_65536": 8,
+    "ge_65536_pct": 10.1266,
+    "win_65536_66047": 0,
+    "win_65536_66047_pct": 0.0,
+    "win_65536_66048": 0,
+    "win_65536_66048_pct": 0.0,
+    "ge_66049": 8,
+    "ge_32768": 12,
+    "ge_32768_pct": 15.1899,
+    "r_32768_65535": 4,
+    "r_32768_65535_pct": 5.0633,
+    "ge_49152": 9,
+    "ge_49152_pct": 11.3924,
+    "r_49152_65535": 1,
+    "r_49152_65535_pct": 1.2658,
+    "ge_16384": 18,
+    "ge_16384_pct": 22.7848,
+    "control": 7,
+    "control_pct": 8.8608,
+    "noncontrol_rare": 1,
+    "noncontrol_rare_pct": 1.2658,
+    "top_rare": [
+     {
+      "id": 248045,
+      "count": 3,
+      "piece": "<|im_start|>",
+      "attr": 8
+     },
+     {
+      "id": 248046,
+      "count": 2,
+      "piece": "<|im_end|>",
+      "attr": 8
+     },
+     {
+      "id": 74455,
+      "count": 1,
+      "piece": "assistant",
+      "attr": 4
+     },
+     {
+      "id": 248068,
+      "count": 1,
+      "piece": "<think>",
+      "attr": 8
+     },
+     {
+      "id": 248069,
+      "count": 1,
+      "piece": "</think>",
+      "attr": 8
+     }
+    ],
+    "top_rare_noncontrol": [
+     {
+      "id": 74455,
+      "count": 1,
+      "piece": "assistant",
+      "attr": 4
+     }
+    ],
+    "top_32768_65535": [
+     {
+      "id": 53269,
+      "count": 1,
+      "piece": "-safe",
+      "attr": 4
+     },
+     {
+      "id": 34810,
+      "count": 1,
+      "piece": "RU",
+      "attr": 4
+     },
+     {
+      "id": 45668,
+      "count": 1,
+      "piece": "-entry",
+      "attr": 4
+     },
+     {
+      "id": 48973,
+      "count": 1,
+      "piece": " decorator",
+      "attr": 4
+     }
+    ]
+   }
+  },
+  {
+   "cls": "code",
+   "kind": "prompt",
+   "tag": "p_code1",
+   "mode": "chat",
+   "source": "bench/prompts/bench.json",
+   "stats": {
+    "n": 84,
+    "ge_65536": 8,
+    "ge_65536_pct": 9.5238,
+    "win_65536_66047": 0,
+    "win_65536_66047_pct": 0.0,
+    "win_65536_66048": 0,
+    "win_65536_66048_pct": 0.0,
+    "ge_66049": 8,
+    "ge_32768": 9,
+    "ge_32768_pct": 10.7143,
+    "r_32768_65535": 1,
+    "r_32768_65535_pct": 1.1905,
+    "ge_49152": 9,
+    "ge_49152_pct": 10.7143,
+    "r_49152_65535": 1,
+    "r_49152_65535_pct": 1.1905,
+    "ge_16384": 15,
+    "ge_16384_pct": 17.8571,
+    "control": 7,
+    "control_pct": 8.3333,
+    "noncontrol_rare": 1,
+    "noncontrol_rare_pct": 1.1905,
+    "top_rare": [
+     {
+      "id": 248045,
+      "count": 3,
+      "piece": "<|im_start|>",
+      "attr": 8
+     },
+     {
+      "id": 248046,
+      "count": 2,
+      "piece": "<|im_end|>",
+      "attr": 8
+     },
+     {
+      "id": 74455,
+      "count": 1,
+      "piece": "assistant",
+      "attr": 4
+     },
+     {
+      "id": 248068,
+      "count": 1,
+      "piece": "<think>",
+      "attr": 8
+     },
+     {
+      "id": 248069,
+      "count": 1,
+      "piece": "</think>",
+      "attr": 8
+     }
+    ],
+    "top_rare_noncontrol": [
+     {
+      "id": 74455,
+      "count": 1,
+      "piece": "assistant",
+      "attr": 4
+     }
+    ],
+    "top_32768_65535": [
+     {
+      "id": 64234,
+      "count": 1,
+      "piece": " detects",
+      "attr": 4
+     }
+    ]
+   }
+  },
+  {
+   "cls": "prose",
+   "kind": "prompt",
+   "tag": "p_prose0",
+   "mode": "chat",
+   "source": "bench/prompts/bench.json",
+   "stats": {
+    "n": 79,
+    "ge_65536": 8,
+    "ge_65536_pct": 10.1266,
+    "win_65536_66047": 0,
+    "win_65536_66047_pct": 0.0,
+    "win_65536_66048": 0,
+    "win_65536_66048_pct": 0.0,
+    "ge_66049": 8,
+    "ge_32768": 9,
+    "ge_32768_pct": 11.3924,
+    "r_32768_65535": 1,
+    "r_32768_65535_pct": 1.2658,
+    "ge_49152": 9,
+    "ge_49152_pct": 11.3924,
+    "r_49152_65535": 1,
+    "r_49152_65535_pct": 1.2658,
+    "ge_16384": 16,
+    "ge_16384_pct": 20.2532,
+    "control": 7,
+    "control_pct": 8.8608,
+    "noncontrol_rare": 1,
+    "noncontrol_rare_pct": 1.2658,
+    "top_rare": [
+     {
+      "id": 248045,
+      "count": 3,
+      "piece": "<|im_start|>",
+      "attr": 8
+     },
+     {
+      "id": 248046,
+      "count": 2,
+      "piece": "<|im_end|>",
+      "attr": 8
+     },
+     {
+      "id": 74455,
+      "count": 1,
+      "piece": "assistant",
+      "attr": 4
+     },
+     {
+      "id": 248068,
+      "count": 1,
+      "piece": "<think>",
+      "attr": 8
+     },
+     {
+      "id": 248069,
+      "count": 1,
+      "piece": "</think>",
+      "attr": 8
+     }
+    ],
+    "top_rare_noncontrol": [
+     {
+      "id": 74455,
+      "count": 1,
+      "piece": "assistant",
+      "attr": 4
+     }
+    ],
+    "top_32768_65535": [
+     {
+      "id": 58655,
+      "count": 1,
+      "piece": " prose",
+      "attr": 4
+     }
+    ]
+   }
+  },
+  {
+   "cls": "prose",
+   "kind": "prompt",
+   "tag": "p_prose1",
+   "mode": "chat",
+   "source": "bench/prompts/bench.json",
+   "stats": {
+    "n": 64,
+    "ge_65536": 8,
+    "ge_65536_pct": 12.5,
+    "win_65536_66047": 0,
+    "win_65536_66047_pct": 0.0,
+    "win_65536_66048": 0,
+    "win_65536_66048_pct": 0.0,
+    "ge_66049": 8,
+    "ge_32768": 11,
+    "ge_32768_pct": 17.1875,
+    "r_32768_65535": 3,
+    "r_32768_65535_pct": 4.6875,
+    "ge_49152": 10,
+    "ge_49152_pct": 15.625,
+    "r_49152_65535": 2,
+    "r_49152_65535_pct": 3.125,
+    "ge_16384": 14,
+    "ge_16384_pct": 21.875,
+    "control": 7,
+    "control_pct": 10.9375,
+    "noncontrol_rare": 1,
+    "noncontrol_rare_pct": 1.5625,
+    "top_rare": [
+     {
+      "id": 248045,
+      "count": 3,
+      "piece": "<|im_start|>",
+      "attr": 8
+     },
+     {
+      "id": 248046,
+      "count": 2,
+      "piece": "<|im_end|>",
+      "attr": 8
+     },
+     {
+      "id": 74455,
+      "count": 1,
+      "piece": "assistant",
+      "attr": 4
+     },
+     {
+      "id": 248068,
+      "count": 1,
+      "piece": "<think>",
+      "attr": 8
+     },
+     {
+      "id": 248069,
+      "count": 1,
+      "piece": "</think>",
+      "attr": 8
+     }
+    ],
+    "top_rare_noncontrol": [
+     {
+      "id": 74455,
+      "count": 1,
+      "piece": "assistant",
+      "attr": 4
+     }
+    ],
+    "top_32768_65535": [
+     {
+      "id": 55965,
+      "count": 1,
+      "piece": "ighthouse",
+      "attr": 4
+     },
+     {
+      "id": 51624,
+      "count": 1,
+      "piece": " keeper",
+      "attr": 4
+     },
+     {
+      "id": 34227,
+      "count": 1,
+      "piece": " forty",
+      "attr": 4
+     }
+    ]
+   }
+  },
+  {
+   "cls": "edit",
+   "kind": "prompt",
+   "tag": "p_edit0",
+   "mode": "chat",
+   "source": "bench/prompts/bench.json",
+   "stats": {
+    "n": 792,
+    "ge_65536": 29,
+    "ge_65536_pct": 3.6616,
+    "win_65536_66047": 0,
+    "win_65536_66047_pct": 0.0,
+    "win_65536_66048": 0,
+    "win_65536_66048_pct": 0.0,
+    "ge_66049": 29,
+    "ge_32768": 46,
+    "ge_32768_pct": 5.8081,
+    "r_32768_65535": 17,
+    "r_32768_65535_pct": 2.1465,
+    "ge_49152": 40,
+    "ge_49152_pct": 5.0505,
+    "r_49152_65535": 11,
+    "r_49152_65535_pct": 1.3889,
+    "ge_16384": 90,
+    "ge_16384_pct": 11.3636,
+    "control": 7,
+    "control_pct": 0.8838,
+    "noncontrol_rare": 22,
+    "noncontrol_rare_pct": 2.7778,
+    "top_rare": [
+     {
+      "id": 76753,
+      "count": 7,
+      "piece": "_attempts",
+      "attr": 4
+     },
+     {
+      "id": 70938,
+      "count": 6,
+      "piece": ".jobs",
+      "attr": 4
+     },
+     {
+      "id": 248045,
+      "count": 3,
+      "piece": "<|im_start|>",
+      "attr": 8
+     },
+     {
+      "id": 248046,
+      "count": 2,
+      "piece": "<|im_end|>",
+      "attr": 8
+     },
+     {
+      "id": 71093,
+      "count": 2,
+      "piece": "```",
+      "attr": 4
+     },
+     {
+      "id": 71483,
+      "count": 2,
+      "piece": ".\"\"\"",
+      "attr": 4
+     },
+     {
+      "id": 72216,
+      "count": 1,
+      "piece": " nightly",
+      "attr": 4
+     },
+     {
+      "id": 92085,
+      "count": 1,
+      "piece": "[float",
+      "attr": 4
+     }
+    ],
+    "top_rare_noncontrol": [
+     {
+      "id": 76753,
+      "count": 7,
+      "piece": "_attempts",
+      "attr": 4
+     },
+     {
+      "id": 70938,
+      "count": 6,
+      "piece": ".jobs",
+      "attr": 4
+     },
+     {
+      "id": 71093,
+      "count": 2,
+      "piece": "```",
+      "attr": 4
+     },
+     {
+      "id": 71483,
+      "count": 2,
+      "piece": ".\"\"\"",
+      "attr": 4
+     },
+     {
+      "id": 72216,
+      "count": 1,
+      "piece": " nightly",
+      "attr": 4
+     },
+     {
+      "id": 92085,
+      "count": 1,
+      "piece": "[float",
+      "attr": 4
+     },
+     {
+      "id": 70381,
+      "count": 1,
+      "piece": "(exc",
+      "attr": 4
+     },
+     {
+      "id": 85703,
+      "count": 1,
+      "piece": "Rename",
+      "attr": 4
+     }
+    ],
+    "top_32768_65535": [
+     {
+      "id": 53152,
+      "count": 4,
+      "piece": ".handlers",
+      "attr": 4
+     },
+     {
+      "id": 51338,
+      "count": 3,
+      "piece": " Callable",
+      "attr": 4
+     },
+     {
+      "id": 58558,
+      "count": 1,
+      "piece": " retries",
+      "attr": 4
+     },
+     {
+      "id": 51372,
+      "count": 1,
+      "piece": " pathlib",
+      "attr": 4
+     },
+     {
+      "id": 39619,
+      "count": 1,
+      "piece": "=list",
+      "attr": 4
+     },
+     {
+      "id": 39324,
+      "count": 1,
+      "piece": "Jobs",
+      "attr": 4
+     }
+    ]
+   }
+  },
+  {
+   "cls": "plain",
+   "kind": "prompt",
+   "tag": "p_plain",
+   "mode": "raw",
+   "source": "bench/prompts/kld-text.txt",
+   "stats": {
+    "n": 11607,
+    "ge_65536": 166,
+    "ge_65536_pct": 1.4302,
+    "win_65536_66047": 3,
+    "win_65536_66047_pct": 0.0258,
+    "win_65536_66048": 3,
+    "win_65536_66048_pct": 0.0258,
+    "ge_66049": 163,
+    "ge_32768": 514,
+    "ge_32768_pct": 4.4284,
+    "r_32768_65535": 348,
+    "r_32768_65535_pct": 2.9982,
+    "ge_49152": 319,
+    "ge_49152_pct": 2.7483,
+    "r_49152_65535": 153,
+    "r_49152_65535_pct": 1.3182,
+    "ge_16384": 1060,
+    "ge_16384_pct": 9.1324,
+    "control": 0,
+    "control_pct": 0.0,
+    "noncontrol_rare": 166,
+    "noncontrol_rare_pct": 1.4302,
+    "top_rare": [
+     {
+      "id": 159029,
+      "count": 16,
+      "piece": ".**",
+      "attr": 4
+     },
+     {
+      "id": 71093,
+      "count": 16,
+      "piece": "```",
+      "attr": 4
+     },
+     {
+      "id": 81726,
+      "count": 9,
+      "piece": " KV",
+      "attr": 4
+     },
+     {
+      "id": 75862,
+      "count": 8,
+      "piece": " UD",
+      "attr": 4
+     },
+     {
+      "id": 205931,
+      "count": 8,
+      "piece": " %)",
+      "attr": 4
+     },
+     {
+      "id": 75021,
+      "count": 7,
+      "piece": ".gg",
+      "attr": 4
+     },
+     {
+      "id": 73801,
+      "count": 7,
+      "piece": "_SPLIT",
+      "attr": 4
+     },
+     {
+      "id": 84209,
+      "count": 6,
+      "piece": " indexer",
+      "attr": 4
+     }
+    ],
+    "top_rare_noncontrol": [
+     {
+      "id": 159029,
+      "count": 16,
+      "piece": ".**",
+      "attr": 4
+     },
+     {
+      "id": 71093,
+      "count": 16,
+      "piece": "```",
+      "attr": 4
+     },
+     {
+      "id": 81726,
+      "count": 9,
+      "piece": " KV",
+      "attr": 4
+     },
+     {
+      "id": 75862,
+      "count": 8,
+      "piece": " UD",
+      "attr": 4
+     },
+     {
+      "id": 205931,
+      "count": 8,
+      "piece": " %)",
+      "attr": 4
+     },
+     {
+      "id": 75021,
+      "count": 7,
+      "piece": ".gg",
+      "attr": 4
+     },
+     {
+      "id": 73801,
+      "count": 7,
+      "piece": "_SPLIT",
+      "attr": 4
+     },
+     {
+      "id": 84209,
+      "count": 6,
+      "piece": " indexer",
+      "attr": 4
+     }
+    ],
+    "top_32768_65535": [
+     {
+      "id": 61444,
+      "count": 14,
+      "piece": " drafts",
+      "attr": 4
+     },
+     {
+      "id": 33686,
+      "count": 11,
+      "piece": "-token",
+      "attr": 4
+     },
+     {
+      "id": 35232,
+      "count": 10,
+      "piece": "_SPEC",
+      "attr": 4
+     },
+     {
+      "id": 60793,
+      "count": 9,
+      "piece": " µ",
+      "attr": 4
+     },
+     {
+      "id": 43143,
+      "count": 9,
+      "piece": "`:",
+      "attr": 4
+     },
+     {
+      "id": 64700,
+      "count": 9,
+      "piece": ":**",
+      "attr": 4
+     }
+    ]
+   }
+  },
+  {
+   "cls": "pp512",
+   "kind": "prompt",
+   "tag": "p_pp512_0",
+   "mode": "chat",
+   "source": "bench/prompts/corpus.txt",
+   "stats": {
+    "n": 625,
+    "ge_65536": 17,
+    "ge_65536_pct": 2.72,
+    "win_65536_66047": 0,
+    "win_65536_66047_pct": 0.0,
+    "win_65536_66048": 0,
+    "win_65536_66048_pct": 0.0,
+    "ge_66049": 17,
+    "ge_32768": 48,
+    "ge_32768_pct": 7.68,
+    "r_32768_65535": 31,
+    "r_32768_65535_pct": 4.96,
+    "ge_49152": 31,
+    "ge_49152_pct": 4.96,
+    "r_49152_65535": 14,
+    "r_49152_65535_pct": 2.24,
+    "ge_16384": 85,
+    "ge_16384_pct": 13.6,
+    "control": 7,
+    "control_pct": 1.12,
+    "noncontrol_rare": 10,
+    "noncontrol_rare_pct": 1.6,
+    "top_rare": [
+     {
+      "id": 248045,
+      "count": 3,
+      "piece": "<|im_start|>",
+      "attr": 8
+     },
+     {
+      "id": 159029,
+      "count": 3,
+      "piece": ".**",
+      "attr": 4
+     },
+     {
+      "id": 248046,
+      "count": 2,
+      "piece": "<|im_end|>",
+      "attr": 8
+     },
+     {
+      "id": 94450,
+      "count": 2,
+      "piece": " ROC",
+      "attr": 4
+     },
+     {
+      "id": 73360,
+      "count": 1,
+      "piece": "baseline",
+      "attr": 4
+     },
+     {
+      "id": 72115,
+      "count": 1,
+      "piece": " fused",
+      "attr": 4
+     },
+     {
+      "id": 75225,
+      "count": 1,
+      "piece": " Putting",
+      "attr": 4
+     },
+     {
+      "id": 77237,
+      "count": 1,
+      "piece": " rms",
+      "attr": 4
+     }
+    ],
+    "top_rare_noncontrol": [
+     {
+      "id": 159029,
+      "count": 3,
+      "piece": ".**",
+      "attr": 4
+     },
+     {
+      "id": 94450,
+      "count": 2,
+      "piece": " ROC",
+      "attr": 4
+     },
+     {
+      "id": 73360,
+      "count": 1,
+      "piece": "baseline",
+      "attr": 4
+     },
+     {
+      "id": 72115,
+      "count": 1,
+      "piece": " fused",
+      "attr": 4
+     },
+     {
+      "id": 75225,
+      "count": 1,
+      "piece": " Putting",
+      "attr": 4
+     },
+     {
+      "id": 77237,
+      "count": 1,
+      "piece": " rms",
+      "attr": 4
+     },
+     {
+      "id": 74455,
+      "count": 1,
+      "piece": "assistant",
+      "attr": 4
+     }
+    ],
+    "top_32768_65535": [
+     {
+      "id": 60793,
+      "count": 6,
+      "piece": " µ",
+      "attr": 4
+     },
+     {
+      "id": 61369,
+      "count": 4,
+      "piece": " kernels",
+      "attr": 4
+     },
+     {
+      "id": 37707,
+      "count": 3,
+      "piece": " graphs",
+      "attr": 4
+     },
+     {
+      "id": 35845,
+      "count": 3,
+      "piece": " launches",
+      "attr": 4
+     },
+     {
+      "id": 38171,
+      "count": 2,
+      "piece": " gfx",
+      "attr": 4
+     },
+     {
+      "id": 48507,
+      "count": 1,
+      "piece": " Decode",
+      "attr": 4
+     }
+    ]
+   }
+  },
+  {
+   "cls": "pp512",
+   "kind": "prompt",
+   "tag": "p_pp512_1",
+   "mode": "chat",
+   "source": "bench/prompts/corpus.txt",
+   "stats": {
+    "n": 627,
+    "ge_65536": 17,
+    "ge_65536_pct": 2.7113,
+    "win_65536_66047": 0,
+    "win_65536_66047_pct": 0.0,
+    "win_65536_66048": 0,
+    "win_65536_66048_pct": 0.0,
+    "ge_66049": 17,
+    "ge_32768": 46,
+    "ge_32768_pct": 7.3365,
+    "r_32768_65535": 29,
+    "r_32768_65535_pct": 4.6252,
+    "ge_49152": 31,
+    "ge_49152_pct": 4.9442,
+    "r_49152_65535": 14,
+    "r_49152_65535_pct": 2.2329,
+    "ge_16384": 81,
+    "ge_16384_pct": 12.9187,
+    "control": 7,
+    "control_pct": 1.1164,
+    "noncontrol_rare": 10,
+    "noncontrol_rare_pct": 1.5949,
+    "top_rare": [
+     {
+      "id": 248045,
+      "count": 3,
+      "piece": "<|im_start|>",
+      "attr": 8
+     },
+     {
+      "id": 159029,
+      "count": 3,
+      "piece": ".**",
+      "attr": 4
+     },
+     {
+      "id": 248046,
+      "count": 2,
+      "piece": "<|im_end|>",
+      "attr": 8
+     },
+     {
+      "id": 94450,
+      "count": 2,
+      "piece": " ROC",
+      "attr": 4
+     },
+     {
+      "id": 73360,
+      "count": 1,
+      "piece": "baseline",
+      "attr": 4
+     },
+     {
+      "id": 72115,
+      "count": 1,
+      "piece": " fused",
+      "attr": 4
+     },
+     {
+      "id": 75225,
+      "count": 1,
+      "piece": " Putting",
+      "attr": 4
+     },
+     {
+      "id": 77237,
+      "count": 1,
+      "piece": " rms",
+      "attr": 4
+     }
+    ],
+    "top_rare_noncontrol": [
+     {
+      "id": 159029,
+      "count": 3,
+      "piece": ".**",
+      "attr": 4
+     },
+     {
+      "id": 94450,
+      "count": 2,
+      "piece": " ROC",
+      "attr": 4
+     },
+     {
+      "id": 73360,
+      "count": 1,
+      "piece": "baseline",
+      "attr": 4
+     },
+     {
+      "id": 72115,
+      "count": 1,
+      "piece": " fused",
+      "attr": 4
+     },
+     {
+      "id": 75225,
+      "count": 1,
+      "piece": " Putting",
+      "attr": 4
+     },
+     {
+      "id": 77237,
+      "count": 1,
+      "piece": " rms",
+      "attr": 4
+     },
+     {
+      "id": 74455,
+      "count": 1,
+      "piece": "assistant",
+      "attr": 4
+     }
+    ],
+    "top_32768_65535": [
+     {
+      "id": 60793,
+      "count": 6,
+      "piece": " µ",
+      "attr": 4
+     },
+     {
+      "id": 61369,
+      "count": 4,
+      "piece": " kernels",
+      "attr": 4
+     },
+     {
+      "id": 35845,
+      "count": 3,
+      "piece": " launches",
+      "attr": 4
+     },
+     {
+      "id": 37707,
+      "count": 2,
+      "piece": " graphs",
+      "attr": 4
+     },
+     {
+      "id": 38171,
+      "count": 2,
+      "piece": " gfx",
+      "attr": 4
+     },
+     {
+      "id": 33341,
+      "count": 1,
+      "piece": " replay",
+      "attr": 4
+     }
+    ]
+   }
+  },
+  {
+   "cls": "pp512",
+   "kind": "prompt",
+   "tag": "p_pp512_2",
+   "mode": "chat",
+   "source": "bench/prompts/corpus.txt",
+   "stats": {
+    "n": 640,
+    "ge_65536": 17,
+    "ge_65536_pct": 2.6562,
+    "win_65536_66047": 0,
+    "win_65536_66047_pct": 0.0,
+    "win_65536_66048": 0,
+    "win_65536_66048_pct": 0.0,
+    "ge_66049": 17,
+    "ge_32768": 45,
+    "ge_32768_pct": 7.0312,
+    "r_32768_65535": 28,
+    "r_32768_65535_pct": 4.375,
+    "ge_49152": 30,
+    "ge_49152_pct": 4.6875,
+    "r_49152_65535": 13,
+    "r_49152_65535_pct": 2.0312,
+    "ge_16384": 80,
+    "ge_16384_pct": 12.5,
+    "control": 7,
+    "control_pct": 1.0938,
+    "noncontrol_rare": 10,
+    "noncontrol_rare_pct": 1.5625,
+    "top_rare": [
+     {
+      "id": 248045,
+      "count": 3,
+      "piece": "<|im_start|>",
+      "attr": 8
+     },
+     {
+      "id": 159029,
+      "count": 3,
+      "piece": ".**",
+      "attr": 4
+     },
+     {
+      "id": 248046,
+      "count": 2,
+      "piece": "<|im_end|>",
+      "attr": 8
+     },
+     {
+      "id": 94450,
+      "count": 2,
+      "piece": " ROC",
+      "attr": 4
+     },
+     {
+      "id": 73360,
+      "count": 1,
+      "piece": "baseline",
+      "attr": 4
+     },
+     {
+      "id": 72115,
+      "count": 1,
+      "piece": " fused",
+      "attr": 4
+     },
+     {
+      "id": 75225,
+      "count": 1,
+      "piece": " Putting",
+      "attr": 4
+     },
+     {
+      "id": 77237,
+      "count": 1,
+      "piece": " rms",
+      "attr": 4
+     }
+    ],
+    "top_rare_noncontrol": [
+     {
+      "id": 159029,
+      "count": 3,
+      "piece": ".**",
+      "attr": 4
+     },
+     {
+      "id": 94450,
+      "count": 2,
+      "piece": " ROC",
+      "attr": 4
+     },
+     {
+      "id": 73360,
+      "count": 1,
+      "piece": "baseline",
+      "attr": 4
+     },
+     {
+      "id": 72115,
+      "count": 1,
+      "piece": " fused",
+      "attr": 4
+     },
+     {
+      "id": 75225,
+      "count": 1,
+      "piece": " Putting",
+      "attr": 4
+     },
+     {
+      "id": 77237,
+      "count": 1,
+      "piece": " rms",
+      "attr": 4
+     },
+     {
+      "id": 74455,
+      "count": 1,
+      "piece": "assistant",
+      "attr": 4
+     }
+    ],
+    "top_32768_65535": [
+     {
+      "id": 60793,
+      "count": 6,
+      "piece": " µ",
+      "attr": 4
+     },
+     {
+      "id": 61369,
+      "count": 3,
+      "piece": " kernels",
+      "attr": 4
+     },
+     {
+      "id": 35845,
+      "count": 3,
+      "piece": " launches",
+      "attr": 4
+     },
+     {
+      "id": 37707,
+      "count": 2,
+      "piece": " graphs",
+      "attr": 4
+     },
+     {
+      "id": 38171,
+      "count": 2,
+      "piece": " gfx",
+      "attr": 4
+     },
+     {
+      "id": 33341,
+      "count": 1,
+      "piece": " replay",
+      "attr": 4
+     }
+    ]
+   }
+  },
+  {
+   "cls": "pp512",
+   "kind": "prompt",
+   "tag": "p_pp512_3",
+   "mode": "chat",
+   "source": "bench/prompts/corpus.txt",
+   "stats": {
+    "n": 635,
+    "ge_65536": 18,
+    "ge_65536_pct": 2.8346,
+    "win_65536_66047": 0,
+    "win_65536_66047_pct": 0.0,
+    "win_65536_66048": 0,
+    "win_65536_66048_pct": 0.0,
+    "ge_66049": 18,
+    "ge_32768": 47,
+    "ge_32768_pct": 7.4016,
+    "r_32768_65535": 29,
+    "r_32768_65535_pct": 4.5669,
+    "ge_49152": 32,
+    "ge_49152_pct": 5.0394,
+    "r_49152_65535": 14,
+    "r_49152_65535_pct": 2.2047,
+    "ge_16384": 80,
+    "ge_16384_pct": 12.5984,
+    "control": 7,
+    "control_pct": 1.1024,
+    "noncontrol_rare": 11,
+    "noncontrol_rare_pct": 1.7323,
+    "top_rare": [
+     {
+      "id": 248045,
+      "count": 3,
+      "piece": "<|im_start|>",
+      "attr": 8
+     },
+     {
+      "id": 159029,
+      "count": 3,
+      "piece": ".**",
+      "attr": 4
+     },
+     {
+      "id": 248046,
+      "count": 2,
+      "piece": "<|im_end|>",
+      "attr": 8
+     },
+     {
+      "id": 94450,
+      "count": 2,
+      "piece": " ROC",
+      "attr": 4
+     },
+     {
+      "id": 73360,
+      "count": 1,
+      "piece": "baseline",
+      "attr": 4
+     },
+     {
+      "id": 72115,
+      "count": 1,
+      "piece": " fused",
+      "attr": 4
+     },
+     {
+      "id": 75225,
+      "count": 1,
+      "piece": " Putting",
+      "attr": 4
+     },
+     {
+      "id": 77237,
+      "count": 1,
+      "piece": " rms",
+      "attr": 4
+     }
+    ],
+    "top_rare_noncontrol": [
+     {
+      "id": 159029,
+      "count": 3,
+      "piece": ".**",
+      "attr": 4
+     },
+     {
+      "id": 94450,
+      "count": 2,
+      "piece": " ROC",
+      "attr": 4
+     },
+     {
+      "id": 73360,
+      "count": 1,
+      "piece": "baseline",
+      "attr": 4
+     },
+     {
+      "id": 72115,
+      "count": 1,
+      "piece": " fused",
+      "attr": 4
+     },
+     {
+      "id": 75225,
+      "count": 1,
+      "piece": " Putting",
+      "attr": 4
+     },
+     {
+      "id": 77237,
+      "count": 1,
+      "piece": " rms",
+      "attr": 4
+     },
+     {
+      "id": 77771,
+      "count": 1,
+      "piece": "Instantiate",
+      "attr": 4
+     },
+     {
+      "id": 74455,
+      "count": 1,
+      "piece": "assistant",
+      "attr": 4
+     }
+    ],
+    "top_32768_65535": [
+     {
+      "id": 60793,
+      "count": 6,
+      "piece": " µ",
+      "attr": 4
+     },
+     {
+      "id": 61369,
+      "count": 3,
+      "piece": " kernels",
+      "attr": 4
+     },
+     {
+      "id": 35845,
+      "count": 3,
+      "piece": " launches",
+      "attr": 4
+     },
+     {
+      "id": 37707,
+      "count": 2,
+      "piece": " graphs",
+      "attr": 4
+     },
+     {
+      "id": 57208,
+      "count": 2,
+      "piece": "`).",
+      "attr": 4
+     },
+     {
+      "id": 38171,
+      "count": 2,
+      "piece": " gfx",
+      "attr": 4
+     }
+    ]
+   }
+  },
+  {
+   "cls": "pp2048",
+   "kind": "prompt",
+   "tag": "p_pp2048_0",
+   "mode": "chat",
+   "source": "bench/prompts/corpus.txt",
+   "stats": {
+    "n": 2165,
+    "ge_65536": 44,
+    "ge_65536_pct": 2.0323,
+    "win_65536_66047": 0,
+    "win_65536_66047_pct": 0.0,
+    "win_65536_66048": 0,
+    "win_65536_66048_pct": 0.0,
+    "ge_66049": 44,
+    "ge_32768": 138,
+    "ge_32768_pct": 6.3741,
+    "r_32768_65535": 94,
+    "r_32768_65535_pct": 4.3418,
+    "ge_49152": 81,
+    "ge_49152_pct": 3.7413,
+    "r_49152_65535": 37,
+    "r_49152_65535_pct": 1.709,
+    "ge_16384": 247,
+    "ge_16384_pct": 11.4088,
+    "control": 7,
+    "control_pct": 0.3233,
+    "noncontrol_rare": 37,
+    "noncontrol_rare_pct": 1.709,
+    "top_rare": [
+     {
+      "id": 159029,
+      "count": 14,
+      "piece": ".**",
+      "attr": 4
+     },
+     {
+      "id": 248045,
+      "count": 3,
+      "piece": "<|im_start|>",
+      "attr": 8
+     },
+     {
+      "id": 94450,
+      "count": 3,
+      "piece": " ROC",
+      "attr": 4
+     },
+     {
+      "id": 248046,
+      "count": 2,
+      "piece": "<|im_end|>",
+      "attr": 8
+     },
+     {
+      "id": 71093,
+      "count": 2,
+      "piece": "```",
+      "attr": 4
+     },
+     {
+      "id": 87710,
+      "count": 2,
+      "piece": "invalidate",
+      "attr": 4
+     },
+     {
+      "id": 81726,
+      "count": 2,
+      "piece": " KV",
+      "attr": 4
+     },
+     {
+      "id": 67772,
+      "count": 2,
+      "piece": " pageable",
+      "attr": 4
+     }
+    ],
+    "top_rare_noncontrol": [
+     {
+      "id": 159029,
+      "count": 14,
+      "piece": ".**",
+      "attr": 4
+     },
+     {
+      "id": 94450,
+      "count": 3,
+      "piece": " ROC",
+      "attr": 4
+     },
+     {
+      "id": 71093,
+      "count": 2,
+      "piece": "```",
+      "attr": 4
+     },
+     {
+      "id": 87710,
+      "count": 2,
+      "piece": "invalidate",
+      "attr": 4
+     },
+     {
+      "id": 81726,
+      "count": 2,
+      "piece": " KV",
+      "attr": 4
+     },
+     {
+      "id": 67772,
+      "count": 2,
+      "piece": " pageable",
+      "attr": 4
+     },
+     {
+      "id": 73360,
+      "count": 1,
+      "piece": "baseline",
+      "attr": 4
+     },
+     {
+      "id": 72115,
+      "count": 1,
+      "piece": " fused",
+      "attr": 4
+     }
+    ],
+    "top_32768_65535": [
+     {
+      "id": 33341,
+      "count": 8,
+      "piece": " replay",
+      "attr": 4
+     },
+     {
+      "id": 61369,
+      "count": 7,
+      "piece": " kernels",
+      "attr": 4
+     },
+     {
+      "id": 60793,
+      "count": 7,
+      "piece": " µ",
+      "attr": 4
+     },
+     {
+      "id": 39726,
+      "count": 6,
+      "piece": " Ink",
+      "attr": 4
+     },
+     {
+      "id": 33686,
+      "count": 4,
+      "piece": "-token",
+      "attr": 4
+     },
+     {
+      "id": 57208,
+      "count": 4,
+      "piece": "`).",
+      "attr": 4
+     }
+    ]
+   }
+  },
+  {
+   "cls": "pp2048",
+   "kind": "prompt",
+   "tag": "p_pp2048_1",
+   "mode": "chat",
+   "source": "bench/prompts/corpus.txt",
+   "stats": {
+    "n": 2165,
+    "ge_65536": 44,
+    "ge_65536_pct": 2.0323,
+    "win_65536_66047": 0,
+    "win_65536_66047_pct": 0.0,
+    "win_65536_66048": 0,
+    "win_65536_66048_pct": 0.0,
+    "ge_66049": 44,
+    "ge_32768": 136,
+    "ge_32768_pct": 6.2818,
+    "r_32768_65535": 92,
+    "r_32768_65535_pct": 4.2494,
+    "ge_49152": 81,
+    "ge_49152_pct": 3.7413,
+    "r_49152_65535": 37,
+    "r_49152_65535_pct": 1.709,
+    "ge_16384": 243,
+    "ge_16384_pct": 11.224,
+    "control": 7,
+    "control_pct": 0.3233,
+    "noncontrol_rare": 37,
+    "noncontrol_rare_pct": 1.709,
+    "top_rare": [
+     {
+      "id": 159029,
+      "count": 14,
+      "piece": ".**",
+      "attr": 4
+     },
+     {
+      "id": 248045,
+      "count": 3,
+      "piece": "<|im_start|>",
+      "attr": 8
+     },
+     {
+      "id": 94450,
+      "count": 3,
+      "piece": " ROC",
+      "attr": 4
+     },
+     {
+      "id": 248046,
+      "count": 2,
+      "piece": "<|im_end|>",
+      "attr": 8
+     },
+     {
+      "id": 71093,
+      "count": 2,
+      "piece": "```",
+      "attr": 4
+     },
+     {
+      "id": 87710,
+      "count": 2,
+      "piece": "invalidate",
+      "attr": 4
+     },
+     {
+      "id": 81726,
+      "count": 2,
+      "piece": " KV",
+      "attr": 4
+     },
+     {
+      "id": 67772,
+      "count": 2,
+      "piece": " pageable",
+      "attr": 4
+     }
+    ],
+    "top_rare_noncontrol": [
+     {
+      "id": 159029,
+      "count": 14,
+      "piece": ".**",
+      "attr": 4
+     },
+     {
+      "id": 94450,
+      "count": 3,
+      "piece": " ROC",
+      "attr": 4
+     },
+     {
+      "id": 71093,
+      "count": 2,
+      "piece": "```",
+      "attr": 4
+     },
+     {
+      "id": 87710,
+      "count": 2,
+      "piece": "invalidate",
+      "attr": 4
+     },
+     {
+      "id": 81726,
+      "count": 2,
+      "piece": " KV",
+      "attr": 4
+     },
+     {
+      "id": 67772,
+      "count": 2,
+      "piece": " pageable",
+      "attr": 4
+     },
+     {
+      "id": 73360,
+      "count": 1,
+      "piece": "baseline",
+      "attr": 4
+     },
+     {
+      "id": 72115,
+      "count": 1,
+      "piece": " fused",
+      "attr": 4
+     }
+    ],
+    "top_32768_65535": [
+     {
+      "id": 33341,
+      "count": 8,
+      "piece": " replay",
+      "attr": 4
+     },
+     {
+      "id": 61369,
+      "count": 7,
+      "piece": " kernels",
+      "attr": 4
+     },
+     {
+      "id": 60793,
+      "count": 7,
+      "piece": " µ",
+      "attr": 4
+     },
+     {
+      "id": 39726,
+      "count": 6,
+      "piece": " Ink",
+      "attr": 4
+     },
+     {
+      "id": 33686,
+      "count": 4,
+      "piece": "-token",
+      "attr": 4
+     },
+     {
+      "id": 57208,
+      "count": 4,
+      "piece": "`).",
+      "attr": 4
+     }
+    ]
+   }
+  },
+  {
+   "cls": "pp2048",
+   "kind": "prompt",
+   "tag": "p_pp2048_2",
+   "mode": "chat",
+   "source": "bench/prompts/corpus.txt",
+   "stats": {
+    "n": 2169,
+    "ge_65536": 44,
+    "ge_65536_pct": 2.0286,
+    "win_65536_66047": 0,
+    "win_65536_66047_pct": 0.0,
+    "win_65536_66048": 0,
+    "win_65536_66048_pct": 0.0,
+    "ge_66049": 44,
+    "ge_32768": 136,
+    "ge_32768_pct": 6.2702,
+    "r_32768_65535": 92,
+    "r_32768_65535_pct": 4.2416,
+    "ge_49152": 80,
+    "ge_49152_pct": 3.6883,
+    "r_49152_65535": 36,
+    "r_49152_65535_pct": 1.6598,
+    "ge_16384": 244,
+    "ge_16384_pct": 11.2494,
+    "control": 7,
+    "control_pct": 0.3227,
+    "noncontrol_rare": 37,
+    "noncontrol_rare_pct": 1.7059,
+    "top_rare": [
+     {
+      "id": 159029,
+      "count": 14,
+      "piece": ".**",
+      "attr": 4
+     },
+     {
+      "id": 248045,
+      "count": 3,
+      "piece": "<|im_start|>",
+      "attr": 8
+     },
+     {
+      "id": 94450,
+      "count": 3,
+      "piece": " ROC",
+      "attr": 4
+     },
+     {
+      "id": 248046,
+      "count": 2,
+      "piece": "<|im_end|>",
+      "attr": 8
+     },
+     {
+      "id": 71093,
+      "count": 2,
+      "piece": "```",
+      "attr": 4
+     },
+     {
+      "id": 87710,
+      "count": 2,
+      "piece": "invalidate",
+      "attr": 4
+     },
+     {
+      "id": 81726,
+      "count": 2,
+      "piece": " KV",
+      "attr": 4
+     },
+     {
+      "id": 67772,
+      "count": 2,
+      "piece": " pageable",
+      "attr": 4
+     }
+    ],
+    "top_rare_noncontrol": [
+     {
+      "id": 159029,
+      "count": 14,
+      "piece": ".**",
+      "attr": 4
+     },
+     {
+      "id": 94450,
+      "count": 3,
+      "piece": " ROC",
+      "attr": 4
+     },
+     {
+      "id": 71093,
+      "count": 2,
+      "piece": "```",
+      "attr": 4
+     },
+     {
+      "id": 87710,
+      "count": 2,
+      "piece": "invalidate",
+      "attr": 4
+     },
+     {
+      "id": 81726,
+      "count": 2,
+      "piece": " KV",
+      "attr": 4
+     },
+     {
+      "id": 67772,
+      "count": 2,
+      "piece": " pageable",
+      "attr": 4
+     },
+     {
+      "id": 73360,
+      "count": 1,
+      "piece": "baseline",
+      "attr": 4
+     },
+     {
+      "id": 72115,
+      "count": 1,
+      "piece": " fused",
+      "attr": 4
+     }
+    ],
+    "top_32768_65535": [
+     {
+      "id": 33341,
+      "count": 8,
+      "piece": " replay",
+      "attr": 4
+     },
+     {
+      "id": 60793,
+      "count": 7,
+      "piece": " µ",
+      "attr": 4
+     },
+     {
+      "id": 61369,
+      "count": 6,
+      "piece": " kernels",
+      "attr": 4
+     },
+     {
+      "id": 39726,
+      "count": 6,
+      "piece": " Ink",
+      "attr": 4
+     },
+     {
+      "id": 33686,
+      "count": 5,
+      "piece": "-token",
+      "attr": 4
+     },
+     {
+      "id": 57208,
+      "count": 4,
+      "piece": "`).",
+      "attr": 4
+     }
+    ]
+   }
+  },
+  {
+   "cls": "pp2048",
+   "kind": "prompt",
+   "tag": "p_pp2048_3",
+   "mode": "chat",
+   "source": "bench/prompts/corpus.txt",
+   "stats": {
+    "n": 2167,
+    "ge_65536": 44,
+    "ge_65536_pct": 2.0305,
+    "win_65536_66047": 0,
+    "win_65536_66047_pct": 0.0,
+    "win_65536_66048": 0,
+    "win_65536_66048_pct": 0.0,
+    "ge_66049": 44,
+    "ge_32768": 138,
+    "ge_32768_pct": 6.3683,
+    "r_32768_65535": 94,
+    "r_32768_65535_pct": 4.3378,
+    "ge_49152": 80,
+    "ge_49152_pct": 3.6917,
+    "r_49152_65535": 36,
+    "r_49152_65535_pct": 1.6613,
+    "ge_16384": 245,
+    "ge_16384_pct": 11.306,
+    "control": 7,
+    "control_pct": 0.323,
+    "noncontrol_rare": 37,
+    "noncontrol_rare_pct": 1.7074,
+    "top_rare": [
+     {
+      "id": 159029,
+      "count": 14,
+      "piece": ".**",
+      "attr": 4
+     },
+     {
+      "id": 248045,
+      "count": 3,
+      "piece": "<|im_start|>",
+      "attr": 8
+     },
+     {
+      "id": 94450,
+      "count": 3,
+      "piece": " ROC",
+      "attr": 4
+     },
+     {
+      "id": 248046,
+      "count": 2,
+      "piece": "<|im_end|>",
+      "attr": 8
+     },
+     {
+      "id": 71093,
+      "count": 2,
+      "piece": "```",
+      "attr": 4
+     },
+     {
+      "id": 87710,
+      "count": 2,
+      "piece": "invalidate",
+      "attr": 4
+     },
+     {
+      "id": 81726,
+      "count": 2,
+      "piece": " KV",
+      "attr": 4
+     },
+     {
+      "id": 67772,
+      "count": 2,
+      "piece": " pageable",
+      "attr": 4
+     }
+    ],
+    "top_rare_noncontrol": [
+     {
+      "id": 159029,
+      "count": 14,
+      "piece": ".**",
+      "attr": 4
+     },
+     {
+      "id": 94450,
+      "count": 3,
+      "piece": " ROC",
+      "attr": 4
+     },
+     {
+      "id": 71093,
+      "count": 2,
+      "piece": "```",
+      "attr": 4
+     },
+     {
+      "id": 87710,
+      "count": 2,
+      "piece": "invalidate",
+      "attr": 4
+     },
+     {
+      "id": 81726,
+      "count": 2,
+      "piece": " KV",
+      "attr": 4
+     },
+     {
+      "id": 67772,
+      "count": 2,
+      "piece": " pageable",
+      "attr": 4
+     },
+     {
+      "id": 73360,
+      "count": 1,
+      "piece": "baseline",
+      "attr": 4
+     },
+     {
+      "id": 72115,
+      "count": 1,
+      "piece": " fused",
+      "attr": 4
+     }
+    ],
+    "top_32768_65535": [
+     {
+      "id": 33341,
+      "count": 8,
+      "piece": " replay",
+      "attr": 4
+     },
+     {
+      "id": 60793,
+      "count": 7,
+      "piece": " µ",
+      "attr": 4
+     },
+     {
+      "id": 61369,
+      "count": 6,
+      "piece": " kernels",
+      "attr": 4
+     },
+     {
+      "id": 39726,
+      "count": 6,
+      "piece": " Ink",
+      "attr": 4
+     },
+     {
+      "id": 33686,
+      "count": 5,
+      "piece": "-token",
+      "attr": 4
+     },
+     {
+      "id": 57208,
+      "count": 4,
+      "piece": "`).",
+      "attr": 4
+     }
+    ]
+   }
+  },
+  {
+   "cls": "pp8192",
+   "kind": "prompt",
+   "tag": "p_pp8192_0",
+   "mode": "chat",
+   "source": "bench/prompts/corpus.txt",
+   "stats": {
+    "n": 10279,
+    "ge_65536": 184,
+    "ge_65536_pct": 1.7901,
+    "win_65536_66047": 1,
+    "win_65536_66047_pct": 0.0097,
+    "win_65536_66048": 1,
+    "win_65536_66048_pct": 0.0097,
+    "ge_66049": 183,
+    "ge_32768": 533,
+    "ge_32768_pct": 5.1853,
+    "r_32768_65535": 349,
+    "r_32768_65535_pct": 3.3953,
+    "ge_49152": 322,
+    "ge_49152_pct": 3.1326,
+    "r_49152_65535": 138,
+    "r_49152_65535_pct": 1.3425,
+    "ge_16384": 1120,
+    "ge_16384_pct": 10.896,
+    "control": 7,
+    "control_pct": 0.0681,
+    "noncontrol_rare": 177,
+    "noncontrol_rare_pct": 1.722,
+    "top_rare": [
+     {
+      "id": 159029,
+      "count": 20,
+      "piece": ".**",
+      "attr": 4
+     },
+     {
+      "id": 71093,
+      "count": 20,
+      "piece": "```",
+      "attr": 4
+     },
+     {
+      "id": 75021,
+      "count": 15,
+      "piece": ".gg",
+      "attr": 4
+     },
+     {
+      "id": 75862,
+      "count": 10,
+      "piece": " UD",
+      "attr": 4
+     },
+     {
+      "id": 81726,
+      "count": 9,
+      "piece": " KV",
+      "attr": 4
+     },
+     {
+      "id": 84209,
+      "count": 8,
+      "piece": " indexer",
+      "attr": 4
+     },
+     {
+      "id": 205931,
+      "count": 8,
+      "piece": " %)",
+      "attr": 4
+     },
+     {
+      "id": 73801,
+      "count": 7,
+      "piece": "_SPLIT",
+      "attr": 4
+     }
+    ],
+    "top_rare_noncontrol": [
+     {
+      "id": 159029,
+      "count": 20,
+      "piece": ".**",
+      "attr": 4
+     },
+     {
+      "id": 71093,
+      "count": 20,
+      "piece": "```",
+      "attr": 4
+     },
+     {
+      "id": 75021,
+      "count": 15,
+      "piece": ".gg",
+      "attr": 4
+     },
+     {
+      "id": 75862,
+      "count": 10,
+      "piece": " UD",
+      "attr": 4
+     },
+     {
+      "id": 81726,
+      "count": 9,
+      "piece": " KV",
+      "attr": 4
+     },
+     {
+      "id": 84209,
+      "count": 8,
+      "piece": " indexer",
+      "attr": 4
+     },
+     {
+      "id": 205931,
+      "count": 8,
+      "piece": " %)",
+      "attr": 4
+     },
+     {
+      "id": 73801,
+      "count": 7,
+      "piece": "_SPLIT",
+      "attr": 4
+     }
+    ],
+    "top_32768_65535": [
+     {
+      "id": 33686,
+      "count": 11,
+      "piece": "-token",
+      "attr": 4
+     },
+     {
+      "id": 54102,
+      "count": 10,
+      "piece": " greedy",
+      "attr": 4
+     },
+     {
+      "id": 43143,
+      "count": 10,
+      "piece": "`:",
+      "attr": 4
+     },
+     {
+      "id": 64700,
+      "count": 10,
+      "piece": ":**",
+      "attr": 4
+     },
+     {
+      "id": 60793,
+      "count": 9,
+      "piece": " µ",
+      "attr": 4
+     },
+     {
+      "id": 49858,
+      "count": 9,
+      "piece": "PLIT",
+      "attr": 4
+     }
+    ]
+   }
+  },
+  {
+   "cls": "pp8192",
+   "kind": "prompt",
+   "tag": "p_pp8192_1",
+   "mode": "chat",
+   "source": "bench/prompts/corpus.txt",
+   "stats": {
+    "n": 10300,
+    "ge_65536": 185,
+    "ge_65536_pct": 1.7961,
+    "win_65536_66047": 1,
+    "win_65536_66047_pct": 0.0097,
+    "win_65536_66048": 1,
+    "win_65536_66048_pct": 0.0097,
+    "ge_66049": 184,
+    "ge_32768": 533,
+    "ge_32768_pct": 5.1748,
+    "r_32768_65535": 348,
+    "r_32768_65535_pct": 3.3786,
+    "ge_49152": 323,
+    "ge_49152_pct": 3.1359,
+    "r_49152_65535": 138,
+    "r_49152_65535_pct": 1.3398,
+    "ge_16384": 1119,
+    "ge_16384_pct": 10.8641,
+    "control": 7,
+    "control_pct": 0.068,
+    "noncontrol_rare": 178,
+    "noncontrol_rare_pct": 1.7282,
+    "top_rare": [
+     {
+      "id": 159029,
+      "count": 20,
+      "piece": ".**",
+      "attr": 4
+     },
+     {
+      "id": 71093,
+      "count": 20,
+      "piece": "```",
+      "attr": 4
+     },
+     {
+      "id": 75021,
+      "count": 15,
+      "piece": ".gg",
+      "attr": 4
+     },
+     {
+      "id": 75862,
+      "count": 11,
+      "piece": " UD",
+      "attr": 4
+     },
+     {
+      "id": 81726,
+      "count": 9,
+      "piece": " KV",
+      "attr": 4
+     },
+     {
+      "id": 84209,
+      "count": 8,
+      "piece": " indexer",
+      "attr": 4
+     },
+     {
+      "id": 205931,
+      "count": 8,
+      "piece": " %)",
+      "attr": 4
+     },
+     {
+      "id": 73801,
+      "count": 7,
+      "piece": "_SPLIT",
+      "attr": 4
+     }
+    ],
+    "top_rare_noncontrol": [
+     {
+      "id": 159029,
+      "count": 20,
+      "piece": ".**",
+      "attr": 4
+     },
+     {
+      "id": 71093,
+      "count": 20,
+      "piece": "```",
+      "attr": 4
+     },
+     {
+      "id": 75021,
+      "count": 15,
+      "piece": ".gg",
+      "attr": 4
+     },
+     {
+      "id": 75862,
+      "count": 11,
+      "piece": " UD",
+      "attr": 4
+     },
+     {
+      "id": 81726,
+      "count": 9,
+      "piece": " KV",
+      "attr": 4
+     },
+     {
+      "id": 84209,
+      "count": 8,
+      "piece": " indexer",
+      "attr": 4
+     },
+     {
+      "id": 205931,
+      "count": 8,
+      "piece": " %)",
+      "attr": 4
+     },
+     {
+      "id": 73801,
+      "count": 7,
+      "piece": "_SPLIT",
+      "attr": 4
+     }
+    ],
+    "top_32768_65535": [
+     {
+      "id": 33686,
+      "count": 11,
+      "piece": "-token",
+      "attr": 4
+     },
+     {
+      "id": 54102,
+      "count": 10,
+      "piece": " greedy",
+      "attr": 4
+     },
+     {
+      "id": 43143,
+      "count": 10,
+      "piece": "`:",
+      "attr": 4
+     },
+     {
+      "id": 64700,
+      "count": 10,
+      "piece": ":**",
+      "attr": 4
+     },
+     {
+      "id": 60793,
+      "count": 9,
+      "piece": " µ",
+      "attr": 4
+     },
+     {
+      "id": 49858,
+      "count": 9,
+      "piece": "PLIT",
+      "attr": 4
+     }
+    ]
+   }
+  },
+  {
+   "cls": "code",
+   "kind": "reply",
+   "tag": "r_code0",
+   "mode": "text",
+   "source": "results/baseline.json runs[0].texts.code0",
+   "stats": {
+    "n": 480,
+    "ge_65536": 17,
+    "ge_65536_pct": 3.5417,
+    "win_65536_66047": 0,
+    "win_65536_66047_pct": 0.0,
+    "win_65536_66048": 0,
+    "win_65536_66048_pct": 0.0,
+    "ge_66049": 17,
+    "ge_32768": 41,
+    "ge_32768_pct": 8.5417,
+    "r_32768_65535": 24,
+    "r_32768_65535_pct": 5.0,
+    "ge_49152": 27,
+    "ge_49152_pct": 5.625,
+    "r_49152_65535": 10,
+    "r_49152_65535_pct": 2.0833,
+    "ge_16384": 57,
+    "ge_16384_pct": 11.875,
+    "control": 0,
+    "control_pct": 0.0,
+    "noncontrol_rare": 17,
+    "noncontrol_rare_pct": 3.5417,
+    "top_rare": [
+     {
+      "id": 84150,
+      "count": 4,
+      "piece": "_ttl",
+      "attr": 4
+     },
+     {
+      "id": 92085,
+      "count": 3,
+      "piece": "[float",
+      "attr": 4
+     },
+     {
+      "id": 71483,
+      "count": 3,
+      "piece": ".\"\"\"",
+      "attr": 4
+     },
+     {
+      "id": 70953,
+      "count": 2,
+      "piece": "-live",
+      "attr": 4
+     },
+     {
+      "id": 71093,
+      "count": 1,
+      "piece": "```",
+      "attr": 4
+     },
+     {
+      "id": 75843,
+      "count": 1,
+      "piece": " TTL",
+      "attr": 4
+     },
+     {
+      "id": 69452,
+      "count": 1,
+      "piece": "[...,",
+      "attr": 4
+     },
+     {
+      "id": 66203,
+      "count": 1,
+      "piece": "-used",
+      "attr": 4
+     }
+    ],
+    "top_rare_noncontrol": [
+     {
+      "id": 84150,
+      "count": 4,
+      "piece": "_ttl",
+      "attr": 4
+     },
+     {
+      "id": 92085,
+      "count": 3,
+      "piece": "[float",
+      "attr": 4
+     },
+     {
+      "id": 71483,
+      "count": 3,
+      "piece": ".\"\"\"",
+      "attr": 4
+     },
+     {
+      "id": 70953,
+      "count": 2,
+      "piece": "-live",
+      "attr": 4
+     },
+     {
+      "id": 71093,
+      "count": 1,
+      "piece": "```",
+      "attr": 4
+     },
+     {
+      "id": 75843,
+      "count": 1,
+      "piece": " TTL",
+      "attr": 4
+     },
+     {
+      "id": 69452,
+      "count": 1,
+      "piece": "[...,",
+      "attr": 4
+     },
+     {
+      "id": 66203,
+      "count": 1,
+      "piece": "-used",
+      "attr": 4
+     }
+    ],
+    "top_32768_65535": [
+     {
+      "id": 40889,
+      "count": 4,
+      "piece": " misses",
+      "attr": 4
+     },
+     {
+      "id": 51425,
+      "count": 3,
+      "piece": " OrderedDict",
+      "attr": 4
+     },
+     {
+      "id": 53269,
+      "count": 2,
+      "piece": "-safe",
+      "attr": 4
+     },
+     {
+      "id": 34810,
+      "count": 2,
+      "piece": "RU",
+      "attr": 4
+     },
+     {
+      "id": 45668,
+      "count": 2,
+      "piece": "-entry",
+      "attr": 4
+     },
+     {
+      "id": 51488,
+      "count": 2,
+      "piece": "[K",
+      "attr": 4
+     }
+    ]
+   },
+   "ring": {
+    "ring_hits": 8,
+    "ring_hit_pct": 1.6667,
+    "ring_hits_in_ring_after_prompt": 0,
+    "ring_hits_from_reply_repeats": 8,
+    "rare_not_in_ring_before_emit": 9,
+    "rare_not_in_ring_pct": 1.875,
+    "top_ring_hit_rare": [
+     {
+      "id": 84150,
+      "count": 3,
+      "piece": "_ttl",
+      "attr": 4
+     },
+     {
+      "id": 92085,
+      "count": 2,
+      "piece": "[float",
+      "attr": 4
+     },
+     {
+      "id": 71483,
+      "count": 2,
+      "piece": ".\"\"\"",
+      "attr": 4
+     },
+     {
+      "id": 70953,
+      "count": 1,
+      "piece": "-live",
+      "attr": 4
+     }
+    ]
+   }
+  },
+  {
+   "cls": "code",
+   "kind": "reply",
+   "tag": "r_code1",
+   "mode": "text",
+   "source": "results/baseline.json runs[0].texts.code1",
+   "stats": {
+    "n": 480,
+    "ge_65536": 4,
+    "ge_65536_pct": 0.8333,
+    "win_65536_66047": 0,
+    "win_65536_66047_pct": 0.0,
+    "win_65536_66048": 0,
+    "win_65536_66048_pct": 0.0,
+    "ge_66049": 4,
+    "ge_32768": 8,
+    "ge_32768_pct": 1.6667,
+    "r_32768_65535": 4,
+    "r_32768_65535_pct": 0.8333,
+    "ge_49152": 5,
+    "ge_49152_pct": 1.0417,
+    "r_49152_65535": 1,
+    "r_49152_65535_pct": 0.2083,
+    "ge_16384": 22,
+    "ge_16384_pct": 4.5833,
+    "control": 0,
+    "control_pct": 0.0,
+    "noncontrol_rare": 4,
+    "noncontrol_rare_pct": 0.8333,
+    "top_rare": [
+     {
+      "id": 71093,
+      "count": 1,
+      "piece": "```",
+      "attr": 4
+     },
+     {
+      "id": 86806,
+      "count": 1,
+      "piece": "lowest",
+      "attr": 4
+     },
+     {
+      "id": 67464,
+      "count": 1,
+      "piece": "isdigit",
+      "attr": 4
+     },
+     {
+      "id": 77632,
+      "count": 1,
+      "piece": "])))",
+      "attr": 4
+     }
+    ],
+    "top_rare_noncontrol": [
+     {
+      "id": 71093,
+      "count": 1,
+      "piece": "```",
+      "attr": 4
+     },
+     {
+      "id": 86806,
+      "count": 1,
+      "piece": "lowest",
+      "attr": 4
+     },
+     {
+      "id": 67464,
+      "count": 1,
+      "piece": "isdigit",
+      "attr": 4
+     },
+     {
+      "id": 77632,
+      "count": 1,
+      "piece": "])))",
+      "attr": 4
+     }
+    ],
+    "top_32768_65535": [
+     {
+      "id": 37094,
+      "count": 1,
+      "piece": "sstream",
+      "attr": 4
+     },
+     {
+      "id": 39721,
+      "count": 1,
+      "piece": "limits",
+      "attr": 4
+     },
+     {
+      "id": 57607,
+      "count": 1,
+      "piece": "iomanip",
+      "attr": 4
+     },
+     {
+      "id": 42739,
+      "count": 1,
+      "piece": "CSV",
+      "attr": 4
+     }
+    ]
+   },
+   "ring": {
+    "ring_hits": 0,
+    "ring_hit_pct": 0.0,
+    "ring_hits_in_ring_after_prompt": 0,
+    "ring_hits_from_reply_repeats": 0,
+    "rare_not_in_ring_before_emit": 4,
+    "rare_not_in_ring_pct": 0.8333,
+    "top_ring_hit_rare": []
+   }
+  },
+  {
+   "cls": "prose",
+   "kind": "reply",
+   "tag": "r_prose0",
+   "mode": "text",
+   "source": "results/baseline.json runs[0].texts.prose0",
+   "stats": {
+    "n": 420,
+    "ge_65536": 5,
+    "ge_65536_pct": 1.1905,
+    "win_65536_66047": 0,
+    "win_65536_66047_pct": 0.0,
+    "win_65536_66048": 0,
+    "win_65536_66048_pct": 0.0,
+    "ge_66049": 5,
+    "ge_32768": 23,
+    "ge_32768_pct": 5.4762,
+    "r_32768_65535": 18,
+    "r_32768_65535_pct": 4.2857,
+    "ge_49152": 13,
+    "ge_49152_pct": 3.0952,
+    "r_49152_65535": 8,
+    "r_49152_65535_pct": 1.9048,
+    "ge_16384": 56,
+    "ge_16384_pct": 13.3333,
+    "control": 0,
+    "control_pct": 0.0,
+    "noncontrol_rare": 5,
+    "noncontrol_rare_pct": 1.1905,
+    "top_rare": [
+     {
+      "id": 82507,
+      "count": 2,
+      "piece": " tidal",
+      "attr": 4
+     },
+     {
+      "id": 85993,
+      "count": 1,
+      "piece": " rotates",
+      "attr": 4
+     },
+     {
+      "id": 86657,
+      "count": 1,
+      "piece": " quieter",
+      "attr": 4
+     },
+     {
+      "id": 94394,
+      "count": 1,
+      "piece": " narrowing",
+      "attr": 4
+     }
+    ],
+    "top_rare_noncontrol": [
+     {
+      "id": 82507,
+      "count": 2,
+      "piece": " tidal",
+      "attr": 4
+     },
+     {
+      "id": 85993,
+      "count": 1,
+      "piece": " rotates",
+      "attr": 4
+     },
+     {
+      "id": 86657,
+      "count": 1,
+      "piece": " quieter",
+      "attr": 4
+     },
+     {
+      "id": 94394,
+      "count": 1,
+      "piece": " narrowing",
+      "attr": 4
+     }
+    ],
+    "top_32768_65535": [
+     {
+      "id": 51393,
+      "count": 2,
+      "piece": " oceans",
+      "attr": 4
+     },
+     {
+      "id": 36541,
+      "count": 1,
+      "piece": " Imagine",
+      "attr": 4
+     },
+     {
+      "id": 47291,
+      "count": 1,
+      "piece": " grabbing",
+      "attr": 4
+     },
+     {
+      "id": 46912,
+      "count": 1,
+      "piece": " lump",
+      "attr": 4
+     },
+     {
+      "id": 34854,
+      "count": 1,
+      "piece": " clay",
+      "attr": 4
+     },
+     {
+      "id": 40469,
+      "count": 1,
+      "piece": " stretching",
+      "attr": 4
+     }
+    ]
+   },
+   "ring": {
+    "ring_hits": 1,
+    "ring_hit_pct": 0.2381,
+    "ring_hits_in_ring_after_prompt": 0,
+    "ring_hits_from_reply_repeats": 1,
+    "rare_not_in_ring_before_emit": 4,
+    "rare_not_in_ring_pct": 0.9524,
+    "top_ring_hit_rare": [
+     {
+      "id": 82507,
+      "count": 1,
+      "piece": " tidal",
+      "attr": 4
+     }
+    ]
+   }
+  },
+  {
+   "cls": "prose",
+   "kind": "reply",
+   "tag": "r_prose1",
+   "mode": "text",
+   "source": "results/baseline.json runs[0].texts.prose1",
+   "stats": {
+    "n": 420,
+    "ge_65536": 9,
+    "ge_65536_pct": 2.1429,
+    "win_65536_66047": 0,
+    "win_65536_66047_pct": 0.0,
+    "win_65536_66048": 0,
+    "win_65536_66048_pct": 0.0,
+    "ge_66049": 9,
+    "ge_32768": 26,
+    "ge_32768_pct": 6.1905,
+    "r_32768_65535": 17,
+    "r_32768_65535_pct": 4.0476,
+    "ge_49152": 16,
+    "ge_49152_pct": 3.8095,
+    "r_49152_65535": 7,
+    "r_49152_65535_pct": 1.6667,
+    "ge_16384": 54,
+    "ge_16384_pct": 12.8571,
+    "control": 0,
+    "control_pct": 0.0,
+    "noncontrol_rare": 9,
+    "noncontrol_rare_pct": 2.1429,
+    "top_rare": [
+     {
+      "id": 88546,
+      "count": 2,
+      "piece": " handwriting",
+      "attr": 4
+     },
+     {
+      "id": 86249,
+      "count": 1,
+      "piece": " cork",
+      "attr": 4
+     },
+     {
+      "id": 86692,
+      "count": 1,
+      "piece": " defiance",
+      "attr": 4
+     },
+     {
+      "id": 67354,
+      "count": 1,
+      "piece": "-eight",
+      "attr": 4
+     },
+     {
+      "id": 67309,
+      "count": 1,
+      "piece": " Halifax",
+      "attr": 4
+     },
+     {
+      "id": 70676,
+      "count": 1,
+      "piece": " lantern",
+      "attr": 4
+     },
+     {
+      "id": 91485,
+      "count": 1,
+      "piece": "lamp",
+      "attr": 4
+     },
+     {
+      "id": 81840,
+      "count": 1,
+      "piece": "weapons",
+      "attr": 4
+     }
+    ],
+    "top_rare_noncontrol": [
+     {
+      "id": 88546,
+      "count": 2,
+      "piece": " handwriting",
+      "attr": 4
+     },
+     {
+      "id": 86249,
+      "count": 1,
+      "piece": " cork",
+      "attr": 4
+     },
+     {
+      "id": 86692,
+      "count": 1,
+      "piece": " defiance",
+      "attr": 4
+     },
+     {
+      "id": 67354,
+      "count": 1,
+      "piece": "-eight",
+      "attr": 4
+     },
+     {
+      "id": 67309,
+      "count": 1,
+      "piece": " Halifax",
+      "attr": 4
+     },
+     {
+      "id": 70676,
+      "count": 1,
+      "piece": " lantern",
+      "attr": 4
+     },
+     {
+      "id": 91485,
+      "count": 1,
+      "piece": "lamp",
+      "attr": 4
+     },
+     {
+      "id": 81840,
+      "count": 1,
+      "piece": "weapons",
+      "attr": 4
+     }
+    ],
+    "top_32768_65535": [
+     {
+      "id": 54517,
+      "count": 2,
+      "piece": " harbor",
+      "attr": 4
+     },
+     {
+      "id": 55965,
+      "count": 2,
+      "piece": "ighthouse",
+      "attr": 4
+     },
+     {
+      "id": 52173,
+      "count": 1,
+      "piece": " Bottle",
+      "attr": 4
+     },
+     {
+      "id": 40554,
+      "count": 1,
+      "piece": " tide",
+      "attr": 4
+     },
+     {
+      "id": 38453,
+      "count": 1,
+      "piece": " upward",
+      "attr": 4
+     },
+     {
+      "id": 48952,
+      "count": 1,
+      "piece": "—I",
+      "attr": 4
+     }
+    ]
+   },
+   "ring": {
+    "ring_hits": 1,
+    "ring_hit_pct": 0.2381,
+    "ring_hits_in_ring_after_prompt": 0,
+    "ring_hits_from_reply_repeats": 1,
+    "rare_not_in_ring_before_emit": 8,
+    "rare_not_in_ring_pct": 1.9048,
+    "top_ring_hit_rare": [
+     {
+      "id": 88546,
+      "count": 1,
+      "piece": " handwriting",
+      "attr": 4
+     }
+    ]
+   }
+  },
+  {
+   "cls": "edit",
+   "kind": "reply",
+   "tag": "r_edit0",
+   "mode": "text",
+   "source": "results/baseline.json runs[0].texts.edit0",
+   "stats": {
+    "n": 744,
+    "ge_65536": 23,
+    "ge_65536_pct": 3.0914,
+    "win_65536_66047": 0,
+    "win_65536_66047_pct": 0.0,
+    "win_65536_66048": 0,
+    "win_65536_66048_pct": 0.0,
+    "ge_66049": 23,
+    "ge_32768": 39,
+    "ge_32768_pct": 5.2419,
+    "r_32768_65535": 16,
+    "r_32768_65535_pct": 2.1505,
+    "ge_49152": 33,
+    "ge_49152_pct": 4.4355,
+    "r_49152_65535": 10,
+    "r_49152_65535_pct": 1.3441,
+    "ge_16384": 81,
+    "ge_16384_pct": 10.8871,
+    "control": 0,
+    "control_pct": 0.0,
+    "noncontrol_rare": 23,
+    "noncontrol_rare_pct": 3.0914,
+    "top_rare": [
+     {
+      "id": 76753,
+      "count": 8,
+      "piece": "_attempts",
+      "attr": 4
+     },
+     {
+      "id": 70938,
+      "count": 7,
+      "piece": ".jobs",
+      "attr": 4
+     },
+     {
+      "id": 71093,
+      "count": 2,
+      "piece": "```",
+      "attr": 4
+     },
+     {
+      "id": 71483,
+      "count": 2,
+      "piece": ".\"\"\"",
+      "attr": 4
+     },
+     {
+      "id": 72216,
+      "count": 1,
+      "piece": " nightly",
+      "attr": 4
+     },
+     {
+      "id": 76176,
+      "count": 1,
+      "piece": " Retry",
+      "attr": 4
+     },
+     {
+      "id": 92085,
+      "count": 1,
+      "piece": "[float",
+      "attr": 4
+     },
+     {
+      "id": 70381,
+      "count": 1,
+      "piece": "(exc",
+      "attr": 4
+     }
+    ],
+    "top_rare_noncontrol": [
+     {
+      "id": 76753,
+      "count": 8,
+      "piece": "_attempts",
+      "attr": 4
+     },
+     {
+      "id": 70938,
+      "count": 7,
+      "piece": ".jobs",
+      "attr": 4
+     },
+     {
+      "id": 71093,
+      "count": 2,
+      "piece": "```",
+      "attr": 4
+     },
+     {
+      "id": 71483,
+      "count": 2,
+      "piece": ".\"\"\"",
+      "attr": 4
+     },
+     {
+      "id": 72216,
+      "count": 1,
+      "piece": " nightly",
+      "attr": 4
+     },
+     {
+      "id": 76176,
+      "count": 1,
+      "piece": " Retry",
+      "attr": 4
+     },
+     {
+      "id": 92085,
+      "count": 1,
+      "piece": "[float",
+      "attr": 4
+     },
+     {
+      "id": 70381,
+      "count": 1,
+      "piece": "(exc",
+      "attr": 4
+     }
+    ],
+    "top_32768_65535": [
+     {
+      "id": 53152,
+      "count": 4,
+      "piece": ".handlers",
+      "attr": 4
+     },
+     {
+      "id": 51338,
+      "count": 3,
+      "piece": " Callable",
+      "attr": 4
+     },
+     {
+      "id": 58558,
+      "count": 1,
+      "piece": " retries",
+      "attr": 4
+     },
+     {
+      "id": 51372,
+      "count": 1,
+      "piece": " pathlib",
+      "attr": 4
+     },
+     {
+      "id": 39619,
+      "count": 1,
+      "piece": "=list",
+      "attr": 4
+     },
+     {
+      "id": 39324,
+      "count": 1,
+      "piece": "Jobs",
+      "attr": 4
+     }
+    ]
+   },
+   "ring": {
+    "ring_hits": 22,
+    "ring_hit_pct": 2.957,
+    "ring_hits_in_ring_after_prompt": 22,
+    "ring_hits_from_reply_repeats": 0,
+    "rare_not_in_ring_before_emit": 1,
+    "rare_not_in_ring_pct": 0.1344,
+    "top_ring_hit_rare": [
+     {
+      "id": 76753,
+      "count": 8,
+      "piece": "_attempts",
+      "attr": 4
+     },
+     {
+      "id": 70938,
+      "count": 7,
+      "piece": ".jobs",
+      "attr": 4
+     },
+     {
+      "id": 71093,
+      "count": 2,
+      "piece": "```",
+      "attr": 4
+     },
+     {
+      "id": 71483,
+      "count": 2,
+      "piece": ".\"\"\"",
+      "attr": 4
+     },
+     {
+      "id": 72216,
+      "count": 1,
+      "piece": " nightly",
+      "attr": 4
+     },
+     {
+      "id": 92085,
+      "count": 1,
+      "piece": "[float",
+      "attr": 4
+     },
+     {
+      "id": 70381,
+      "count": 1,
+      "piece": "(exc",
+      "attr": 4
+     }
+    ]
+   }
+  }
+ ],
+ "classes": {
+  "code": {
+   "prompt": {
+    "items": [
+     "p_code0",
+     "p_code1"
+    ],
+    "n": 163,
+    "ge_65536": 16,
+    "ge_65536_pct": 9.816,
+    "ge_32768": 21,
+    "ge_32768_pct": 12.8834,
+    "r_32768_65535": 5,
+    "r_32768_65535_pct": 3.0675,
+    "ge_49152": 18,
+    "ge_49152_pct": 11.0429,
+    "r_49152_65535": 2,
+    "r_49152_65535_pct": 1.227,
+    "ge_16384": 33,
+    "ge_16384_pct": 20.2454,
+    "win_65536_66047": 0,
+    "win_65536_66047_pct": 0.0,
+    "win_65536_66048": 0,
+    "win_65536_66048_pct": 0.0,
+    "control": 14,
+    "control_pct": 8.589,
+    "noncontrol_rare": 2,
+    "noncontrol_rare_pct": 1.227,
+    "ring_hits": 0,
+    "ring_hit_pct": null
+   },
+   "reply": {
+    "items": [
+     "r_code0",
+     "r_code1"
+    ],
+    "n": 960,
+    "ge_65536": 21,
+    "ge_65536_pct": 2.1875,
+    "ge_32768": 49,
+    "ge_32768_pct": 5.1042,
+    "r_32768_65535": 28,
+    "r_32768_65535_pct": 2.9167,
+    "ge_49152": 32,
+    "ge_49152_pct": 3.3333,
+    "r_49152_65535": 11,
+    "r_49152_65535_pct": 1.1458,
+    "ge_16384": 79,
+    "ge_16384_pct": 8.2292,
+    "win_65536_66047": 0,
+    "win_65536_66047_pct": 0.0,
+    "win_65536_66048": 0,
+    "win_65536_66048_pct": 0.0,
+    "control": 0,
+    "control_pct": 0.0,
+    "noncontrol_rare": 21,
+    "noncontrol_rare_pct": 2.1875,
+    "ring_hits": 8,
+    "ring_hit_pct": 0.8333
+   },
+   "combined": {
+    "items": [
+     "p_code0",
+     "p_code1",
+     "r_code0",
+     "r_code1"
+    ],
+    "n": 1123,
+    "ge_65536": 37,
+    "ge_65536_pct": 3.2947,
+    "ge_32768": 70,
+    "ge_32768_pct": 6.2333,
+    "r_32768_65535": 33,
+    "r_32768_65535_pct": 2.9386,
+    "ge_49152": 50,
+    "ge_49152_pct": 4.4524,
+    "r_49152_65535": 13,
+    "r_49152_65535_pct": 1.1576,
+    "ge_16384": 112,
+    "ge_16384_pct": 9.9733,
+    "win_65536_66047": 0,
+    "win_65536_66047_pct": 0.0,
+    "win_65536_66048": 0,
+    "win_65536_66048_pct": 0.0,
+    "control": 14,
+    "control_pct": 1.2467,
+    "noncontrol_rare": 23,
+    "noncontrol_rare_pct": 2.0481,
+    "ring_hits": 8,
+    "ring_hit_pct": 0.7124
+   },
+   "top_rare_prompt": [
+    {
+     "id": 248045,
+     "count": 6,
+     "piece": "<|im_start|>",
+     "attr": 8
+    },
+    {
+     "id": 248046,
+     "count": 4,
+     "piece": "<|im_end|>",
+     "attr": 8
+    },
+    {
+     "id": 74455,
+     "count": 2,
+     "piece": "assistant",
+     "attr": 4
+    },
+    {
+     "id": 248068,
+     "count": 2,
+     "piece": "<think>",
+     "attr": 8
+    },
+    {
+     "id": 248069,
+     "count": 2,
+     "piece": "</think>",
+     "attr": 8
+    }
+   ],
+   "top_rare_prompt_noncontrol": [
+    {
+     "id": 74455,
+     "count": 2,
+     "piece": "assistant",
+     "attr": 4
+    }
+   ],
+   "top_rare_reply": [
+    {
+     "id": 84150,
+     "count": 4,
+     "piece": "_ttl",
+     "attr": 4
+    },
+    {
+     "id": 92085,
+     "count": 3,
+     "piece": "[float",
+     "attr": 4
+    },
+    {
+     "id": 71483,
+     "count": 3,
+     "piece": ".\"\"\"",
+     "attr": 4
+    },
+    {
+     "id": 71093,
+     "count": 2,
+     "piece": "```",
+     "attr": 4
+    },
+    {
+     "id": 70953,
+     "count": 2,
+     "piece": "-live",
+     "attr": 4
+    },
+    {
+     "id": 75843,
+     "count": 1,
+     "piece": " TTL",
+     "attr": 4
+    },
+    {
+     "id": 69452,
+     "count": 1,
+     "piece": "[...,",
+     "attr": 4
+    },
+    {
+     "id": 66203,
+     "count": 1,
+     "piece": "-used",
+     "attr": 4
+    }
+   ],
+   "top_32768_65535_reply": [
+    {
+     "id": 40889,
+     "count": 4,
+     "piece": " misses",
+     "attr": 4
+    },
+    {
+     "id": 51425,
+     "count": 3,
+     "piece": " OrderedDict",
+     "attr": 4
+    },
+    {
+     "id": 53269,
+     "count": 2,
+     "piece": "-safe",
+     "attr": 4
+    },
+    {
+     "id": 34810,
+     "count": 2,
+     "piece": "RU",
+     "attr": 4
+    },
+    {
+     "id": 45668,
+     "count": 2,
+     "piece": "-entry",
+     "attr": 4
+    },
+    {
+     "id": 51488,
+     "count": 2,
+     "piece": "[K",
+     "attr": 4
+    },
+    {
+     "id": 48518,
+     "count": 2,
+     "piece": "hits",
+     "attr": 4
+    },
+    {
+     "id": 48973,
+     "count": 1,
+     "piece": " decorator",
+     "attr": 4
+    }
+   ],
+   "top_rare_combined": [
+    {
+     "id": 248045,
+     "count": 6,
+     "piece": "<|im_start|>",
+     "attr": 8
+    },
+    {
+     "id": 248046,
+     "count": 4,
+     "piece": "<|im_end|>",
+     "attr": 8
+    },
+    {
+     "id": 84150,
+     "count": 4,
+     "piece": "_ttl",
+     "attr": 4
+    },
+    {
+     "id": 92085,
+     "count": 3,
+     "piece": "[float",
+     "attr": 4
+    },
+    {
+     "id": 71483,
+     "count": 3,
+     "piece": ".\"\"\"",
+     "attr": 4
+    },
+    {
+     "id": 74455,
+     "count": 2,
+     "piece": "assistant",
+     "attr": 4
+    },
+    {
+     "id": 248068,
+     "count": 2,
+     "piece": "<think>",
+     "attr": 8
+    },
+    {
+     "id": 248069,
+     "count": 2,
+     "piece": "</think>",
+     "attr": 8
+    }
+   ]
+  },
+  "prose": {
+   "prompt": {
+    "items": [
+     "p_prose0",
+     "p_prose1"
+    ],
+    "n": 143,
+    "ge_65536": 16,
+    "ge_65536_pct": 11.1888,
+    "ge_32768": 20,
+    "ge_32768_pct": 13.986,
+    "r_32768_65535": 4,
+    "r_32768_65535_pct": 2.7972,
+    "ge_49152": 19,
+    "ge_49152_pct": 13.2867,
+    "r_49152_65535": 3,
+    "r_49152_65535_pct": 2.0979,
+    "ge_16384": 30,
+    "ge_16384_pct": 20.979,
+    "win_65536_66047": 0,
+    "win_65536_66047_pct": 0.0,
+    "win_65536_66048": 0,
+    "win_65536_66048_pct": 0.0,
+    "control": 14,
+    "control_pct": 9.7902,
+    "noncontrol_rare": 2,
+    "noncontrol_rare_pct": 1.3986,
+    "ring_hits": 0,
+    "ring_hit_pct": null
+   },
+   "reply": {
+    "items": [
+     "r_prose0",
+     "r_prose1"
+    ],
+    "n": 840,
+    "ge_65536": 14,
+    "ge_65536_pct": 1.6667,
+    "ge_32768": 49,
+    "ge_32768_pct": 5.8333,
+    "r_32768_65535": 35,
+    "r_32768_65535_pct": 4.1667,
+    "ge_49152": 29,
+    "ge_49152_pct": 3.4524,
+    "r_49152_65535": 15,
+    "r_49152_65535_pct": 1.7857,
+    "ge_16384": 110,
+    "ge_16384_pct": 13.0952,
+    "win_65536_66047": 0,
+    "win_65536_66047_pct": 0.0,
+    "win_65536_66048": 0,
+    "win_65536_66048_pct": 0.0,
+    "control": 0,
+    "control_pct": 0.0,
+    "noncontrol_rare": 14,
+    "noncontrol_rare_pct": 1.6667,
+    "ring_hits": 2,
+    "ring_hit_pct": 0.2381
+   },
+   "combined": {
+    "items": [
+     "p_prose0",
+     "p_prose1",
+     "r_prose0",
+     "r_prose1"
+    ],
+    "n": 983,
+    "ge_65536": 30,
+    "ge_65536_pct": 3.0519,
+    "ge_32768": 69,
+    "ge_32768_pct": 7.0193,
+    "r_32768_65535": 39,
+    "r_32768_65535_pct": 3.9674,
+    "ge_49152": 48,
+    "ge_49152_pct": 4.883,
+    "r_49152_65535": 18,
+    "r_49152_65535_pct": 1.8311,
+    "ge_16384": 140,
+    "ge_16384_pct": 14.2421,
+    "win_65536_66047": 0,
+    "win_65536_66047_pct": 0.0,
+    "win_65536_66048": 0,
+    "win_65536_66048_pct": 0.0,
+    "control": 14,
+    "control_pct": 1.4242,
+    "noncontrol_rare": 16,
+    "noncontrol_rare_pct": 1.6277,
+    "ring_hits": 2,
+    "ring_hit_pct": 0.2035
+   },
+   "top_rare_prompt": [
+    {
+     "id": 248045,
+     "count": 6,
+     "piece": "<|im_start|>",
+     "attr": 8
+    },
+    {
+     "id": 248046,
+     "count": 4,
+     "piece": "<|im_end|>",
+     "attr": 8
+    },
+    {
+     "id": 74455,
+     "count": 2,
+     "piece": "assistant",
+     "attr": 4
+    },
+    {
+     "id": 248068,
+     "count": 2,
+     "piece": "<think>",
+     "attr": 8
+    },
+    {
+     "id": 248069,
+     "count": 2,
+     "piece": "</think>",
+     "attr": 8
+    }
+   ],
+   "top_rare_prompt_noncontrol": [
+    {
+     "id": 74455,
+     "count": 2,
+     "piece": "assistant",
+     "attr": 4
+    }
+   ],
+   "top_rare_reply": [
+    {
+     "id": 82507,
+     "count": 2,
+     "piece": " tidal",
+     "attr": 4
+    },
+    {
+     "id": 88546,
+     "count": 2,
+     "piece": " handwriting",
+     "attr": 4
+    },
+    {
+     "id": 85993,
+     "count": 1,
+     "piece": " rotates",
+     "attr": 4
+    },
+    {
+     "id": 86657,
+     "count": 1,
+     "piece": " quieter",
+     "attr": 4
+    },
+    {
+     "id": 94394,
+     "count": 1,
+     "piece": " narrowing",
+     "attr": 4
+    },
+    {
+     "id": 86249,
+     "count": 1,
+     "piece": " cork",
+     "attr": 4
+    },
+    {
+     "id": 86692,
+     "count": 1,
+     "piece": " defiance",
+     "attr": 4
+    },
+    {
+     "id": 67354,
+     "count": 1,
+     "piece": "-eight",
+     "attr": 4
+    }
+   ],
+   "top_32768_65535_reply": [
+    {
+     "id": 51393,
+     "count": 2,
+     "piece": " oceans",
+     "attr": 4
+    },
+    {
+     "id": 40554,
+     "count": 2,
+     "piece": " tide",
+     "attr": 4
+    },
+    {
+     "id": 54517,
+     "count": 2,
+     "piece": " harbor",
+     "attr": 4
+    },
+    {
+     "id": 55965,
+     "count": 2,
+     "piece": "ighthouse",
+     "attr": 4
+    },
+    {
+     "id": 36541,
+     "count": 1,
+     "piece": " Imagine",
+     "attr": 4
+    },
+    {
+     "id": 47291,
+     "count": 1,
+     "piece": " grabbing",
+     "attr": 4
+    },
+    {
+     "id": 46912,
+     "count": 1,
+     "piece": " lump",
+     "attr": 4
+    },
+    {
+     "id": 34854,
+     "count": 1,
+     "piece": " clay",
+     "attr": 4
+    }
+   ],
+   "top_rare_combined": [
+    {
+     "id": 248045,
+     "count": 6,
+     "piece": "<|im_start|>",
+     "attr": 8
+    },
+    {
+     "id": 248046,
+     "count": 4,
+     "piece": "<|im_end|>",
+     "attr": 8
+    },
+    {
+     "id": 74455,
+     "count": 2,
+     "piece": "assistant",
+     "attr": 4
+    },
+    {
+     "id": 248068,
+     "count": 2,
+     "piece": "<think>",
+     "attr": 8
+    },
+    {
+     "id": 248069,
+     "count": 2,
+     "piece": "</think>",
+     "attr": 8
+    },
+    {
+     "id": 82507,
+     "count": 2,
+     "piece": " tidal",
+     "attr": 4
+    },
+    {
+     "id": 88546,
+     "count": 2,
+     "piece": " handwriting",
+     "attr": 4
+    },
+    {
+     "id": 85993,
+     "count": 1,
+     "piece": " rotates",
+     "attr": 4
+    }
+   ]
+  },
+  "edit": {
+   "prompt": {
+    "items": [
+     "p_edit0"
+    ],
+    "n": 792,
+    "ge_65536": 29,
+    "ge_65536_pct": 3.6616,
+    "ge_32768": 46,
+    "ge_32768_pct": 5.8081,
+    "r_32768_65535": 17,
+    "r_32768_65535_pct": 2.1465,
+    "ge_49152": 40,
+    "ge_49152_pct": 5.0505,
+    "r_49152_65535": 11,
+    "r_49152_65535_pct": 1.3889,
+    "ge_16384": 90,
+    "ge_16384_pct": 11.3636,
+    "win_65536_66047": 0,
+    "win_65536_66047_pct": 0.0,
+    "win_65536_66048": 0,
+    "win_65536_66048_pct": 0.0,
+    "control": 7,
+    "control_pct": 0.8838,
+    "noncontrol_rare": 22,
+    "noncontrol_rare_pct": 2.7778,
+    "ring_hits": 0,
+    "ring_hit_pct": null
+   },
+   "reply": {
+    "items": [
+     "r_edit0"
+    ],
+    "n": 744,
+    "ge_65536": 23,
+    "ge_65536_pct": 3.0914,
+    "ge_32768": 39,
+    "ge_32768_pct": 5.2419,
+    "r_32768_65535": 16,
+    "r_32768_65535_pct": 2.1505,
+    "ge_49152": 33,
+    "ge_49152_pct": 4.4355,
+    "r_49152_65535": 10,
+    "r_49152_65535_pct": 1.3441,
+    "ge_16384": 81,
+    "ge_16384_pct": 10.8871,
+    "win_65536_66047": 0,
+    "win_65536_66047_pct": 0.0,
+    "win_65536_66048": 0,
+    "win_65536_66048_pct": 0.0,
+    "control": 0,
+    "control_pct": 0.0,
+    "noncontrol_rare": 23,
+    "noncontrol_rare_pct": 3.0914,
+    "ring_hits": 22,
+    "ring_hit_pct": 2.957
+   },
+   "combined": {
+    "items": [
+     "p_edit0",
+     "r_edit0"
+    ],
+    "n": 1536,
+    "ge_65536": 52,
+    "ge_65536_pct": 3.3854,
+    "ge_32768": 85,
+    "ge_32768_pct": 5.5339,
+    "r_32768_65535": 33,
+    "r_32768_65535_pct": 2.1484,
+    "ge_49152": 73,
+    "ge_49152_pct": 4.7526,
+    "r_49152_65535": 21,
+    "r_49152_65535_pct": 1.3672,
+    "ge_16384": 171,
+    "ge_16384_pct": 11.1328,
+    "win_65536_66047": 0,
+    "win_65536_66047_pct": 0.0,
+    "win_65536_66048": 0,
+    "win_65536_66048_pct": 0.0,
+    "control": 7,
+    "control_pct": 0.4557,
+    "noncontrol_rare": 45,
+    "noncontrol_rare_pct": 2.9297,
+    "ring_hits": 22,
+    "ring_hit_pct": 1.4323
+   },
+   "top_rare_prompt": [
+    {
+     "id": 76753,
+     "count": 7,
+     "piece": "_attempts",
+     "attr": 4
+    },
+    {
+     "id": 70938,
+     "count": 6,
+     "piece": ".jobs",
+     "attr": 4
+    },
+    {
+     "id": 248045,
+     "count": 3,
+     "piece": "<|im_start|>",
+     "attr": 8
+    },
+    {
+     "id": 248046,
+     "count": 2,
+     "piece": "<|im_end|>",
+     "attr": 8
+    },
+    {
+     "id": 71093,
+     "count": 2,
+     "piece": "```",
+     "attr": 4
+    },
+    {
+     "id": 71483,
+     "count": 2,
+     "piece": ".\"\"\"",
+     "attr": 4
+    },
+    {
+     "id": 72216,
+     "count": 1,
+     "piece": " nightly",
+     "attr": 4
+    },
+    {
+     "id": 92085,
+     "count": 1,
+     "piece": "[float",
+     "attr": 4
+    }
+   ],
+   "top_rare_prompt_noncontrol": [
+    {
+     "id": 76753,
+     "count": 7,
+     "piece": "_attempts",
+     "attr": 4
+    },
+    {
+     "id": 70938,
+     "count": 6,
+     "piece": ".jobs",
+     "attr": 4
+    },
+    {
+     "id": 71093,
+     "count": 2,
+     "piece": "```",
+     "attr": 4
+    },
+    {
+     "id": 71483,
+     "count": 2,
+     "piece": ".\"\"\"",
+     "attr": 4
+    },
+    {
+     "id": 72216,
+     "count": 1,
+     "piece": " nightly",
+     "attr": 4
+    },
+    {
+     "id": 92085,
+     "count": 1,
+     "piece": "[float",
+     "attr": 4
+    },
+    {
+     "id": 70381,
+     "count": 1,
+     "piece": "(exc",
+     "attr": 4
+    },
+    {
+     "id": 85703,
+     "count": 1,
+     "piece": "Rename",
+     "attr": 4
+    }
+   ],
+   "top_rare_reply": [
+    {
+     "id": 76753,
+     "count": 8,
+     "piece": "_attempts",
+     "attr": 4
+    },
+    {
+     "id": 70938,
+     "count": 7,
+     "piece": ".jobs",
+     "attr": 4
+    },
+    {
+     "id": 71093,
+     "count": 2,
+     "piece": "```",
+     "attr": 4
+    },
+    {
+     "id": 71483,
+     "count": 2,
+     "piece": ".\"\"\"",
+     "attr": 4
+    },
+    {
+     "id": 72216,
+     "count": 1,
+     "piece": " nightly",
+     "attr": 4
+    },
+    {
+     "id": 76176,
+     "count": 1,
+     "piece": " Retry",
+     "attr": 4
+    },
+    {
+     "id": 92085,
+     "count": 1,
+     "piece": "[float",
+     "attr": 4
+    },
+    {
+     "id": 70381,
+     "count": 1,
+     "piece": "(exc",
+     "attr": 4
+    }
+   ],
+   "top_32768_65535_reply": [
+    {
+     "id": 53152,
+     "count": 4,
+     "piece": ".handlers",
+     "attr": 4
+    },
+    {
+     "id": 51338,
+     "count": 3,
+     "piece": " Callable",
+     "attr": 4
+    },
+    {
+     "id": 58558,
+     "count": 1,
+     "piece": " retries",
+     "attr": 4
+    },
+    {
+     "id": 51372,
+     "count": 1,
+     "piece": " pathlib",
+     "attr": 4
+    },
+    {
+     "id": 39619,
+     "count": 1,
+     "piece": "=list",
+     "attr": 4
+    },
+    {
+     "id": 39324,
+     "count": 1,
+     "piece": "Jobs",
+     "attr": 4
+    },
+    {
+     "id": 45369,
+     "count": 1,
+     "piece": " waits",
+     "attr": 4
+    },
+    {
+     "id": 37943,
+     "count": 1,
+     "piece": "=name",
+     "attr": 4
+    }
+   ],
+   "top_rare_combined": [
+    {
+     "id": 76753,
+     "count": 15,
+     "piece": "_attempts",
+     "attr": 4
+    },
+    {
+     "id": 70938,
+     "count": 13,
+     "piece": ".jobs",
+     "attr": 4
+    },
+    {
+     "id": 71093,
+     "count": 4,
+     "piece": "```",
+     "attr": 4
+    },
+    {
+     "id": 71483,
+     "count": 4,
+     "piece": ".\"\"\"",
+     "attr": 4
+    },
+    {
+     "id": 248045,
+     "count": 3,
+     "piece": "<|im_start|>",
+     "attr": 8
+    },
+    {
+     "id": 248046,
+     "count": 2,
+     "piece": "<|im_end|>",
+     "attr": 8
+    },
+    {
+     "id": 72216,
+     "count": 2,
+     "piece": " nightly",
+     "attr": 4
+    },
+    {
+     "id": 92085,
+     "count": 2,
+     "piece": "[float",
+     "attr": 4
+    }
+   ]
+  },
+  "plain": {
+   "prompt": {
+    "items": [
+     "p_plain"
+    ],
+    "n": 11607,
+    "ge_65536": 166,
+    "ge_65536_pct": 1.4302,
+    "ge_32768": 514,
+    "ge_32768_pct": 4.4284,
+    "r_32768_65535": 348,
+    "r_32768_65535_pct": 2.9982,
+    "ge_49152": 319,
+    "ge_49152_pct": 2.7483,
+    "r_49152_65535": 153,
+    "r_49152_65535_pct": 1.3182,
+    "ge_16384": 1060,
+    "ge_16384_pct": 9.1324,
+    "win_65536_66047": 3,
+    "win_65536_66047_pct": 0.0258,
+    "win_65536_66048": 3,
+    "win_65536_66048_pct": 0.0258,
+    "control": 0,
+    "control_pct": 0.0,
+    "noncontrol_rare": 166,
+    "noncontrol_rare_pct": 1.4302,
+    "ring_hits": 0,
+    "ring_hit_pct": null
+   },
+   "reply": {
+    "items": [],
+    "n": 0,
+    "ge_65536": 0,
+    "ge_65536_pct": null,
+    "win_65536_66047": 0,
+    "win_65536_66047_pct": null,
+    "win_65536_66048": 0,
+    "win_65536_66048_pct": null,
+    "control": 0,
+    "control_pct": null,
+    "noncontrol_rare": 0,
+    "noncontrol_rare_pct": null,
+    "ring_hits": null,
+    "ring_hit_pct": null
+   },
+   "combined": {
+    "items": [
+     "p_plain"
+    ],
+    "n": 11607,
+    "ge_65536": 166,
+    "ge_65536_pct": 1.4302,
+    "ge_32768": 514,
+    "ge_32768_pct": 4.4284,
+    "r_32768_65535": 348,
+    "r_32768_65535_pct": 2.9982,
+    "ge_49152": 319,
+    "ge_49152_pct": 2.7483,
+    "r_49152_65535": 153,
+    "r_49152_65535_pct": 1.3182,
+    "ge_16384": 1060,
+    "ge_16384_pct": 9.1324,
+    "win_65536_66047": 3,
+    "win_65536_66047_pct": 0.0258,
+    "win_65536_66048": 3,
+    "win_65536_66048_pct": 0.0258,
+    "control": 0,
+    "control_pct": 0.0,
+    "noncontrol_rare": 166,
+    "noncontrol_rare_pct": 1.4302,
+    "ring_hits": 0,
+    "ring_hit_pct": null
+   },
+   "top_rare_prompt": [
+    {
+     "id": 159029,
+     "count": 16,
+     "piece": ".**",
+     "attr": 4
+    },
+    {
+     "id": 71093,
+     "count": 16,
+     "piece": "```",
+     "attr": 4
+    },
+    {
+     "id": 81726,
+     "count": 9,
+     "piece": " KV",
+     "attr": 4
+    },
+    {
+     "id": 75862,
+     "count": 8,
+     "piece": " UD",
+     "attr": 4
+    },
+    {
+     "id": 205931,
+     "count": 8,
+     "piece": " %)",
+     "attr": 4
+    },
+    {
+     "id": 75021,
+     "count": 7,
+     "piece": ".gg",
+     "attr": 4
+    },
+    {
+     "id": 73801,
+     "count": 7,
+     "piece": "_SPLIT",
+     "attr": 4
+    },
+    {
+     "id": 84209,
+     "count": 6,
+     "piece": " indexer",
+     "attr": 4
+    },
+    {
+     "id": 90999,
+     "count": 6,
+     "piece": "Ctl",
+     "attr": 4
+    },
+    {
+     "id": 79268,
+     "count": 6,
+     "piece": "_ng",
+     "attr": 4
+    }
+   ],
+   "top_32768_65535_reply": []
+  },
+  "pp512": {
+   "prompt": {
+    "items": [
+     "p_pp512_0",
+     "p_pp512_1",
+     "p_pp512_2",
+     "p_pp512_3"
+    ],
+    "n": 2527,
+    "ge_65536": 69,
+    "ge_65536_pct": 2.7305,
+    "ge_32768": 186,
+    "ge_32768_pct": 7.3605,
+    "r_32768_65535": 117,
+    "r_32768_65535_pct": 4.63,
+    "ge_49152": 124,
+    "ge_49152_pct": 4.907,
+    "r_49152_65535": 55,
+    "r_49152_65535_pct": 2.1765,
+    "ge_16384": 326,
+    "ge_16384_pct": 12.9007,
+    "win_65536_66047": 0,
+    "win_65536_66047_pct": 0.0,
+    "win_65536_66048": 0,
+    "win_65536_66048_pct": 0.0,
+    "control": 28,
+    "control_pct": 1.108,
+    "noncontrol_rare": 41,
+    "noncontrol_rare_pct": 1.6225,
+    "ring_hits": 0,
+    "ring_hit_pct": null
+   },
+   "top_rare_prompt": [
+    {
+     "id": 248045,
+     "count": 12,
+     "piece": "<|im_start|>",
+     "attr": 8
+    },
+    {
+     "id": 159029,
+     "count": 12,
+     "piece": ".**",
+     "attr": 4
+    },
+    {
+     "id": 248046,
+     "count": 8,
+     "piece": "<|im_end|>",
+     "attr": 8
+    },
+    {
+     "id": 94450,
+     "count": 8,
+     "piece": " ROC",
+     "attr": 4
+    },
+    {
+     "id": 73360,
+     "count": 4,
+     "piece": "baseline",
+     "attr": 4
+    },
+    {
+     "id": 72115,
+     "count": 4,
+     "piece": " fused",
+     "attr": 4
+    },
+    {
+     "id": 75225,
+     "count": 4,
+     "piece": " Putting",
+     "attr": 4
+    },
+    {
+     "id": 77237,
+     "count": 4,
+     "piece": " rms",
+     "attr": 4
+    }
+   ],
+   "top_rare_prompt_noncontrol": [
+    {
+     "id": 159029,
+     "count": 12,
+     "piece": ".**",
+     "attr": 4
+    },
+    {
+     "id": 94450,
+     "count": 8,
+     "piece": " ROC",
+     "attr": 4
+    },
+    {
+     "id": 73360,
+     "count": 4,
+     "piece": "baseline",
+     "attr": 4
+    },
+    {
+     "id": 72115,
+     "count": 4,
+     "piece": " fused",
+     "attr": 4
+    },
+    {
+     "id": 75225,
+     "count": 4,
+     "piece": " Putting",
+     "attr": 4
+    },
+    {
+     "id": 77237,
+     "count": 4,
+     "piece": " rms",
+     "attr": 4
+    },
+    {
+     "id": 74455,
+     "count": 4,
+     "piece": "assistant",
+     "attr": 4
+    },
+    {
+     "id": 77771,
+     "count": 1,
+     "piece": "Instantiate",
+     "attr": 4
+    }
+   ]
+  },
+  "pp2048": {
+   "prompt": {
+    "items": [
+     "p_pp2048_0",
+     "p_pp2048_1",
+     "p_pp2048_2",
+     "p_pp2048_3"
+    ],
+    "n": 8666,
+    "ge_65536": 176,
+    "ge_65536_pct": 2.0309,
+    "ge_32768": 548,
+    "ge_32768_pct": 6.3236,
+    "r_32768_65535": 372,
+    "r_32768_65535_pct": 4.2926,
+    "ge_49152": 322,
+    "ge_49152_pct": 3.7157,
+    "r_49152_65535": 146,
+    "r_49152_65535_pct": 1.6847,
+    "ge_16384": 979,
+    "ge_16384_pct": 11.297,
+    "win_65536_66047": 0,
+    "win_65536_66047_pct": 0.0,
+    "win_65536_66048": 0,
+    "win_65536_66048_pct": 0.0,
+    "control": 28,
+    "control_pct": 0.3231,
+    "noncontrol_rare": 148,
+    "noncontrol_rare_pct": 1.7078,
+    "ring_hits": 0,
+    "ring_hit_pct": null
+   },
+   "top_rare_prompt": [
+    {
+     "id": 159029,
+     "count": 56,
+     "piece": ".**",
+     "attr": 4
+    },
+    {
+     "id": 248045,
+     "count": 12,
+     "piece": "<|im_start|>",
+     "attr": 8
+    },
+    {
+     "id": 94450,
+     "count": 12,
+     "piece": " ROC",
+     "attr": 4
+    },
+    {
+     "id": 248046,
+     "count": 8,
+     "piece": "<|im_end|>",
+     "attr": 8
+    },
+    {
+     "id": 71093,
+     "count": 8,
+     "piece": "```",
+     "attr": 4
+    },
+    {
+     "id": 87710,
+     "count": 8,
+     "piece": "invalidate",
+     "attr": 4
+    },
+    {
+     "id": 81726,
+     "count": 8,
+     "piece": " KV",
+     "attr": 4
+    },
+    {
+     "id": 67772,
+     "count": 8,
+     "piece": " pageable",
+     "attr": 4
+    }
+   ],
+   "top_rare_prompt_noncontrol": [
+    {
+     "id": 159029,
+     "count": 56,
+     "piece": ".**",
+     "attr": 4
+    },
+    {
+     "id": 94450,
+     "count": 12,
+     "piece": " ROC",
+     "attr": 4
+    },
+    {
+     "id": 71093,
+     "count": 8,
+     "piece": "```",
+     "attr": 4
+    },
+    {
+     "id": 87710,
+     "count": 8,
+     "piece": "invalidate",
+     "attr": 4
+    },
+    {
+     "id": 81726,
+     "count": 8,
+     "piece": " KV",
+     "attr": 4
+    },
+    {
+     "id": 67772,
+     "count": 8,
+     "piece": " pageable",
+     "attr": 4
+    },
+    {
+     "id": 73360,
+     "count": 4,
+     "piece": "baseline",
+     "attr": 4
+    },
+    {
+     "id": 72115,
+     "count": 4,
+     "piece": " fused",
+     "attr": 4
+    }
+   ]
+  },
+  "pp8192": {
+   "prompt": {
+    "items": [
+     "p_pp8192_0",
+     "p_pp8192_1"
+    ],
+    "n": 20579,
+    "ge_65536": 369,
+    "ge_65536_pct": 1.7931,
+    "ge_32768": 1066,
+    "ge_32768_pct": 5.18,
+    "r_32768_65535": 697,
+    "r_32768_65535_pct": 3.3869,
+    "ge_49152": 645,
+    "ge_49152_pct": 3.1343,
+    "r_49152_65535": 276,
+    "r_49152_65535_pct": 1.3412,
+    "ge_16384": 2239,
+    "ge_16384_pct": 10.88,
+    "win_65536_66047": 2,
+    "win_65536_66047_pct": 0.0097,
+    "win_65536_66048": 2,
+    "win_65536_66048_pct": 0.0097,
+    "control": 14,
+    "control_pct": 0.068,
+    "noncontrol_rare": 355,
+    "noncontrol_rare_pct": 1.7251,
+    "ring_hits": 0,
+    "ring_hit_pct": null
+   },
+   "top_rare_prompt": [
+    {
+     "id": 159029,
+     "count": 40,
+     "piece": ".**",
+     "attr": 4
+    },
+    {
+     "id": 71093,
+     "count": 40,
+     "piece": "```",
+     "attr": 4
+    },
+    {
+     "id": 75021,
+     "count": 30,
+     "piece": ".gg",
+     "attr": 4
+    },
+    {
+     "id": 75862,
+     "count": 21,
+     "piece": " UD",
+     "attr": 4
+    },
+    {
+     "id": 81726,
+     "count": 18,
+     "piece": " KV",
+     "attr": 4
+    },
+    {
+     "id": 84209,
+     "count": 16,
+     "piece": " indexer",
+     "attr": 4
+    },
+    {
+     "id": 205931,
+     "count": 16,
+     "piece": " %)",
+     "attr": 4
+    },
+    {
+     "id": 73801,
+     "count": 14,
+     "piece": "_SPLIT",
+     "attr": 4
+    }
+   ],
+   "top_rare_prompt_noncontrol": [
+    {
+     "id": 159029,
+     "count": 40,
+     "piece": ".**",
+     "attr": 4
+    },
+    {
+     "id": 71093,
+     "count": 40,
+     "piece": "```",
+     "attr": 4
+    },
+    {
+     "id": 75021,
+     "count": 30,
+     "piece": ".gg",
+     "attr": 4
+    },
+    {
+     "id": 75862,
+     "count": 21,
+     "piece": " UD",
+     "attr": 4
+    },
+    {
+     "id": 81726,
+     "count": 18,
+     "piece": " KV",
+     "attr": 4
+    },
+    {
+     "id": 84209,
+     "count": 16,
+     "piece": " indexer",
+     "attr": 4
+    },
+    {
+     "id": 205931,
+     "count": 16,
+     "piece": " %)",
+     "attr": 4
+    },
+    {
+     "id": 73801,
+     "count": 14,
+     "piece": "_SPLIT",
+     "attr": 4
+    }
+   ]
+  }
+ },
+ "upper_bounds": {
+  "ring": {
+   "per_metric": {
+    "code": {
+     "mode": "ring",
+     "baseline_metric": 248.4,
+     "upper_metric": 256.556,
+     "upper_gain_pct": 3.283,
+     "requests": [
+      {
+       "prompt": "code0",
+       "rep": 0,
+       "cycles": 123,
+       "rate": 224.6,
+       "R": 17,
+       "R_effective": 8,
+       "upper_rate": 240.22,
+       "upper_gain_pct": 6.957
+      },
+      {
+       "prompt": "code0",
+       "rep": 1,
+       "cycles": 121,
+       "rate": 230.4,
+       "R": 17,
+       "R_effective": 8,
+       "upper_rate": 246.71,
+       "upper_gain_pct": 7.08
+      },
+      {
+       "prompt": "code0",
+       "rep": 2,
+       "cycles": 121,
+       "rate": 228.2,
+       "R": 17,
+       "R_effective": 8,
+       "upper_rate": 244.36,
+       "upper_gain_pct": 7.08
+      },
+      {
+       "prompt": "code1",
+       "rep": 0,
+       "cycles": 95,
+       "rate": 267.3,
+       "R": 4,
+       "R_effective": 0,
+       "upper_rate": 267.3,
+       "upper_gain_pct": 0.0
+      },
+      {
+       "prompt": "code1",
+       "rep": 1,
+       "cycles": 95,
+       "rate": 267.5,
+       "R": 4,
+       "R_effective": 0,
+       "upper_rate": 267.5,
+       "upper_gain_pct": 0.0
+      },
+      {
+       "prompt": "code1",
+       "rep": 2,
+       "cycles": 95,
+       "rate": 266.4,
+       "R": 4,
+       "R_effective": 0,
+       "upper_rate": 266.4,
+       "upper_gain_pct": 0.0
+      }
+     ]
+    },
+    "prose": {
+     "mode": "ring",
+     "baseline_metric": 151.85,
+     "upper_metric": 152.616,
+     "upper_gain_pct": 0.504,
+     "requests": [
+      {
+       "prompt": "prose0",
+       "rep": 0,
+       "cycles": 177,
+       "rate": 165.2,
+       "R": 5,
+       "R_effective": 1,
+       "upper_rate": 166.14,
+       "upper_gain_pct": 0.568
+      },
+      {
+       "prompt": "prose0",
+       "rep": 1,
+       "cycles": 177,
+       "rate": 164.4,
+       "R": 5,
+       "R_effective": 1,
+       "upper_rate": 165.33,
+       "upper_gain_pct": 0.568
+      },
+      {
+       "prompt": "prose0",
+       "rep": 2,
+       "cycles": 177,
+       "rate": 165.7,
+       "R": 5,
+       "R_effective": 1,
+       "upper_rate": 166.64,
+       "upper_gain_pct": 0.568
+      },
+      {
+       "prompt": "prose1",
+       "rep": 0,
+       "cycles": 234,
+       "rate": 139.3,
+       "R": 9,
+       "R_effective": 1,
+       "upper_rate": 139.9,
+       "upper_gain_pct": 0.429
+      },
+      {
+       "prompt": "prose1",
+       "rep": 1,
+       "cycles": 234,
+       "rate": 139.1,
+       "R": 9,
+       "R_effective": 1,
+       "upper_rate": 139.7,
+       "upper_gain_pct": 0.429
+      },
+      {
+       "prompt": "prose1",
+       "rep": 2,
+       "cycles": 234,
+       "rate": 139.2,
+       "R": 9,
+       "R_effective": 1,
+       "upper_rate": 139.8,
+       "upper_gain_pct": 0.429
+      }
+     ]
+    },
+    "edit": {
+     "mode": "ring",
+     "baseline_metric": 442.1,
+     "upper_metric": 442.1,
+     "upper_gain_pct": 0.0,
+     "requests": [
+      {
+       "prompt": "edit0",
+       "rep": 0,
+       "cycles": 58,
+       "rate": 434.4,
+       "R": 23,
+       "R_effective": 0,
+       "upper_rate": 434.4,
+       "upper_gain_pct": 0.0
+      },
+      {
+       "prompt": "edit0",
+       "rep": 1,
+       "cycles": 57,
+       "rate": 442.1,
+       "R": 23,
+       "R_effective": 0,
+       "upper_rate": 442.1,
+       "upper_gain_pct": 0.0
+      },
+      {
+       "prompt": "edit0",
+       "rep": 2,
+       "cycles": 57,
+       "rate": 445.4,
+       "R": 23,
+       "R_effective": 0,
+       "upper_rate": 445.4,
+       "upper_gain_pct": 0.0
+      }
+     ]
+    }
+   },
+   "score_upper_pct": 0.724,
+   "weights": {
+    "code": 0.2,
+    "prose": 0.15,
+    "edit": 0.05
+   }
+  },
+  "all_rare": {
+   "per_metric": {
+    "code": {
+     "mode": "all_rare",
+     "baseline_metric": 248.4,
+     "upper_metric": 273.086,
+     "upper_gain_pct": 9.938,
+     "requests": [
+      {
+       "prompt": "code0",
+       "rep": 0,
+       "cycles": 123,
+       "rate": 224.6,
+       "R": 17,
+       "R_effective": 17,
+       "upper_rate": 260.62,
+       "upper_gain_pct": 16.038
+      },
+      {
+       "prompt": "code0",
+       "rep": 1,
+       "cycles": 121,
+       "rate": 230.4,
+       "R": 17,
+       "R_effective": 17,
+       "upper_rate": 268.06,
+       "upper_gain_pct": 16.346
+      },
+      {
+       "prompt": "code0",
+       "rep": 2,
+       "cycles": 121,
+       "rate": 228.2,
+       "R": 17,
+       "R_effective": 17,
+       "upper_rate": 265.5,
+       "upper_gain_pct": 16.346
+      },
+      {
+       "prompt": "code1",
+       "rep": 0,
+       "cycles": 95,
+       "rate": 267.3,
+       "R": 4,
+       "R_effective": 4,
+       "upper_rate": 279.05,
+       "upper_gain_pct": 4.396
+      },
+      {
+       "prompt": "code1",
+       "rep": 1,
+       "cycles": 95,
+       "rate": 267.5,
+       "R": 4,
+       "R_effective": 4,
+       "upper_rate": 279.26,
+       "upper_gain_pct": 4.396
+      },
+      {
+       "prompt": "code1",
+       "rep": 2,
+       "cycles": 95,
+       "rate": 266.4,
+       "R": 4,
+       "R_effective": 4,
+       "upper_rate": 278.11,
+       "upper_gain_pct": 4.396
+      }
+     ]
+    },
+    "prose": {
+     "mode": "all_rare",
+     "baseline_metric": 151.85,
+     "upper_metric": 157.026,
+     "upper_gain_pct": 3.408,
+     "requests": [
+      {
+       "prompt": "prose0",
+       "rep": 0,
+       "cycles": 177,
+       "rate": 165.2,
+       "R": 5,
+       "R_effective": 5,
+       "upper_rate": 170.0,
+       "upper_gain_pct": 2.907
+      },
+      {
+       "prompt": "prose0",
+       "rep": 1,
+       "cycles": 177,
+       "rate": 164.4,
+       "R": 5,
+       "R_effective": 5,
+       "upper_rate": 169.18,
+       "upper_gain_pct": 2.907
+      },
+      {
+       "prompt": "prose0",
+       "rep": 2,
+       "cycles": 177,
+       "rate": 165.7,
+       "R": 5,
+       "R_effective": 5,
+       "upper_rate": 170.52,
+       "upper_gain_pct": 2.907
+      },
+      {
+       "prompt": "prose1",
+       "rep": 0,
+       "cycles": 234,
+       "rate": 139.3,
+       "R": 9,
+       "R_effective": 9,
+       "upper_rate": 144.87,
+       "upper_gain_pct": 4.0
+      },
+      {
+       "prompt": "prose1",
+       "rep": 1,
+       "cycles": 234,
+       "rate": 139.1,
+       "R": 9,
+       "R_effective": 9,
+       "upper_rate": 144.66,
+       "upper_gain_pct": 4.0
+      },
+      {
+       "prompt": "prose1",
+       "rep": 2,
+       "cycles": 234,
+       "rate": 139.2,
+       "R": 9,
+       "R_effective": 9,
+       "upper_rate": 144.77,
+       "upper_gain_pct": 4.0
+      }
+     ]
+    },
+    "edit": {
+     "mode": "all_rare",
+     "baseline_metric": 442.1,
+     "upper_metric": 442.1,
+     "upper_gain_pct": 0.0,
+     "requests": [
+      {
+       "prompt": "edit0",
+       "rep": 0,
+       "cycles": 58,
+       "rate": 434.4,
+       "R": 23,
+       "R_effective": 0,
+       "upper_rate": 434.4,
+       "upper_gain_pct": 0.0
+      },
+      {
+       "prompt": "edit0",
+       "rep": 1,
+       "cycles": 57,
+       "rate": 442.1,
+       "R": 23,
+       "R_effective": 0,
+       "upper_rate": 442.1,
+       "upper_gain_pct": 0.0
+      },
+      {
+       "prompt": "edit0",
+       "rep": 2,
+       "cycles": 57,
+       "rate": 445.4,
+       "R": 23,
+       "R_effective": 0,
+       "upper_rate": 445.4,
+       "upper_gain_pct": 0.0
+      }
+     ]
+    }
+   },
+   "score_upper_pct": 2.427,
+   "weights": {
+    "code": 0.2,
+    "prose": 0.15,
+    "edit": 0.05
+   }
+  },
+  "assumptions": "Optimistic upper bounds. For each reply, R is the count of reply tokens that T-116's ring would hold before the token is emitted (ring mode) or all id>=65536 reply tokens (all_rare mode, unattainable for first occurrences). A rare token that cannot be drafted must be the one non-drafted 'next' token of a cycle, so making it draftable can remove at most one cycle per token; with C cycles and unchanged cycle cost the throughput ratio is at most C/(C-R). Metric upper is the median of the six per-rep baseline rates (three reps x two prompts) after applying each prompt's bound; score upper uses decode weights only (plain 0.20, code 0.20, prose 0.15, edit 0.05) and assumes plain, prefill and verify cost are unchanged. Actual gain is lower: head must propose the rare id as top-1/2, DraftStop may stop earlier, and wider verification/draft chains cost more. Edit mode uses R_effective=0 in both modes: all 22 edit ring-hit rare tokens are in the prompt and already draftable by the Qwen4 lookup path; the one other rare edit token is a first occurrence not in the ring before emission; edit0 averages 12.83 tokens/cycle, already above the head-only max of 7, and 57 cycles is below the head-only floor ceil(744/7)=107, so head mentions have no unique draftable token on edit0."
+ },
+ "t120_feed": {
+  "code": {
+   "reply_tokens": 960,
+   "ge_65536": 21,
+   "ge_65536_pct": 2.188,
+   "r_32768_65535": 28,
+   "r_32768_65535_pct": 2.917,
+   "ge_32768_pct": 5.104,
+   "r_16384_32767_pct": 3.125,
+   "top_32768_65535": [
+    {
+     "id": 40889,
+     "count": 4,
+     "piece": " misses",
+     "attr": 4
+    },
+    {
+     "id": 51425,
+     "count": 3,
+     "piece": " OrderedDict",
+     "attr": 4
+    },
+    {
+     "id": 53269,
+     "count": 2,
+     "piece": "-safe",
+     "attr": 4
+    },
+    {
+     "id": 34810,
+     "count": 2,
+     "piece": "RU",
+     "attr": 4
+    },
+    {
+     "id": 45668,
+     "count": 2,
+     "piece": "-entry",
+     "attr": 4
+    },
+    {
+     "id": 51488,
+     "count": 2,
+     "piece": "[K",
+     "attr": 4
+    },
+    {
+     "id": 48518,
+     "count": 2,
+     "piece": "hits",
+     "attr": 4
+    },
+    {
+     "id": 48973,
+     "count": 1,
+     "piece": " decorator",
+     "attr": 4
+    }
+   ],
+   "approx_cond_accept_drop_pp_at_p85": 2.48
+  },
+  "prose": {
+   "reply_tokens": 840,
+   "ge_65536": 14,
+   "ge_65536_pct": 1.667,
+   "r_32768_65535": 35,
+   "r_32768_65535_pct": 4.167,
+   "ge_32768_pct": 5.833,
+   "r_16384_32767_pct": 7.262,
+   "top_32768_65535": [
+    {
+     "id": 51393,
+     "count": 2,
+     "piece": " oceans",
+     "attr": 4
+    },
+    {
+     "id": 40554,
+     "count": 2,
+     "piece": " tide",
+     "attr": 4
+    },
+    {
+     "id": 54517,
+     "count": 2,
+     "piece": " harbor",
+     "attr": 4
+    },
+    {
+     "id": 55965,
+     "count": 2,
+     "piece": "ighthouse",
+     "attr": 4
+    },
+    {
+     "id": 36541,
+     "count": 1,
+     "piece": " Imagine",
+     "attr": 4
+    },
+    {
+     "id": 47291,
+     "count": 1,
+     "piece": " grabbing",
+     "attr": 4
+    },
+    {
+     "id": 46912,
+     "count": 1,
+     "piece": " lump",
+     "attr": 4
+    },
+    {
+     "id": 34854,
+     "count": 1,
+     "piece": " clay",
+     "attr": 4
+    }
+   ],
+   "approx_cond_accept_drop_pp_at_p85": 3.54
+  },
+  "edit": {
+   "reply_tokens": 744,
+   "ge_65536": 23,
+   "ge_65536_pct": 3.091,
+   "r_32768_65535": 16,
+   "r_32768_65535_pct": 2.151,
+   "ge_32768_pct": 5.242,
+   "r_16384_32767_pct": 5.645,
+   "top_32768_65535": [
+    {
+     "id": 53152,
+     "count": 4,
+     "piece": ".handlers",
+     "attr": 4
+    },
+    {
+     "id": 51338,
+     "count": 3,
+     "piece": " Callable",
+     "attr": 4
+    },
+    {
+     "id": 58558,
+     "count": 1,
+     "piece": " retries",
+     "attr": 4
+    },
+    {
+     "id": 51372,
+     "count": 1,
+     "piece": " pathlib",
+     "attr": 4
+    },
+    {
+     "id": 39619,
+     "count": 1,
+     "piece": "=list",
+     "attr": 4
+    },
+    {
+     "id": 39324,
+     "count": 1,
+     "piece": "Jobs",
+     "attr": 4
+    },
+    {
+     "id": 45369,
+     "count": 1,
+     "piece": " waits",
+     "attr": 4
+    },
+    {
+     "id": 37943,
+     "count": 1,
+     "piece": "=name",
+     "attr": 4
+    }
+   ],
+   "approx_cond_accept_drop_pp_at_p85": 1.83
+  },
+  "note": "G9_MTP_VOCAB=32768 removes draftability of ids 32768..65535. Measured reply-token fractions in that range are 2.92% (code), 4.17% (prose), 2.15% (edit); under a uniform per-position model a conditional acceptance probability p~0.85 would drop by ~p*g = 2.5/3.5/1.8 percentage points, above R07's 0.82 pp break-even for the ~0.073 ms/step draft-head saving (research/R07.json:213; run/scratch/R07/spec_arith_r07.out:242-245). This is a histogram risk bound, not a measured acceptance drop."
+ }
+}

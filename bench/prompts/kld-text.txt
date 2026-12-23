@@ -1,0 +1,543 @@
+# Decode graphs (`src/core/dgraph.h`)
+
+A decode step is a few hundred to a thousand small kernels. Launched one by one from the host, each costs a host
+launch plus a gap on the GPU. Captured once into a hipGraph and replayed every token, the host does one launch a
+step. The driver then dispatches the kernels back to back.
+
+`dgraph.h` does this for any engine:
+
+- **`DGraphs`** captures one step per key and replays it. The key is (batch size, variant).
+- **`DStep` / `DStepBuf`** is a small device struct that holds every per-token value the step reads.
+- **`G9_GRAPH=0`** turns graphs off for every engine (A/B and debugging).
+
+Inkling 2 Mini is the first user and the reference port (`src/models/inkling-2-mini/inkling.hip`, `launch_decode`).
+
+## What it buys, measured on gfx906 (MI50, ROCm 7)
+
+- **Launch cost.** A dependent kernel launched from a graph costs 1.4–1.7 µs, against 2.1–2.4 µs from a stream. A
+  step's host gaps go away: Inkling decode measured 0.04 ms of gaps a token out of 10.6 ms. The microbench is
+  `scratch/inkling/floor/floor.hip`.
+- **What it does not buy.** A kernel's own latency chain (load → reduce → barrier → store) is unchanged.
+  - A small dependent kernel still takes 4–8 µs.
+  - Two dependent phases fused in one kernel with a spin barrier cost the same 1.5 µs a phase as two graph launches.
+  - So once a step is a graph, fusing dependent kernels to save launches gains nothing.
+- **What does gain inside a graph.** Putting independent work beside a long kernel, in the same launch (Inkling
+  quadf: +2.2 %). Adding work to a short dependent kernel made it slower (Inkling rmsrt, rtgu: dropped).
+
+On gfx900 (two MI25s, ROCm 6.3.4) the gap is 2.05 µs from a stream and 1.50 µs from a graph. A Qwen4 pass of the row
+split launches about 390 kernels a card. Against the code before graphs, one column went from 9.07 to 8.94 ms and two from 10.51
+to 10.32; 4 to 12 columns gained under 1 % and 16 nothing. A capture is not free there: 2–3 ms for such a
+pass (about 1 ms to record, 1–1.6 ms in `hipGraphInstantiate`). An engine with many keys should launch such a pass plainly and
+capture it (`DGraphs::capture`) while the GPU runs it, when the host has nothing else to do. And a graph has to be long: the
+MTP draft step (22 kernels) was slower as one.
+
+## API
+
+```cpp
+#include "dgraph.h"
+DGraphs  dg_;     // one per engine instance
+DStepBuf step_;   // step_.alloc() once, at init
+
+// each token:
+step_.set(stream, slot, token, position);   // host values in (a tiny kernel, ordered on the stream)
+dg_.launch(DGraphs::key(batch, variant), stream, [&] { /* launch the whole step on `stream` */ });
+```
+
+- **`launch`.** The first call for a key runs the lambda under stream capture (relaxed mode) and instantiates it.
+  Later calls replay it. If the engine's own switch is off, call the lambda directly; `DGraphs::enabled()` reads
+  `G9_GRAPH`.
+- **`invalidate()`.** Drops every graph, so each key is captured again on its next use.
+- **`captures()` / `replays()`.** Counters for tests and logs.
+- **Slot fields.** `DStepSlot` (32 bytes) holds `{tok, pos, seq, kv, temp, top_p, top_k, rng}`. Slot `s` lives at
+  `step_.dev()->s[s]`.
+  - `step_.tok(s)` and `step_.pos(s)` give device pointers to kernels.
+  - `set_n` writes up to 8 slots in one launch.
+
+- **`DInt`.** An int argument that is either a plain value or an offset from a base that each pass writes on the device.
+  The kernel calls `get(dint_base(g))` once, as its first statement, with `g` a `__device__` variable. Do not put the base
+  behind a pointer argument: the kernel then starts one dependent load later. That cost 0.5–0.7 µs a launch on gfx900, as
+  much as the graph saves, and the plain path paid it too.
+
+## Rules for a graph-safe step
+
+1. **No per-token kernel arguments.** Position, sequence length, KV / SWA ring offset, slot ids, the token and
+   sampling values come from the `DStep` (or from buffers the step itself writes). A value passed as an argument is
+   frozen at capture: replays silently use the first token's value.
+2. **No host sync, allocation or host-side branch on device results inside a step.** Read results back after the
+   replay, with an event (Inkling `argmax_async`, `topk_to_host`).
+3. **Host → device per-token data goes through `DStepBuf::set` / `set_n`, never `hipMemcpyAsync` from pageable
+   memory.** ROCm did not order an 8-byte pageable copy before a replayed graph's first kernel. In Inkling it gave
+   wrong tokens under sampling and a KLD of 0.026 instead of 0.0058, and greedy output hid it (fixed in a377662).
+   Large rows (a host-embedded input) need pinned memory, or embedding on the device as Inkling's chain does.
+4. **Structural choices are keys or invalidations.**
+   - A kernel chosen from the position becomes a `variant` in the key. Inkling has three: unsplit attention, split
+     attention, and `k_attn_dec` past 384 keys.
+   - A batch size is the `batch` in the key.
+   - A buffer realloc, context resize or model reload needs `invalidate()`.
+   - The kernel grid must not depend on the position. Size it for the largest case and let blocks with nothing to do
+     exit (Inkling `k_attn_dec`: the grid has the most splits a layer can use, and the device picks how many work).
+5. **Counters and partial buffers reset themselves.** A last-block counter must be zeroed by the kernel that
+   consumes it (Inkling `k_softcap_am`: `*cnt = 0`), because nothing runs between replays.
+6. **A greedy chain may write the next step's input on the device.** Inkling's last kernel writes the argmax and
+   position + 1 into slot 0, so the next replay needs nothing from the host. Keep `seq` in step with `pos`.
+
+7. **Sequence numbers are per-token values too.** Two cards that meet inside a step (`TsComm`, the row split's barriers)
+   count their exchanges. A frozen number does not fail: the flag it waits for was set by an earlier pass, so the kernel
+   reads the other card's old values and goes on. Give the kernel the device's count at the start of the pass plus a fixed
+   offset, derive the buffer slot (`seq & 1`) from it on the device, and after a replay advance the host's counters by what
+   the capture advanced them (`qwen4_graph.inc`, `q4g_run`).
+8. **The host's side of a step must be replayed as well.** The lambda does not run on a replay. Anything it leaves in a
+   host member (counters, "this buffer holds that", a count of logits) has to be saved at capture and set again.
+
+## Checking for frozen arguments
+
+Equal text does not prove rule 1: a wrong value may not show for thousands of tokens. `tools/dgraph_check.cpp` does. With
+`G9_GRAPH_CHECK=1` nothing is captured, every launch a graph would hold runs as it is, and the preloaded library compares its
+kernel, grid and argument bytes with those of the first pass of the same key. Run it over every width, context bucket and
+mode after a change to a kernel that a graph holds. The build and run lines are in the file.
+
+## Porting an engine
+
+1. **Find the decode step.** List everything the step's kernels read that changes per token. Usual suspects:
+   `n_past` as an argument, the KV write row, the SWA ring index, `seq_len` for attention, rope position, the
+   token id for the embedding, sampling seeds.
+2. **Move those values into the step struct.** Give each such kernel a `const int * dpos`-style device pointer,
+   used when set: Inkling passes `dpos_` while recording and `nullptr` otherwise, so the plain path is unchanged.
+   Prefer reading `step->s[slot].pos` over computing on the host.
+3. **Make kernel choices that depend on position into variants,** or make one kernel cover the range with a
+   device-side choice (rule 4).
+4. **Replace the host's per-token copies** with `step_.set` and an embedding on the device, or with pinned memory
+   for unavoidable rows.
+5. **Wrap the step** in `dg_.launch(DGraphs::key(batch, variant), stream, step)`. With the engine's switch off, call
+   `step()` directly.
+6. **Check:**
+   - Greedy text identical, `G9_GRAPH=0` vs `1`, on 3 prompts × 400 tokens (`scratch/inkling/ident2.sh` pattern).
+   - Seeded sampling identical, which catches rule 3.
+   - KLD unchanged.
+   - One locked alternating A/B (`abspeed.sh` pattern, under `bench.lock`).
+7. **Slots / batching.** Capture a key per batch size actually served. Slots that join or leave change the batch,
+   hence the key. Per-slot positions live in `s[slot]`.
+
+## Engines
+
+| Engine | State |
+|---|---|
+| Inkling 2 Mini | on `dgraph` (inkling-max): one slot, 3 attention variants × chain / host-embedded input |
+| Qwen4-35B-A3B | the row split (`G9_RSPLIT`), `qwen4_graph.inc`: decode and draft checks of 1–24 columns from the PLE layer on, each card its own graphs. Keys: columns, context bucket (512 keys dense, powers of two of blocks past it), indexer pooling or not, slot. Other modes (one card, layer split, slots batched) launch plainly |
+| Qwen3.8-27B, Flash-Next, small models | follow this guide |
+
+# Qwen4-35B-A3B long context (QSA selection and host-RAM KV)
+
+Qwen4's attention layers use QSA. An indexer scores every 4-token block of the past, and each query attends only to its top 2048 tokens (512 blocks) plus its own unfinished block. Up to 2051 tokens this covers the whole past, so the result is the same as dense attention.
+
+Ruby now implements the selection, so prompts can go past 2051 tokens. Before this change Ruby stopped with an error. Two paths share the same selection and attention kernel:
+
+- **In VRAM** (default): K/V for every token are in VRAM. Fits up to about 405K tokens with f16 KV on 32 GB.
+- **Host KV** (`--kv-host`, `G9_KV_HOST=1`, option `kv_host`):
+  - Pinned host RAM holds the full K/V and the raw indexer keys.
+  - VRAM keeps the indexer, a ring of the newest rows, and a cache of selected blocks (8192 blocks per layer).
+  - Missing blocks are read from host RAM zero-copy.
+  - Output is identical to the in-VRAM path because the attention kernel reads the same rows in the same order.
+
+## Gates (GPU 0, MI50 32 GB, 190 W cap, Qwen4-35B-A3B UD-Q4_K_XL)
+
+- **Greedy text:** host == VRAM, measured on:
+  - the short prompt;
+  - a 7069-token needle prompt;
+  - a 30836-token prompt;
+  - the 32K, 64K, 128K and 262K runs below, for both MTP 0 and MTP 1.
+
+  MTP 1 text == MTP 0 text in every case.
+- **Needle recall:** the needle in a 7069-token prompt was found by the VRAM, host and dense paths.
+- **`g9-gen --check-n --mtp 1`:** 0 columns differ. Checked on a short prompt (0/131) and on a 3916-column prompt (both VRAM and host).
+- **KLD:** 16 chunks against `kld/qwen4-ud-q4kxl-long16.kldbase`, the same as main:
+  - decode: 0.016548, top-p same 94.804 %;
+  - prefill: 0.016260, top-p same 94.804 %.
+- **v1.0 models:** greedy text is identical to main on all 7 v1.0 model files. The v1.0 UD check-n --mtp 1 passes (0/2113).
+- **Short-context cost:** past 2051 tokens of context the indexer now runs every token.
+  - At ctx 4096 (interleaved ×3, median):
+    - MTP 0: 126.8 → 125.5 tok/s;
+    - MTP 1: 160.8 → 159.1 tok/s.
+  - At ctx 2048 (QSA off) both builds are the same speed.
+
+## Speed (measured, single runs, 128 greedy tokens after the prompt)
+
+| Prompt tokens | Path | Prefill (tok/s) | Prefill time | Decode MTP 0 (tok/s) | Decode MTP 1 (tok/s) |
+|---|---|---|---|---|---|
+| 32,768 | VRAM | 1205 | 27 s | 115.1 | 149.2 |
+| 32,768 | host | 1254 | 26 s | 110.2 (−4.3 %) | 143.2 (−4.0 %) |
+| 65,536 | VRAM | 943 | 70 s | 109.6 | 120.5 |
+| 65,536 | host | 1130 | 58 s | 104.0 (−5.1 %) | 116.5 (−3.3 %) |
+| 131,072 | VRAM | 957 | 137 s | 99.9 | 132.9 |
+| 131,072 | host | 1031 | 127 s | 96.4 (−3.5 %) | 126.7 (−4.7 %) |
+| 262,144 | VRAM | 980 | 268 s | 90.6 | 119.6 |
+| 262,144 | host | 917 | 286 s | 88.5 (−2.3 %) | 113.8 (−4.8 %) |
+| 1,048,000 | host | 590 | 29.6 min | 57.8 | – |
+
+Notes:
+- The prefill column uses the MTP 0 run, except the 32K VRAM row, which uses the MTP 1 run because the first MTP 0 run included a cold load (719 tok/s).
+- Single-run prefill varies by about ±5 %.
+- Host RAM used: 0.8 GB at 32K, 6.0 GB at 262K, 24.2 GB at 1M (MTP 0). VRAM use with host KV stays at about 26 GB at any length. On top of that, the per-layer embeddings use 11.5 GB of system RAM in both modes (15.4 GB for UD-Q5_K_XL), so 1M needs about 36 GB of system RAM in all.
+- The VRAM path cannot fit 1M. Main could not load `--ctx 1048576`.
+
+**Profile** (rocprofv3, 32K prompt, 96 decoded tokens): the host path adds two kernels a layer.
+- `k_kvh_fill`: 94 µs a token.
+- `k_kvh_prep`: 71 µs a token.
+- Together they are 1.7 % of decode kernel time (8.8 ms a token). Wall time in the profile was −2.7 %.
+
+For reference, the Reddit post's numbers on an RTX 3090:
+- 32K: −3 %;
+- 64K: −4 %;
+- 262K: 272 s prefill, then 86 tok/s;
+- 983K: 31.6 min prefill, then 55 tok/s.
+
+## Use
+
+```
+scripts/run.sh build/bin/g9-gen MODEL.gguf -f prompt.txt --ctx 1048576 --kv-host
+```
+
+Through the server (Docker), set the context and `G9_KV_HOST`:
+
+```bash
+docker run ... -e MODEL=Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf -e CTX=524288 -e G9_KV_HOST=1 ghcr.io/g0ldd1/ruby-gfx906:latest
+```
+
+Checked on the server (UD-Q4_K_XL, MTP 1, one MI50 32 GB): a code at the start of an 86K-token prompt is found
+with the KV cache in VRAM and in host RAM (the same reply), and with host KV at 482K and 796K tokens (prompts take
+12 and 25 minutes). In a chat, a follow-up turn reuses everything before it: at 482K tokens it began answering in
+1 s, against 12 minutes for the same conversation sent to a fresh server.
+
+**Pinned memory:** the host KV is pinned, and all cards and programs share one pool of pinned memory, about half of the RAM.
+What does not fit stays movable (the log says how much). When Linux moves such pages the driver stops the GPU and replies can
+pause for seconds. A smaller context or fewer slots keeps it all in the pool.
+
+Variables: `G9_KV_HOST`, `G9_KV_SLOTS`, `G9_QSA`, `G9_QSA_QG` (see [env.md](env.md)).
+
+# Two GPUs
+
+Ruby can run one model across two cards in two ways, or put a whole copy on each ([`--cards`](#the-whole-model-on-each-card---cards-opt-in)).
+All are switched on with an environment variable; with Docker, pass it with `-e` (the container sees every card by default).
+
+| | Layer split (`G9_SPLIT`) | Tensor split (`G9_TSPLIT`), opt-in |
+|---|---|---|
+| How | Card A holds the first layers, card B the rest and the output head | Every layer is cut in half: each card holds half of every matrix |
+| Models | Qwen3.8-27B, Qwen4-35B-A3B | Qwen3.8-27B only (not Qwen4 in 2.0, see below) |
+| Replies | The same as one card, byte for byte (checked by the release gate) | Not byte-identical to one card (KLD within the release bound) |
+| Two 16 GB cards | **Yes: the recommended mode** (Qwen4 UD-Q4_K_XL needs both) | Works, but not recommended (below) |
+| Best for | Long prompts and several requests at once | Faster single-chat decode on Qwen3.8-27B |
+| Separate MTP head file (`--mtp-file`) | Yes | No (the built-in head works) |
+| Slots (`SLOTS`) | As on one card | At most 4 |
+
+## Layer split
+
+```
+docker run ... -e G9_SPLIT=1,0 ...          # card 1 holds the first layers, card 0 the rest; Ruby picks where to cut
+docker run ... -e G9_SPLIT=1,0:22 ...       # or say where: layers 0-21 on card 1
+```
+
+- `G9_SPLIT=far,home[:K]`: `home` holds the output head and the layers from `K` on. Without `K`, Ruby fits the cut to
+  the free memory of both cards.
+- `G9_VRAM_LIMIT_GB=16` caps every card at 16 GB (to plan for, or test, 16 GB cards on bigger ones).
+- With two or more requests at once, both cards work at the same time (two groups of requests in flight);
+  `G9_SPLIT_PIPE=0` turns that off. Prefill of long prompts also keeps both cards busy.
+- No peer-to-peer copies between the cards: state goes through host memory, so it works on boards where one card has a
+  small (16 GB) BAR.
+
+Measured on two MI50 32 GB, 2026-12-09, same session, cool cards, current power cap. Qwen4-35B-A3B UD-Q4_K_XL:
+
+| | One card | Layer split |
+|---|---|---|
+| Prefill, 4,096 tokens | 1,574 tok/s | 2,320 tok/s |
+| Decode, one chat, MTP 1 | 151.6 tok/s | 144.2 tok/s |
+| Server, 8 requests at once (total) | 276 tok/s | 423 tok/s |
+
+Qwen3.8-27B UD-IQ3_XXS:
+
+| | One card | Layer split | Tensor split |
+|---|---|---|---|
+| Prefill, 4,096 tokens | 347 tok/s | 504 tok/s | 446 tok/s |
+| Decode, one chat, MTP 1 | 55.7 tok/s | 57.2 tok/s | 74.7 tok/s |
+| Decode, one chat, no MTP | 39.7 tok/s | 39.0 tok/s | 57.1 tok/s |
+| Server, 4 requests at once (total) | 91.7 tok/s | 101.6 tok/s | 105.7 tok/s |
+
+A single chat does not get faster: each token still passes every layer one after the other. The split pays off for
+long prompts, for several chats at once and for models or contexts that do not fit one card.
+
+## The whole model on each card (`--cards`, opt-in)
+
+```
+docker run ... -e G9_CARDS=0,1 ...          # or --cards 0,1 on g9-server
+```
+
+Each card holds the whole model and half of the slots (`--slots 8`: 4 a card), so requests on different cards do not slow
+each other down. A request runs on one card from start to end, and its reply is that card's reply. The server sends it
+where it is expected to finish first: a chat stays on the card that still holds its last turn, unless that card is busy
+enough that reading the prompt again on the other one is faster (`G9_CARDS_SHARE`).
+
+- The model and the context have to fit one card: for two 16 GB cards, or a model over 32 GB, use the layer split.
+- One chat alone runs at one card's speed, and so does reading one long prompt (the layer split reads it faster).
+- Qwen3.8-27B and Qwen4-35B-A3B; only Qwen4 has been tested. Not together with `G9_SPLIT` or `G9_TSPLIT`.
+
+## Row split (`G9_RSPLIT`, opt-in, Qwen4)
+
+```
+docker run ... -e G9_RSPLIT=0,1 ...         # Qwen4-35B-A3B: both cards work on every token
+```
+
+Both cards run every layer together. Each matrix is cut by its output rows and each card keeps half of the attention and
+GDN heads, so every number is computed on one card with the one-card arithmetic and the halves are exchanged whole. The
+two matrices that read whole rows of heads (`attn_output`, `ssm_out`) are cut by columns instead: each card multiplies
+its own heads' half and the two partial outputs are summed (`G9_RS_KO`, default for Qwen4: decode +5-6 % on two MI25s,
+KLD unchanged within the noise). That is another sum order, so the replies are byte-identical to one card only with
+`G9_RS_KO=0`. The small hyper-connection mixers, the router, the shared experts and the MTP block's experts run on both
+cards. The exchange goes through host memory, no peer-to-peer copies.
+
+- Qwen4-35B-A3B only; works with the separate MTP head file and with several slots.
+- Works with the DFlash2 drafter (`--dflash`) too.
+- Not together with `G9_SPLIT`, `G9_TSPLIT` or `--cards`.
+
+## Tensor split (opt-in)
+
+```
+docker run ... -e G9_TSPLIT=0,1 ...         # Qwen3.8-27B: half of every layer on card 0, half on card 1
+```
+
+Each card reads half of every weight matrix, so a single chat decodes faster on the dense Qwen3.8-27B (UD-IQ3_XXS,
+MTP 1: 55.7 tok/s on one card, 74.7 with the tensor split, 1.34x; same session, 2026-12-09). The two halves are added
+after every layer, so the replies are not byte-identical to one card; the release checks hold it to the same KLD bound
+as one card, MTP equal to plain decode, and concurrent replies equal to solo ones.
+
+**Not on Qwen4 in 2.0.** Ruby refuses `G9_TSPLIT` with Qwen4-35B-A3B. With two or more slots its replies differed from
+solo replies (and with eight, requests failed), and with one slot it was slower than one card (MTP 1: 146.5 vs
+151.6 tok/s), since Qwen4 reads only about 3 B parameters a token and the extra synchronisation outweighs the halved
+reads. Use the layer split for Qwen4; what's planned is in [known issues](<link>
+
+**16 GB cards:** use the layer split. It is the mode the release gate checks on two cards capped at 16 GB, its replies
+match one card, and it fits Qwen4 UD-Q4_K_XL on two 16 GB cards. The tensor split is not available for Qwen4 and
+has not been tested with 16 GB limits.
+
+**PCIe link:** the layer split passes only a small activation between the cards at the cut, so a slower link barely
+matters. A user report on 2 × Radeon Pro VII 16 GB at PCIe 3.0 x8 each (150 W) measured Qwen4-35B-A3B prefill at
+2,116–2,141 tok/s on a 21k-token prompt, in the same range as PCIe 4.0 x16. Measure prefill with a warm page cache:
+the first prompt after the model files were pushed out of RAM is slower (1,348 tok/s in that report).
+
+# Qwen4-35B-A3B: the separate MTP head
+
+On 2026-12-07 Qwen updated the MTP weights of Qwen4-35B-A3B. GGUF files made before that date, including unsloth's
+UD quants, carry the old MTP head. Ruby ships the new head as a separate small file. Put it next to the model and Ruby
+drafts with it; the model file itself stays as it is.
+
+| | |
+|---|---|
+| File | `mtp-Qwen4-35B-A3B-1207-Q8_0.gguf` |
+| Size | 915,170,816 bytes (873 MiB) |
+| sha256 | `da9dd83a653cb3cc92aa60e8dee2feacc6ac3ea6204912f5480c2b093f8ae265` |
+| Contents | the MTP block only (`blk.40.*`, 30 tensors): Q8_0 matrices, F32 norms and router, BF16 indexer projections |
+| Source | [Qwen/Qwen4-35B-A3B](<link> commit `e45bb9529f2e` ("Update MTP weights"), the `mtp.*` tensors |
+| Licence | Apache-2.0, as the Qwen model |
+| Download | [Goldd1/Qwen4-35B-A3B-MTP-GGUF](<link> |
+
+Every tensor is byte-identical to `blk.40` of ggml-org's `mtp-Qwen4-35B-A3B-Q8_0.gguf`, which llama.cpp's
+`convert_hf_to_gguf.py --mtp --outtype q8_0` made from the same commit. That file also carries the 1 GB token
+embedding and output matrix, which Ruby takes from the model instead. `scripts/mtp-head.py build` (below) makes the same file, byte
+for byte, from Qwen's own safetensors. Check the download with
+`sha256sum mtp-Qwen4-35B-A3B-1207-Q8_0.gguf`.
+
+## Use
+
+```bash
+cd ~/models    # the folder with Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf and -00002-of-00002.gguf
+curl -L -O <link>
+```
+
+Nothing else changes: start the container (or `g9-server`) as before. The load log says which head is in use,
+
+#pragma once
+// Speculative decoding controller for greedy / sampled MTP (g9-gen and g9-server): the draft depth and whether to
+// take prompt-lookup drafts, chosen per request from what the verify accepted so far. On by default for Qwen4 at
+// --mtp >= 2 (--mtp auto there is 2): G9_SPEC_ADAPT=0 turns it off (fixed depth, no lookup); G9_SPEC_ADAPT=1 turns it
+// on for other models. It only picks drafts: the verify
+// and the accept rule are unchanged, so the output is the same as without it (greedy: plain decode's text; sampled:
+// the same distribution, every draft being a fixed token).
+//
+// Depth: starts at 1; goes to 2 while the running acceptance of the MTP head's first draft is >= G9_SPEC_UP (0.85)
+// and back to 1 below G9_SPEC_DOWN (0.75); the gap between the two keeps it from flapping. Measured on Qwen4-35B-A3B
+// (scratch/q4brink/spec s1): depth 2 beat depth 1 where draft 0 was accepted 93-100 % (code, tool calls, edits,
+// rewrites) and lost where it was accepted 63-67 % (chat).
+// Lookup: the tokens that followed the latest earlier occurrence of the last 4..k tokens (G9_NGRAM = k: 3 with the
+// controller on, else 0 = off) are
+// the drafts (up to nmax) when their first token is the MTP head's draft 0 (agree) and the running acceptance of
+// lookup drafts is >= G9_NGRAM_GATE (0.4); below the gate, one eligible cycle in 8 still tries them so it can recover.
+// G9_NGRAM_FULL=f (0.7; 0: off): while that acceptance is below f, at most 2 lookup drafts a cycle.
+// Draft vocab: with the controller on and no fixed draft vocab (--draft-vocab, G9_MTP_VOCAB, the head file), the
+// draft lm_head scores ids below G9_SPEC_VOCAB (98304; 0: full) while fewer than 5 % of the recent tokens (prompt tail
+// and reply) are at or above it, else the full vocab. Qwen4 greedy, --mtp auto (scratch/q4brink/spec e1 / e2), tok/s
+// full -> 98304 / 65536: chat 140.9 -> 144.5 / 144.8, code 166.7 -> 174.1 / 172.3, German 145.3 -> 147.7 / 145.8,
+// Chinese 160.2 -> 149.8 / 131.3 (CJK ids are high: hence the fall-back to the full vocab). With the fall-back (e3), full ->
+// adaptive 98304: chat 140.3 -> 144.0, code 166.3 -> 173.4, edit 202.8 -> 207.6, tool 183.6 -> 188.5, Chinese 159.5 ->
+// 160.5, German 145.4 -> 145.9; same text.
+// Qwen4-35B-A3B UD-Q4_K_XL, greedy, B=1, 512 tokens (scratch/q4brink/spec s4), tok/s fixed depth 1 -> this at --mtp 2:
+// chat 140.3 -> 140.8, chat with thinking 144.0 -> 143.5, code 165.2 -> 166.7, file edit 170.1 -> 203.4, tool calls
+// 171.1 -> 183.6, proofreading 170.3 -> 216.4; every output byte-identical to plain decode.
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <vector>
+
+namespace g9 {
+
+struct SpecCtl {
+    int dmax = 1, ngk = 0, depth = 1, probe = 0;
+    bool adapt = false, agree = true;
+    float up = 0.85f, down = 0.75f, gate = 0.4f, full = 0.0f, a0 = 0.8f, gng = 0.5f;
+    long n_ng = 0, n_ng_dr = 0, n_ng_acc = 0, n_d2 = 0, n_cyc = 0, n_vcut = 0;
+    int vfix = 0, vcut = 0;   // fixed draft vocab (0: none) / the adaptive cut (0: off)
+    float hi = 0.0f;          // running share of tokens at or above vcut
+
+    static float envf(const char * n, float d) { const char * v = getenv(n); return v ? (float) atof(v) : d; }
+    static int envi(const char * n, int d) { const char * v = getenv(n); return v ? atoi(v) : d; }
+
+    // dmax: --mtp depth; on: the controller's default for this model (Qwen4: on), G9_SPEC_ADAPT overrides
+    // fixed_vocab: the draft vocab from --draft-vocab / G9_MTP_VOCAB / the head file (0: none, the controller may cut)
+    void init(int dmax_, bool on, int fixed_vocab = 0) {
+        dmax = dmax_; adapt = envi("G9_SPEC_ADAPT", on ? 1 : 0) != 0 && dmax_ >= 2;
+        depth = adapt ? 1 : dmax;
+        ngk = std::max(0, envi("G9_NGRAM", adapt ? 3 : 0));
+        agree = envi("G9_NGRAM_AGREE", 1) != 0;
+        up = envf("G9_SPEC_UP", 0.85f); down = envf("G9_SPEC_DOWN", 0.75f); gate = envf("G9_NGRAM_GATE", 0.4f);
+        full = envf("G9_NGRAM_FULL", 0.7f);
+        vfix = std::max(0, fixed_vocab);
+        vcut = vfix == 0 && adapt ? std::max(0, envi("G9_SPEC_VOCAB", 98304)) : 0;
+    }
+    // tokens of the context (prompt tail, then each emitted token) for the draft vocab choice
+    void tok(int32_t t) { if (vcut > 0) hi += ((t >= vcut ? 1.0f : 0.0f) - hi) * (1.0f / 32.0f); }
+    template <class It> void toks(It b, It e) { if (vcut > 0) for (It i = (e - b > 256 ? e - 256 : b); i != e; ++i) tok(*i); }
+    // the draft lm_head's vocab this cycle (0: full)
+    int draft_vocab() { if (vfix > 0) return vfix; if (vcut > 0 && hi < 0.05f) { ++n_vcut; return vcut; } return 0; }
+    // MTP drafts this cycle
+    int mtp_depth() const { return depth; }
+    // lookup drafts of a history h(0 .. n - 1) (its last token is the pending one) into out, at most nmax; 0: none
+    template <class H> int lookup(const H & h, int n, int32_t * out, int nmax) const {
+        if (ngk <= 0) return 0;
+        for (int k = std::min(4, n - 1); k >= ngk; --k)
+            for (int i = n - k - 1; i >= 0; --i) {
+                int q = 0;
+                while (q < k && h(i + q) == h(n - k + q)) ++q;
+                if (q < k) continue;
+                int c = 0;
+                while (c < nmax && i + k + c < n) { out[c] = h(i + k + c); ++c; }
+                if (c > 0) return c;
+            }
+        return 0;
+    }
+    // does the MTP head draft token 0 this cycle even when lookup drafts are on offer (agree needs it)
+    bool mtp_first() const { return agree; }
+    // how many of the ng lookup drafts (nd) to take given the MTP head's draft 0 (md0, -1 when it was not drafted); 0: none.
+    // Below G9_NGRAM_FULL (0: off) running lookup acceptance, at most 2 (a weak lookup costs a shorter verify)
+    int take(int ng, const int32_t * nd, int32_t md0) {
+        if (ng <= 0) return 0;
+        if (agree && md0 >= 0 && nd[0] != md0) return 0;
+        if (gng < gate && ++probe % 8 != 0) return 0;
+        return full > 0 && gng < full ? std::min(ng, 2) : ng;
+    }
+    // after the verify: MTP draft 0 (md0 >= 0) and whether the target's token was it; lookup drafts taken (ng) and accepted
+    void seen(int32_t md0, bool md0_ok, int ng, int acc) {
+        ++n_cyc;
+        if (depth >= 2) ++n_d2;
+        if (md0 >= 0) {
+            a0 += ((md0_ok ? 1.0f : 0.0f) - a0) * (1.0f / 16.0f);
+            if (adapt) {
+                if (depth == 1 && a0 >= up) depth = 2;
+                else if (depth >= 2 && a0 < down) depth = 1;
+            }
+        }
+        if (ng > 0) { ++n_ng; n_ng_dr += ng; n_ng_acc += acc; gng += ((float) acc / ng - gng) * (1.0f / 8.0f); }
+    }
+};
+
+// How far to draft with a Qwen4 head file that records a gap (the 12-07 head), in place of that gap (G9_MTP_JOINT, default
+// on; 0: the gap). A draft whose best logit leads the next by `lead` is right with probability 1 / (1 + exp(a - b lead)) (a
+// logistic fit over the head's chain at 7,000 places of 24 texts, the lead capped), and it only counts when the ones before
+// it are right too: the product is the chance that checking it gains a token. Below G9_MTP_PDROP it is not worth its column
+// and is left out; below G9_MTP_PMIN it is checked, but another draft after it is not worth the head's pass.
+struct DraftStop {
+    bool on = false;
+    float a = 0.83f, b = 0.50f, cap = 10, pmin = 0.5f, pdrop = 0.3f, pj = 1;
+    void init(bool def) {
+        on = def && joint();
+        pmin = SpecCtl::envf("G9_MTP_PMIN", pmin); pdrop = SpecCtl::envf("G9_MTP_PDROP", pdrop);
+    }
+    static bool joint() { return SpecCtl::envi("G9_MTP_JOINT", 1) != 0; }
+    // the next draft of this cycle (k: 0 first): 0 leave it out and stop, 1 check it and stop, 2 go on
+    int see(int k, float lead) {
+        if (k == 0) pj = 1;
+        pj /= 1 + std::exp(a - b * std::min(lead, cap));
+        return pj < pdrop ? 0 : pj < pmin ? 1 : 2;
+    }
+};
+
+// The places in a token array by the 4 tokens that end there (LookupCtl::find_ix): a long lookup then reads only those,
+// latest first, not the whole context (196K tokens: 200 - 400 us a cycle on a Xeon W-2125). Tokens go in and out at the
+// end, so a chat's next turn indexes only what is new.
+struct LookupIndex {
+    static constexpr int K = 4, BITS = 17;
+    std::vector<int32_t> tok;          // the tokens indexed
+    std::vector<int32_t> head, prev;   // [key]: the latest place with it; [place]: the one before with the same key
+    std::vector<uint32_t> key;
+    static uint32_t hash(int32_t a, int32_t b, int32_t c, int32_t d) {
+        uint64_t x = (uint64_t) (uint32_t) a << 32 | (uint32_t) b, y = (uint64_t) (uint32_t) c << 32 | (uint32_t) d;
+        x = (x * 0x9E3779B97F4A7C15ull) ^ (y * 0xC2B2AE3D27D4EB4Full);
+        return (uint32_t) ((x ^ (x >> 29)) * 0xBF58476D1CE4E5B9ull >> (64 - BITS));
+    }
+    void push(int32_t t) {
+        if (head.empty()) head.assign((size_t) 1 << BITS, -1);
+        tok.push_back(t);
+        const int i = (int) tok.size() - 1;
+        uint32_t k = 0; int32_t pv = -1;
+        if (i >= K - 1) { k = hash(tok[i - 3], tok[i - 2], tok[i - 1], t); pv = head[k]; head[k] = i; }
+        key.push_back(k); prev.push_back(pv);
+    }
+    void cut(size_t n) {   // keep the first n
+        if (n < tok.size() / 2) { const std::vector<int32_t> t(tok.begin(), tok.begin() + n); clear(); for (int32_t x : t) push(x); return; }
+        while (tok.size() > n) {
+            const int i = (int) tok.size() - 1;
+            if (i >= K - 1) head[key[i]] = prev[i];
+            tok.pop_back(); key.pop_back(); prev.pop_back();
+        }
+    }
+    void clear() { tok.clear(); key.clear(); prev.clear(); std::fill(head.begin(), head.end(), -1); }
+    void extend(const std::vector<int32_t> & a) { for (size_t i = tok.size(); i < a.size(); ++i) push(a[i]); }   // a: tok and more
+    void sync(const std::vector<int32_t> & a) {   // any a: what it shares with tok stays
+        size_t n = 0;
+        while (n < a.size() && n < tok.size() && a[n] == tok[n]) ++n;
+        cut(n); extend(a);
+    }
+};
+
+// Long lookups by measured rate (Qwen4, one reply writing; G9_LOOKUP, default on): when the end of the context repeats an
+// earlier stretch of MIN or more tokens, what followed there (up to 7 tokens) can be the drafts. Whether that beats the
+// MTP head's own drafts depends on the text (a file edit: yes, tool calls: often not), so both are timed on just those
+// cycles, by match length, and the faster one is used; the other is tried again every 16th time. The figures are kept
+// for the whole process (a start from a few cycles a reply chose worse: rewrites lost their gain). It only picks drafts: the replies are the same.
+struct LookupCtl {
+    static constexpr int MIN = 6, CAP = 48, NB = 3;
+    struct Arm { double tok = 0, ms = 0; long n = 0; double rate() const { return ms > 0 ? tok / ms : 0; } };
+    Arm arm[NB][2];   // [match length][0 the head's drafts, 1 the lookup's]
+    long offers[NB] = {};
+    static int bucket(int len) { return len < 12 ? 0 : len < 24 ? 1 : 2; }
+    // the longest earlier match of the end of h(0 .. n - 1) (the latest of equals) among ix's tokens (its -1 entries end a
+    // stretch: no match or draft crosses them): its length, 0: shorter than MIN. The tokens after it in out (c: how many, at
+    // most nmax), the first of them from place `at`. own: ix holds h(0 .. n - 2), else another array
+    template <class H> static int find_ix(const LookupIndex & ix, bool own, const H & h, int n, int32_t * out, int nmax, int & c, int & at) {
+        c = 0; at = -1;
+        const std::vector<int32_t> & a = ix.tok;
+        const int na = (int) a.size();
+        if (n < MIN + 1 || na < MIN + (own ? 0 : 1)) return 0;
+        int best = 0;
+        for (int i = ix.head[LookupIndex::hash(h(n - 4), h(n - 3), h(n - 2), h(n - 1))]; i >= MIN - 1 && best < CAP; i = ix.prev[i]) {
+            if (!own && i == na - 1) continue;   // nothing after it
+            int q = 0;
+            while (q < CAP && q <= i && q < n && a[i - q] == h(n - 1 - q)) ++q;
+            if (q > best) { be

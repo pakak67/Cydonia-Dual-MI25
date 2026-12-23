@@ -1,0 +1,15 @@
+=== PRE AER ===
+HALT: absent
+0000:06:00.0 link=8.0 GT/s PCIex16 aer_cor=0 aer_fat=0 aer_nf=0
+0000:09:00.0 link=8.0 GT/s PCIex16 aer_cor=0 aer_fat=0 aer_nf=0
+=== P1+P2 COMBO (PF_ATTN=1 + PCHUNK=1024 + KC=3328) ===
+[512-plain] g9-gen: VRAM 8.2 of 17.2 GB in use
+prefill 512 tokens 2.62 s (195.7 tok/s)   decode 16 tokens 0.56 s (28.6 tok/s)
+[2048-plain] g9-gen: VRAM 8.2 of 17.2 GB in use
+prefill 2048 tokens 8.35 s (245.3 tok/s)   decode 16 tokens 0.59 s (27.1 tok/s)
+[8192-plain] g9-gen: VRAM 8.2 of 17.2 GB in use
+prefill 8192 tokens 33.97 s (241.1 tok/s)   decode 16 tokens 0.62 s (25.6 tok/s)
+[8192-dflash2] g9-gen: VRAM 8.2 of 17.2 GB in use
+prefill 8192 tokens 34.46 s (237.7 tok/s)   decode 16 tokens 0.63 s (25.4 tok/s)
+dflash: 8 cycles, 2.62 drafts and 1.12 accepted a cycle; draft 18.07 ms, verify 60.45 ms a cycle; confidence scale 0.98
+[16384-dflash2] g9-gen: VRAM 8.2 of 17.2 GB in use

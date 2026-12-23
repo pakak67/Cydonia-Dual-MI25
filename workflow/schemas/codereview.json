@@ -1,0 +1,14 @@
+{
+ "type": "object",
+ "required": ["verdict", "issues", "exact_claim_holds"],
+ "properties": {
+  "verdict": {"type": "string", "enum": ["approve", "fix", "reject"]},
+  "exact_claim_holds": {"type": "boolean"},
+  "issues": {"type": "array", "maxItems": 25, "items": {
+   "type": "object", "required": ["severity", "where", "problem", "fix"],
+   "properties": {"severity": {"type": "string", "enum": ["blocking", "advice"]}, "where": {"type": "string", "maxLength": 200},
+    "problem": {"type": "string", "minLength": 10, "maxLength": 1500}, "fix": {"type": "string", "maxLength": 1500}}
+  }},
+  "summary": {"type": "string", "maxLength": 2000}
+ }
+}

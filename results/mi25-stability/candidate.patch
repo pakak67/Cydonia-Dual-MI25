@@ -1,0 +1,210 @@
+diff --git a/docs/env.md b/docs/env.md
+index 1c7556f..d3cb0db 100644
+--- a/docs/env.md
++++ b/docs/env.md
+@@ -59,6 +59,7 @@ In the container, pass them through `scripts/run.sh` as `G9_ENV="-e G9_X=1 -e G9
+ | `G9_ATTN_PF_OLD` | unset | Prefill: the old attention path instead of the f16 GEMM attention. | A/B. | debug |
+ | `G9_ATTN_PF_MB` | `512` | MiB budget for the prefill attention scores + probabilities (sets query tiles a pass). | Lower it if a long prefill runs out of memory. | opt-in |
+ | `G9_KV_HOST` | unset | Qwen4: `1` keeps the full K/V (and the raw indexer keys) in pinned host RAM. VRAM holds a ring of the newest rows and a cache of `G9_KV_SLOTS` selected blocks a layer; attention reads only the selected blocks. Same output as the in-VRAM path. Same as `--kv-host` / the `kv_host` option. Context up to 1,048,576 on one MI50 (24 GB host RAM at 1M). See [qwen4-long-context.md](qwen4-long-context.md). | Qwen4 contexts that do not fit in VRAM. | opt-in |
++| `G9_TRACE_HOST_MAP` | 0 | At allocation, log GPU-visible addresses and byte counts for split exchange buffers and Qwen4 host K/V. The index is the buffer rank or KV layer. Device -1 means an unranked card. | Compare a fault page with the same process's mappings. Keep address logs private. No GPU measurements yet. | debug |
+ | `G9_KV_HOST_MOVABLE` | 0 | Qwen4 host KV: `1` keeps it out of the pool of pinned memory (half of the RAM, all cards and programs). By default only what does not fit the pool is movable, and the log says how much. When Linux moves such pages (low or fragmented memory) the driver stops the GPU, at times for seconds. | Two engines with large host KV on one machine. | debug |
+ | `G9_KV_SLOTS` | `12288` | Qwen4 host KV: cached blocks a layer in VRAM (minimum 4096; one block is 4 tokens). | Tuning the host-KV cache. | debug |
+ | `G9_DFLASH` | unset | Qwen4-35B-A3B: a DFlash2 drafter GGUF, up to 7 drafts a pass for a reply that writes alone, beside the MTP head (same as `--dflash`; needs `--mtp` on). Replies are the same as without it. One card, `--cards` or the row split; not with the layer split. | Code, edits and tool calls with one chat. | opt-in |
+diff --git a/hg9/config.json b/hg9/config.json
+index 942e8d3..cbf1cd4 100644
+--- a/hg9/config.json
++++ b/hg9/config.json
+@@ -1,6 +1,7 @@
+ {
+  "env": {
+-  "G9_RSPLIT": "1,0",
++  "G9_SPLIT": "1,0:23",
++  "G9_QSA_QG": "24",
+   "G9_KV_HOST": "1"
+  },
+  "args": [
+diff --git a/src/models/qwen3.8-27b/ts_exchange.inc b/src/models/qwen3.8-27b/ts_exchange.inc
+new file mode 100644
+index 0000000..5c6b432
+--- /dev/null
++++ b/src/models/qwen3.8-27b/ts_exchange.inc
+@@ -0,0 +1,33 @@
++// Host launch plan for the two alternating slots of k_ts_xch. Both ranks must
++// receive at least one piece in every round. Otherwise a send-only rank can
++// advance by two launches and overwrite data the peer is still reading.
++// Units are floats at the call boundary and whole pieces inside the plan.
++constexpr int TSL_PC = 1024;
++constexpr size_t TSL_FLOATS = (size_t) 1 << 21;
++static_assert(TSL_FLOATS % TSL_PC == 0);
++
++struct TsExchange {
++    struct Chunk {
++        size_t send_offset, recv_offset;
++        int np, nq;
++    };
++    const size_t send, recv, rounds;
++
++    TsExchange(size_t ns, size_t nd)
++        : send(ns / TSL_PC), recv(nd / TSL_PC),
++          rounds(std::max(ns, nd) ? 1 + (std::max(ns, nd) - 1) / TSL_FLOATS : 0) {
++        if (ns % TSL_PC || nd % TSL_PC || std::min(send, recv) < rounds)
++            throw std::invalid_argument("row split: exchange needs whole pieces in both directions each round");
++    }
++
++    Chunk chunk(size_t i) const {
++        if (rounds == 1) return {0, 0, (int) send, (int) recv};
++        // Spread the remainder over the first rounds. The peers compute the
++        // same boundaries independently, with send and receive interchanged.
++        auto start = [this](size_t pieces, size_t j) {
++            return j * (pieces / rounds) + std::min(j, pieces % rounds);
++        };
++        const size_t a = start(send, i), b = start(recv, i);
++        return {a * TSL_PC, b * TSL_PC, (int) (start(send, i + 1) - a), (int) (start(recv, i + 1) - b)};
++    }
++};
+diff --git a/src/models/qwen3.8-27b/tsplit.inc b/src/models/qwen3.8-27b/tsplit.inc
+index 4519a83..ad1a016 100644
+--- a/src/models/qwen3.8-27b/tsplit.inc
++++ b/src/models/qwen3.8-27b/tsplit.inc
+@@ -80,8 +80,7 @@ __global__ void __launch_bounds__(256) k_ts_sum_own(const float * __restrict__ x
+ static __device__ __forceinline__ float ts_hf(uint32_t h) { __half_raw r; r.x = (uint16_t) h; return __half2float(__half(r)); }
+ static __device__ __forceinline__ float ts_r(float a) { return __half2float(__float2half(a)); }
+ static __device__ __forceinline__ uint32_t ts_h2(float a, float b) { return __builtin_bit_cast(uint32_t, __floats2half2_rn(a, b)); }
+-constexpr int TSL_PC = 1024;                     // floats a piece
+-constexpr size_t TSL_FLOATS = (size_t) 1 << 21;  // floats a launch (8 MiB)
++#include "ts_exchange.inc"
+ constexpr size_t TSL_FLAGS = TSL_FLOATS / TSL_PC * TS_FS;   // ints of a slot's flags
+ // H: the pieces cross as fp16 (half the bytes) and both cards add the rounded halves, so they still hold the same sum; exact when x is
+ // fp16 widened (a prefill GEMM's output).
+@@ -214,6 +213,13 @@ template <bool H, bool ADD> __global__ void __launch_bounds__(256) k_ts_xch(floa
+     }
+ }
+ 
++// Opt-in diagnostics for correlating a kernel fault page with a device-visible
++// host mapping in the same process. Never log buffer contents.
++static void trace_host_map(int device, const char * name, int index, void * p, size_t bytes) {
++    static const bool on = getenv("G9_TRACE_HOST_MAP") && atoi(getenv("G9_TRACE_HOST_MAP")) != 0;
++    if (on && p) fprintf(stderr, "g9-map device=%d name=%s index=%d base=%p bytes=%zu\n", device, name, index, p, bytes);
++}
++
+ // the pinned buffers of the all-reduce: per rank 2 slots (a rank is at most one sum ahead of its peer) and their flags. The kernels take slot
+ // 0's pointers and the sequence number (QInt: a decode graph's comes from the device), whose low bit is the slot
+ struct TsComm {
+@@ -285,6 +291,15 @@ struct TsComm {
+             }
+             G9_CK(hipHostGetDevicePointer((void **) &dflags[r], flags, 0));
+             G9_CK(hipHostGetDevicePointer((void **) &derr[r], err, 0));
++            for (int q = 0; q < 2; ++q) {
++                trace_host_map(dev[r], "buf", q, dbuf[r][q], 2 * TS_FLOATS * sizeof(float));
++                trace_host_map(dev[r], "rbuf", q, rb[r][q], RS_INTS * sizeof(int));
++                trace_host_map(dev[r], "rflg", q, rf[r][q], RS_FLAGS * sizeof(int));
++                trace_host_map(dev[r], "lbuf", q, lb[r][q], 2 * TSL_FLOATS * sizeof(float));
++                trace_host_map(dev[r], "lflg", q, lf[r][q], 2 * LF_INTS * sizeof(int));
++            }
++            trace_host_map(dev[r], "flags", 0, dflags[r], FLAG_INTS * sizeof(int));
++            trace_host_map(dev[r], "err", 0, derr[r], 64);
+             G9_CK(hipMalloc((void **) &stg[r], 2 * TS_FLOATS * 4));
+             int khz = 0;
+             G9_CK(hipDeviceGetAttribute(&khz, hipDeviceAttributeWallClockRate, dev[r]));
+@@ -304,11 +319,12 @@ struct TsComm {
+     size_t spo[2] = {}, spt[2] = {};   // a sum of spt[r] floats (0: none): rank r wants its own spo[r] of them only, rank 0's first (q4_body_pf)
+     // rank r's ns floats at src -> the other card, the other's nd floats -> dst (add: added to it). Multiples of TSL_PC
+     void xch(int r, float * src, size_t ns, float * dst, size_t nd, hipStream_t s, bool half, bool add) {
+-        for (size_t o = 0; o < std::max(ns, nd); o += TSL_FLOATS) {
++        const TsExchange plan(ns, nd);
++        for (size_t i = 0; i < plan.rounds; ++i) {
++            const auto c = plan.chunk(i);
+             const uint32_t q = ++seq3[r];
+-            auto np = [&](size_t n) { return o < n ? (int) (std::min(TSL_FLOATS, n - o) / TSL_PC) : 0; };
+             auto * kern = half ? (add ? k_ts_xch<true, true> : k_ts_xch<true, false>) : (add ? k_ts_xch<false, true> : k_ts_xch<false, false>);
+-            kern<<<(unsigned) lblk(), 256, 0, s>>>(src + o, np(ns), dst + o, np(nd), lb[r][r], lb[r][r ^ 1], lf[r][r], lf[r][r ^ 1],
++            kern<<<(unsigned) lblk(), 256, 0, s>>>(src + c.send_offset, c.np, dst + c.recv_offset, c.nq, lb[r][r], lb[r][r ^ 1], lf[r][r], lf[r][r ^ 1],
+                                                    sq<&Q4Step::seq3>(r, q), derr[r], limit[r]);
+         }
+     }
+diff --git a/src/models/qwen4-35b-a3b/qwen4_qsa.inc b/src/models/qwen4-35b-a3b/qwen4_qsa.inc
+index 37591dc..352d932 100644
+--- a/src/models/qwen4-35b-a3b/qwen4_qsa.inc
++++ b/src/models/qwen4-35b-a3b/qwen4_qsa.inc
+@@ -654,6 +654,9 @@ size_t Qwen35::kvh_alloc(int n_ctx) {
+         void * d = nullptr;
+         G9_CK(hipHostGetDevicePointer(&d, hk_[il], 0)); hkd_[il] = (uint8_t *) d;
+         G9_CK(hipHostGetDevicePointer(&d, hv_[il], 0)); hvd_[il] = (uint8_t *) d;
++        const int device = split_ ? owner(il) : (comm_ ? ts_dev_ : -1);   // -1 on a single unranked card
++        trace_host_map(device, "host-k", il, hkd_[il], (size_t) n_ctx * rowb);
++        trace_host_map(device, "host-v", il, hvd_[il], (size_t) n_ctx * rowb);
+         kmap_[il].alloc(nblk * 4); krev_[il].alloc((size_t) qsa_S_ * 4); kstamp_[il].alloc((size_t) qsa_S_ * 4);
+         G9_CK(hipMemset(kmap_[il].p, 0xff, kmap_[il].n));
+         G9_CK(hipMemset(krev_[il].p, 0xff, krev_[il].n));
+diff --git a/tests/mi25_stability.cpp b/tests/mi25_stability.cpp
+new file mode 100644
+index 0000000..85eb5d5
+--- /dev/null
++++ b/tests/mi25_stability.cpp
+@@ -0,0 +1,66 @@
++// c++ -std=c++17 -I. tests/mi25_stability.cpp -o /tmp/test-exchange && /tmp/test-exchange
++#include <algorithm>
++#include <cassert>
++#include <cstddef>
++#include <cstdio>
++#include <initializer_list>
++#include <stdexcept>
++#include "src/models/qwen3.8-27b/ts_exchange.inc"
++
++static void check(size_t ns, size_t nd) {
++    const TsExchange a(ns, nd), b(nd, ns);
++    assert(a.rounds == b.rounds);
++    assert(a.rounds == (std::max(ns, nd) + TSL_FLOATS - 1) / TSL_FLOATS);
++    size_t sent = 0, received = 0;
++    for (size_t i = 0; i < a.rounds; ++i) {
++        const auto x = a.chunk(i), y = b.chunk(i);
++        assert(x.send_offset == sent && x.recv_offset == received);
++        assert(y.recv_offset == sent && y.send_offset == received);
++        assert(x.np == y.nq && x.nq == y.np);
++        assert(x.np > 0 && x.nq > 0);
++        assert((size_t) std::max(x.np, x.nq) * TSL_PC <= TSL_FLOATS);
++        sent += x.np * TSL_PC;
++        received += x.nq * TSL_PC;
++        assert(sent <= ns && received <= nd);
++    }
++    assert(sent == ns && received == nd);
++}
++
++// Reproduce q4_prefill's chunking at the default 1024-token limit. Count
++// chunks where the old common-offset scheme allowed a send-only last round.
++static int old_one_way_chunks(int remaining) {
++    int hazards = 0;
++    for (int left = (remaining + 1023) / 1024; left; --left) {
++        const int n = (remaining + left - 1) / left;
++        remaining -= n;
++        const size_t a = ((n + 1) / 2) * 8192, b = (n / 2) * 8192;
++        check(a, b);
++        hazards += (a - 1) / TSL_FLOATS != (b - 1) / TSL_FLOATS;
++    }
++    assert(remaining == 0);
++    return hazards;
++}
++
++int main() {
++    assert(old_one_way_chunks(513) == 1);
++    assert(old_one_way_chunks(1025) == 1);
++    assert(old_one_way_chunks(27823) == 0);
++    assert(old_one_way_chunks(549) == 0);
++    // The old common offset left the second receive empty on rank 0.
++    constexpr size_t hw = 2048 * 4, ns = 257 * hw, nd = 256 * hw;
++    static_assert(nd == TSL_FLOATS && ns > TSL_FLOATS);
++    const TsExchange p(ns, nd);
++    assert(p.rounds == 2 && p.chunk(1).nq > 0);
++    check(ns, nd);
++    check(0, 0);
++    for (size_t width : {1024, 2048, 4096, 8192, 16384, 32768})
++        for (size_t n = 2; n <= 4096; ++n)
++            check(((n + 1) / 2) * width, (n / 2) * width);
++    for (size_t n : {0, 1, 1023, 1025, 2098176}) {
++        try {
++            TsExchange invalid(n, TSL_PC);
++            assert(false);
++        } catch (const std::invalid_argument &) {}
++    }
++    puts("PASS exchange bounds, symmetry, two-way progress and coverage");
++}

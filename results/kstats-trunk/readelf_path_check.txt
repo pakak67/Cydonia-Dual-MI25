@@ -1,0 +1,15 @@
+$ llvm-readelf --version
+rc=1
+stdout:
+
+stderr:
+could not find path component of main program: 'llvm-readelf'
+
+$ /home/user/therock-gfx900/lib/python3.12/site-packages/_rocm_sdk_devel/llvm/bin/llvm-readelf --version
+rc=0
+stdout:
+AMD LLVM version 23.0.0git
+  Optimized build.
+
+stderr:
+

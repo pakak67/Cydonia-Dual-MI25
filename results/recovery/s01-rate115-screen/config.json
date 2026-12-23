@@ -1,0 +1,17 @@
+{
+  "env": {
+    "G9_QSA_QG": "24",
+    "G9_KV_HOST": "1",
+    "G9_RSPLIT": "1,0",
+    "G9_SPEC_RATE": "1",
+    "G9_SPEC_TABLE": "9.56,11.62,13.65,15.64,16.08,17.48,18.93,20.79,21.51,22.88,24.30,25.74,27.20,28.48,29.34,32.19,33.20,35.19,36.91,38.76,40.54,43.40,43.62,43.68"
+  },
+  "args": [
+    "--mtp",
+    "auto"
+  ],
+  "ctx": 196608,
+  "model": "main",
+  "mtp": "mtp",
+  "note": "how the benches and the released server start the engine; a ticket that changes only this file is a configuration candidate"
+}

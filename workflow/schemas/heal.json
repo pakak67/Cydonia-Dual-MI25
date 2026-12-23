@@ -1,0 +1,10 @@
+{
+ "type": "object",
+ "required": ["fixed", "cause", "did"],
+ "properties": {
+  "fixed": {"type": "boolean"},
+  "cause": {"type": "string", "minLength": 15, "maxLength": 2000},
+  "did": {"type": "array", "minItems": 1, "maxItems": 30, "items": {"type": "string", "minLength": 5, "maxLength": 900}},
+  "left": {"type": "string", "maxLength": 2000}
+ }
+}

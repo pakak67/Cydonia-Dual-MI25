@@ -1,0 +1,381 @@
+{
+ "scout": "R14",
+ "summary": "R14: what HELIOS still owes the fork. I read sources/helios/architecture-spec.md, adjudication.md, red-team-errata.md (RT-01..RT-33) and docs/decisions.md, then followed hg9/trunk source, the Qwen4 GGUF metadata, results/host.json and the baseline logs. D-01 adopts the fork, so HELIOS's clean-room projections (82/112 tok/s, Phase 1 67.62, Phase 2 81.98) are not this campaign's target; HELIOS's measured host truth, safety rules and gates apply where they touch the fork. Host truth is confirmed: 2x MI25 gfx900, 64 CUs, both node 0, BDF 0000:06:00.0 on root port x8 and 0000:09:00.0 on x16 (endpoints report 16, RT-28), VRAM 15.984375 GiB/card, 150 W caps (host.json; max 260), native TheRock 7.14. The fork gets several HELIOS gates right: g9_dot.h emulates sdot4/fdot2 with allowed gfx900 ops (CE-12/G-K-01); GDN forward_n + commit_col/k_gdn_commit is a true ReplaySSM (state untouched during verify, accepted prefix replayed with the same math/lane order; baseline check-widths.log passes widths 1..24 with 0 columns differing); the PLE table is exactly HELIOS's canonical IQ4_NL 10.73 GiB (160,003,584 rows x 72 B); Qwen4 MTP width is 6, and MTP KV is 2,048 B/position across both cards. The fork violates or misses: BDF/path-width binding and node-0/KFD/TTM/other-tenant/runpm=0 admission (RT-13/28/29, G-HW-01..05/13/15, CE-07/14); startup-only allocation (CheckpointStore::alloc_host and ConvArchive call hipHostMalloc in request path; qwen4_rsplit lazily hipMalloc's in the first pass; G-HW-05/G-ENG-09); active host KV in the release config G9_KV_HOST=1 (G-HW-15/7.2-7.3) and f16 KV default instead of HELIOS Qwen4 int8 KV (RT-09: 20,480 vs 10,560 B/token); the PLE table is an unpinned host mmap in page cache with MADV_WILLNEED per row (section 3.9/G-HW-14; measured warm cost 0.0158 ms/token, cold 5.4 ms/token author); prefill defaults to rocBLAS/Tensile on gfx900 (CE-10/G-HW-20/G-K-24; gemm_i8_default false on gfx900, docs/env line 94 says otherwise); decode/draft hipGraphs default on via relaxed stream capture (G-HW-12/G-ENG-19; gain in env docs only 1.4% width1, 1.8% width2, <1% 4-12, 0 at16); unbounded Qwen4 --slots and no MTP auto-plain >8, no block-drafter C<=8 admission, lookup MIN=6/anchor=2 vs HELIOS copy match 12 and >15 long-lookup drafts multi-request; fit.cpp uses full (not row-split) config, default G9_KV_SLOTS 8192 vs actual 12288, skips PLE/host/pinned/page-table ledger; fork headline numbers are 250 W unlock/190 W cards and 477 W peak combined, impossible under this rig's 150 W caps. Baseline here: width1 8.99 ms = 111.2 tok/s, widths 1..24 bit-identical, PLE gather 0.0158 ms/token. Note: baseline-0-server.log shows the old model-after-flags invocation failing (g9-server main:2437); forge/bench.py:62-64 now puts MODEL first, so baseline server rerun is pending. Four tickets below: fit ledger, startup admission/host pools, G9_GEMM_I8=1 A/B + ISA manifest, q8_0 pure-VRAM KV experiment.",
+ "findings": [
+  {
+   "claim": "HELIOS scope: D-01 adopts the fork and keeps HELIOS's measured host facts, safety rules and applicable gates, not its clean-room projections or clean-room LOC/schedule claims. HELIOS's 82/112 tok/s projections are therefore not performance targets for the fork; its measured constants and hard gates are.",
+   "evidence": [
+    "sources/helios/architecture-spec.md:7-8 status/authority; sources/helios/adjudication.md:11,23 projections not SLOs",
+    "docs/decisions.md:5-12 D-01: fork ruby-gfx900; keep measured facts, safety rules and gates where they apply",
+    "run/logs/baseline/baseline-0-vbench.log:4-14 measured here: weights 12.90 GB/card, width1 8.99 ms (111.2 tok/s)"
+   ],
+   "kind": "read in source",
+   "confidence": 0.97,
+   "applies_to_gfx900": true,
+   "effect": "Use HELIOS constants/gates as constraints and fork baseline measurements as target; do not tune toward HELIOS HELIOS-NATIVE throughput numbers."
+  },
+  {
+   "claim": "HELIOS's measured host table agrees with this machine's current host.json: two MI25/gfx900, 64 CUs, both node 0, GPU0 BDF 0000:06:00.0 behind an x8 path and GPU1 0000:09:00.0 x16 (endpoints 16), 15.984 GiB visible VRAM/card, 121.5 GiB RAM, node-0 plan cap 51.7746 GiB, TTM 60.75 GiB/card, NVMe 1.66/1.47/0.16 GB/s, HBM pure read 379.6-413.3 GB/s (mean 398.15), CPU quant-dot 47.8-53.9 GB/s at 12 physical threads, peer copy 3.0-3.2 GB/s.",
+   "evidence": [
+    "results/host.json cards: hip0 bdf 0000:06:00.0 numa0 vram 15.984 path_width8 cap150W max260W; hip1 bdf 0000:09:00.0 path_width16",
+    "sources/helios/adjudication.md:49-71 measured host truth table",
+    "sources/helios/architecture-spec.md:62-88 measured-host rows; docs/decisions.md:12 keep measurements",
+    "run/logs/baseline/baseline-0-vbench.log:2-4 row split on both cards, 12.90 GB weights/card"
+   ],
+   "kind": "measured",
+   "confidence": 0.98,
+   "applies_to_gfx900": true,
+   "effect": "The x8/x16 asymmetry, power cap 150 W and node-0 layout (with controller taskset 0-11,24-35) are facts on this rig; every two-card and memory decision should use them."
+  },
+  {
+   "claim": "RT-13/RT-28 (BDF/path-width binding) is violated in design: the fork accepts G9_RSPLIT=0,1 as HIP ordinals and never reads root-port current_link_width, numa_node or refuses a mapping change. The release config puts rank0 on HIP card 0 = the x8 BDF, and CFG-01 (G9_RSPLIT=1,0) also selects by ordinal rather than BDF. Controller taskset (0-11,24-35) keeps CPU/memory on node 0, but the GPU binding itself is not checked.",
+   "evidence": [
+    "sources/helios/red-team-errata.md:351-366 RT-28 endpoint reports 16/16, root port 0000:00:02.2 is x8; 91-93 RT-13 bind by BDF not ordinal",
+    "sources/helios/architecture-spec.md:63-66,200,738 startup must bind BDF 06:00.0/09:00.0 by min upstream width and refuse mismatch",
+    "run/engine/src/models/qwen3.8-27b/qwen35.hip:2382-2418 G9_RSPLIT/G9_TSPLIT parsed with sscanf on HIP ordinals; no sysfs/NUMA/runpm read",
+    "run/engine/hg9/config.json:2-5 G9_RSPLIT=0,1; results/host.json:10-30 hip0=06:00.0 x8, hip1=09:00.0 x16",
+    "run/logs/baseline/baseline-0-vbench.log:1 taskset -c 0-11,24-35 ROMPATH=therock-gfx900; all node-0 CPUs"
+   ],
+   "kind": "read in source",
+   "confidence": 0.96,
+   "applies_to_gfx900": true,
+   "effect": "CFG-01 should be verified by BDF/path width; an enumeration swap would silently put asymmetric work on the wrong link. Startup refusal is absent."
+  },
+  {
+   "claim": "RT-29, CE-03/CE-07/CE-14 and G-HW-01..05/13 are not enforced: fit.cpp reads only hipMemGetInfo (device free/total) and reserves SPARE 512 MiB + MISC 384 MiB; it never reads node-0 MemAvailable, TTM pages_limit, KFD counters, other-tenant KFD memory, page tables (~2 MiB/GiB), NUMA placement or amdgpu.runpm. host.json reports runpm=-1 (auto) while HELIOS G-HW-11/CE-07 requires runpm=0; no watchdog/supervisor/quarantine exists in the fork (HELIOS CP-2). SDMA ordering/soak (CE-08/P0-02) is also unchecked.",
+   "evidence": [
+    "sources/helios/red-team-errata.md:368-378 RT-29 other-tenant KFD required: host_total + other_kfd <= 114.1012 GiB",
+    "sources/helios/architecture-spec.md:28,238-241,765-767 caps and startup reads; 98 CE-07 runpm; 99 CE-08 SDMA; 105 CE-14 node0/TTM",
+    "run/engine/src/core/fit.cpp:12-15,97-103 only hipMemGetInfo; run/engine/src/core/device.hip:5-24 only hipMemGetInfo",
+    "results/host.json:51-53 amdgpu runpm=-1; node0 free 42964 MB at snapshot",
+    "run/logs/baseline/baseline-0-vbench.log:1 controller taskset confines CPU to node 0; no engine NUMA check in src"
+   ],
+   "kind": "read in source",
+   "confidence": 0.92,
+   "applies_to_gfx900": true,
+   "effect": "Current 1-slot 196K config appears to fit node 0 (11.52 GB PLE + ~5.54 GB host KV + checkpoints + page tables < 51.77 GiB) but admission is unproven and unguarded; multi-slot, other tenants or a lower dynamic cap can overcommit."
+  },
+  {
+   "claim": "HELIOS RT-02/G-HW-13/16/21 ledger rules are violated by fit.cpp: it computes per_token, state and fixed buffers from the full QwenConfig, not the row-split config (tsplit.inc rs_config halves n_head, n_head_kv, ssm heads/inner), so per-card KV and state are overcounted ~2x; it uses G9_KV_SLOTS default 8192 while qsa_slots() defaults to max(8192, NMAX*512)=12288 (baseline log prints 12288 cached blocks), omits the 11.52 GB PLE table host mapping, host KV/raw keys, pinned checkpoint pool and page tables, and has no per-lane max-C formula.",
+   "evidence": [
+    "sources/helios/red-team-errata.md:35-49 RT-02 per-lane/parking formulas, activation slab/state extra; architecture-spec.md:246-268 ledger equations",
+    "run/engine/src/core/fit.cpp:57-88 full c per_token/state/host_slot; line 77 S default 8192; line 51 skips per_layer_token_embd.weight",
+    "run/engine/src/models/qwen3.8-27b/tsplit.inc:463-470 rs_config halves n_head/n_head_kv/ssm fields for each rank",
+    "run/engine/src/models/qwen4-35b-a3b/qwen4_qsa.inc:547 qsa_slots default max(8192,NMAX*512)=12288; :636-663 host KV alloc",
+    "run/logs/baseline/baseline-0-vbench.log:4-7 weights 12.90 GB/card, PLE host mmap 11.52 GB, VRAM 12288 cached blocks"
+   ],
+   "kind": "derived",
+   "confidence": 0.94,
+   "applies_to_gfx900": true,
+   "effect": "Fit misprices the release config and any pure-VRAM KV alternative; fix before relying on admission or testing q8_0 KV (ticket R14-01)."
+  },
+  {
+   "claim": "RT-22 device-only Qwen4 applies: the fork is a device-only full-fit engine (S_host=0, no host expert arena or disk tail; all 40 layers' expert rows split across two cards, log 'weights 12.90 GB on the device'), which HELIOS admits only as the Phase-2 196K full-fit operator variant with S_gpu=E. HELIOS's host-arena, disk-tail and parking-pool numbers therefore do not transfer to this fork; its per-card VRAM ledger and refusal rules do. RT-10 zero-idle VRAM is not claimed by the fork either (~1.8 GiB/card headroom at 14.2/15.984 GiB).",
+   "evidence": [
+    "sources/helios/red-team-errata.md:235-245 RT-22 device-only S_host=0 admissible only full-fit Qwen4 P2 196K; architecture-spec.md:189,281-283",
+    "run/engine/src/core/fit.cpp:114-124 row split halves expert rows and head; no host arena/disk tail; logs 12.90 GB/card",
+    "sources/helios/architecture-spec.md:339 RT-10 idle-VRAM disclosure; docs/decisions.md:14-16 D-02 row split",
+    "run/logs/baseline/baseline-0-vbench.log:2-4 row split halves heads/expert rows, 12.90 GB on device"
+   ],
+   "kind": "derived",
+   "confidence": 0.88,
+   "applies_to_gfx900": true,
+   "effect": "Map fork to HELIOS's device-only variant: apply VRAM per-card ledger/max-C and RT-22 full-fit rules, not HELIOS host-arena/disk-tier/parking ledgers."
+  },
+  {
+   "claim": "RT-09/CE-06/G-K-10 violation: fork defaults to generic f16 KV (G9_KV=f16), while HELIOS Qwen4 Phase 1/2 canonical KV is int8 10,560 B/token and generic fp16 KV is Phase 3. Fork f16 trunk KV = 10 layers x 2(K,V) x 2 kv heads x 512 B = 20,480 B/token (1.94x HELIOS); fork's opt-in q8_0 row (16+256=272 B per position per kv head) = 10,880 B/token trunk (1.03x HELIOS int8), and halves host KV/VRAM rows. VRAM capacity 15.984375 GiB/card matches HELIOS CE-06. Note q8_0 disables the f16 GEMM prefill attention path (qwen35.hip:3266), so its net score effect must be measured.",
+   "evidence": [
+    "sources/helios/red-team-errata.md:75-77 RT-09 generic fp16 KV is Phase 3; architecture-spec.md:822 Qwen4 int8 KV 10,560 B/tok; 831 fp16 Phase3; 97 CE-06",
+    "run/engine/docs/env.md:52 G9_KV default f16, q8_0 opt-in; run/engine/src/models/qwen3.8-27b/qwen35.h:32",
+    "run/engine/src/models/qwen3.8-27b/qwen35.hip:2518-2527 kvq8_, kv_rb_=16+head_dim for q8_0 else 2*head_dim; :3266 prefill GEMM attention requires !kvq8_"
+   ],
+   "kind": "derived",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "Fork's baseline KV format is outside HELIOS's Phase-1/2 classification; q8_0 is the HELIOS-aligned analogue, needs KLD/prefill A/B (ticket R14-04)."
+  },
+  {
+   "claim": "RT-03/HELIOS G-HW-15 and section 7.2-7.3 are violated by the release config: hg9/config.json sets G9_KV_HOST=1, so the full K/V and raw indexer keys live in pinned host RAM (with a VRAM ring + 12288-block cache per attention layer), not parked prefixes from an explicit zero-default pool. At 196,608 context, per card the fork stores 11 attention layers (10 trunk + MTP) x 196,608 x (1 kv head x 512 B K + 512 B V + 256 B raw index key) = ~2.77 GB/card (~5.54 GB machine-wide), plus page tables; HELIOS int8 canonical KV is 10,560 B/token trunk + 2,048 B/pos MTP = ~2.48 GB machine-wide. G9_KVH_ID hides host copies below 49,152 tokens, not the host tier.",
+   "evidence": [
+    "sources/helios/architecture-spec.md:768 host parking default zero and only parked snapshots; 836-838 active KV in HBM, host KV Phase 2 parked only, streamed KV Phase 3/refused, default zero",
+    "run/engine/hg9/config.json:2-5 G9_KV_HOST=1; run/engine/docs/env.md:61-63 host KV full rows + 12288 blocks",
+    "run/engine/src/models/qwen4-35b-a3b/qwen4_qsa.inc:17-22,636-663 pinned host K/V + hik raw keys n_ctx rows; per card n_head_kv=1 from rs_config",
+    "run/logs/baseline/baseline-0-vbench.log:7 '0.1 GB host RAM a slot (4096 ctx), VRAM ring 4096 rows + 12288 cached blocks' => ~2.77 GB/card at 196608"
+   ],
+   "kind": "derived",
+   "confidence": 0.95,
+   "applies_to_gfx900": true,
+   "effect": "Release config violates HELIOS's active-host-KV refusal and has no node-0 cap; q8_0 or phase/refusal classification needed."
+  },
+  {
+   "claim": "RT-07/HELIOS section 3.2/3.9/G-HW-14 on the PLE table: the fork's table is exactly HELIOS's canonical Qwen4 IQ4_NL component (model part 2 tensor per_layer_token_embd.weight [128,160003584] IQ4_NL, 11,520,258,048 B = 10.73 GiB; 16 rows/token x 72 B = 1,152 B/token) but it is file-mmap host page cache, skipped by fit.cpp, with MADV_WILLNEED per row default, instead of a pinned node-0 table with a ledger entry. Measured on this rig warm: baseline vbench 314 calls/2122 tokens = 0.0158 ms/token (0.18% of 8.99 ms/pass), max call 19.7 ms; if pages leave RAM the author measured 5.4 ms/token (85->54 tok/s), and the analytical 4 KiB-page cost for 16 rows at 0.16 GB/s is 0.4096 ms/token.",
+   "evidence": [
+    "sources/helios/red-team-errata.md:67-69 RT-07 16 rows x 4 KiB/0.16 GB/s=0.4096 ms/token; architecture-spec.md:272,274-280 PLE IQ4_NL 10.73 GiB pinned canonical; 556-558 pageable/page-cache tiers disabled",
+    "Qwen4 file2 parsed in session: per_layer_token_embd.weight dims [128,160003584] type IQ4_NL, 11,520,258,240 B file; 160003584*72=11,520,258,048 B=10.73 GiB",
+    "run/engine/src/models/qwen4-35b-a3b/qwen4_host.inc:377-398 MADV_WILLNEED per row; :447-456 random 72 B reads from 11.5 GB mmap; run/engine/src/core/fit.cpp:51 'host mmap' skipped",
+    "run/logs/baseline/baseline-0-vbench.log:5,13 table 11.52 GB host mmap; ple gather 0.0158 ms/token warm, max 19.695 ms"
+   ],
+   "kind": "measured",
+   "confidence": 0.95,
+   "applies_to_gfx900": true,
+   "effect": "Table geometry matches HELIOS; tiering does not. Warm cost is negligible (<0.2% pass) so pinning is a safety/ledger fix, not a big speed ticket."
+  },
+  {
+   "claim": "RT-26/HELIOS G-HW-05/G-ENG-09 and section 6.1 are violated: the fork performs pinned allocations in the request path. CheckpointStore::alloc_host calls hipHostMalloc when saving a prompt checkpoint (budget 4 GiB/n_slots) and ConvArchive::take takes hipHostMalloc in 32 MiB chunks; both are reachable from the server (g9-server.cpp:431-434, 194-214); qwen4_rsplit lazily hipMallocs router-BF16 copies, shared-expert flags and FFM buffers on the first pass; qwen4_host lazily hipMallocs tbp/htb; qwen35.hip lazily hipHostMallocs mpin buffers. HELIOS requires all pools/mailboxes/rings at startup and forbids hipHostMalloc/hipHostRegister/mlock/mmap/hipMalloc/stream/event/io_uring growth in the request path. CheckpointStore also stores only recurrent state+hpend+pconv (state_regions:4054-4066), not MTP KV or a DFlash2 40 MiB state/ring (RT-26).",
+   "evidence": [
+    "sources/helios/red-team-errata.md:283-293 RT-26 drafter-conditional parking snapshot; architecture-spec.md:195,740-752 startup-only alloc/registration ban; 792 no silent downgrade",
+    "run/engine/src/core/ckpt.cpp:51-60 alloc_host hipHostMalloc; :194-214 ConvArchive::take hipHostMalloc chunks; run/engine/tools/g9-server.cpp:431-434 4 GiB/slot host budget",
+    "run/engine/src/models/qwen4-35b-a3b/qwen4_rsplit.inc:1201,1229-1238,1254 lazy hipMalloc; qwen4_host.inc:112,169; qwen35.hip:4054-4066 state_regions; :4278 lazy hipHostMalloc",
+    "run/engine/src/models/qwen3.8-27b/qwen35.hip:2768-2786 slot swap + host KV per slot; run/logs/baseline/baseline-0-vbench.log:1 native runtime"
+   ],
+   "kind": "read in source",
+   "confidence": 0.93,
+   "applies_to_gfx900": true,
+   "effect": "Privacy/safety gate violation: pinned host memory and page tables are uncharged and allocated after startup; DFlash2 checkpoint restore lacks its ring state."
+  },
+  {
+   "claim": "HELIOS G-HW-12/G-ENG-19/section 5.6/6.4 graphs-off Phase 1/2 is violated: G9_GRAPH=1 and G9_Q4_GRAPH=1 are defaults, and DGraphs::capture uses hipStreamBeginCapture(mode relaxed) + hipGraphInstantiate on the second pass of each key during requests (2-3 ms host), with no fixed-address/exact-shape validation or K-23 soak. HELIOS allows graphs only in Phase 3 after that soak, never over loaned/remapped/dynamic memory, and never required for correctness. Fork's own measured gain in docs/env.md is 9.07->8.94 ms width1 (~1.4%), 10.51->10.32 width2 (~1.8%), <1% at 4-12, 0 at16 => plain metric 0.20*0.60*1.4% = ~0.17% of score; disabling costs little.",
+   "evidence": [
+    "sources/helios/architecture-spec.md:715-719 graphs off Phase1/2, only Phase3 exact-shape fixed-address after K-23 soak; 772 no graph over loans",
+    "run/engine/docs/env.md:74 G9_Q4_GRAPH default 1 and measured gains; :117 G9_GRAPH default 1",
+    "run/engine/src/core/dgraph.hip:51-67 hipStreamBeginCapture relaxed + hipGraphInstantiate + hipGraphLaunch; qwen4_graph.inc:1-24,88-100 graph pass rules/keys",
+    "run/engine/docs/dev/decode-graphs.md:27-32 gfx900 gap 1.50 vs 2.05 us, graph gain 1 col 9.07->8.94, 2 col 10.51->10.32"
+   ],
+   "kind": "read in source",
+   "confidence": 0.94,
+   "applies_to_gfx900": true,
+   "effect": "Gate violation; graphs are default-on and instantiated in request path. Disabling or gating them costs at most ~0.2% score."
+  },
+  {
+   "claim": "CE-12/G-K-01/02/03 ISA contract: the fork's hand kernels comply at source level. g9_dot.h implements g9_sdot4/g9_fdot2 for gfx900 with allowed ops (__mul24/sbfe/sad_u8/perm) and only calls sdot4/fdot2 builtins off gfx900; build uses --offload-arch=gfx900 and -ffp-contract=off on decode/forward; gemm.hip's v_pk_fma_f16 is chunked every 256 steps to fp32 (KLD measured 0.00082->0.00088 on Qwen3.8). However the fork has no per-HSACO disassembly manifest / forbidden-instruction check and the rocBLAS/Tensile code objects are opaque (no VGPR/SGPR/LDS/scratch report as G-K-01/5.8 requires).",
+   "evidence": [
+    "sources/helios/architecture-spec.md:663-669 allowed/forbidden opcodes; 732-733 manifest and qualification; errata:114-115 no forbidden opcodes check",
+    "run/engine/src/kernels/g9_dot.h:3-75 gfx900 emulation of sdot4/fdot2 with allowed instructions",
+    "run/engine/CMakeLists.txt:13-14 gfx900 target; :66-85 G9_GFX900, mv_gfx900.hip, -ffp-contract=off; :88-89 rocblas REQUIRED",
+    "run/engine/src/kernels/gemm.hip:452-464 v_pk_fma_f16 with 256-step fp32 chunk; docs/env.md:106 fp16 prefill KLD 0.00082->0.00088"
+   ],
+   "kind": "read in source",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "Source-level opcode safety is good; add an automated ISA manifest/check (ticket R14-03) before claiming G-K-01."
+  },
+  {
+   "claim": "CE-10/G-HW-20/G-K-24/section 5.1 violation: gfx900 prefill defaults to fp16 dequant + rocBLAS/Tensile. gemm_i8_default() returns false on gfx900 (comment says int8 needs v_dot4, so fp16 FMA+rocBLAS is default); CMakeLists requires rocBLAS; Gemm calls rocblas_gemm_ex/sgemm for dense/attention GEMMs. HELIOS forbids any rocBLAS/Tensile hot path and rocBLAS/Tensile wheels, while docs/env.md:94 says G9_GEMM_I8 default 'on' which is false on gfx900 (fork code default is off). Prefill is 40% of score, so this is the main gate conflict on the performance path; PF-04 already targets hand-written FP16 GEMM.",
+   "evidence": [
+    "sources/helios/architecture-spec.md:101 CE-10 no rocBLAS/Tensile; 669 no rocBLAS/Tensile hot path, every HSACO disassembled; 8-9 authority",
+    "run/engine/src/kernels/gemm.hip:1-10 includes rocBLAS; :1415-1452 gfx900 default fp16 dequant+rocBLAS; :1496-1523,1569-1572,1650-1680,1736-1754 rocblas_gemm_ex/sgemm calls",
+    "run/engine/CMakeLists.txt:88-89 find_package(rocblas REQUIRED) and link roc::rocblas; run/engine/docs/env.md:94,106-108 claims G9_GEMM_I8 on",
+    "run/engine/git commit 0ba9018 'gfx900 prefill GEMMs in fp16: rocBLAS's fp16 compute for K <= 4096, k_gemm_hk for hc mixers down'"
+   ],
+   "kind": "read in source",
+   "confidence": 0.95,
+   "applies_to_gfx900": true,
+   "effect": "Either replace rocBLAS with an in-tree gfx900 GEMM (PF-04) and manifest the HSACOs, or document a gate waiver; G9_GEMM_I8=1 is the one-switch compliant experiment (ticket R14-03)."
+  },
+  {
+   "claim": "RT-03/RT-20/RT-21/RT-30/RT-31/RT-16 speculative and serving limits: fork Qwen4 MTP max width 6 matches HELIOS Qwen4 MTP 6 (12-07 head depth raised from 3 to 6, G9_MTP_JOINT/DraftStop), NMAX=24/BMAX=8/VMAX=6 keep every pass <=24 target columns <=64, and MTP KV is 2,048 B/position across cards. Violations/gaps: Qwen4 g9-server --slots is unbounded (line 2497) with no MTP auto-plain above 8 active requests (HELIOS G-ENG-15/RT-03); DFlash2 block drafter has no max_concurrency<=8 admission check (RT-03/RT-21); n-gram lookup MIN=6 and anchor=2 vs HELIOS copy-proposal minimum match 12, and a long lookup may take up to 23 drafts (G9_VERIFY_N=24) while HELIOS limits n-gram lookup to <=15 multi-request (RT-21); release disables SpecCtl (head-file depth) and DraftStop thresholds were tuned on another card, not HELIOS's measured-cost adaptive rule.",
+   "evidence": [
+    "sources/helios/architecture-spec.md:804,852-855 MTP auto-plain >8, total columns<=64, block drafter C<=8 never with 64 req; 901-904 n-gram 1..63 single/<=15 multi, min match 12; errata:51-53 RT-03,225-233 RT-21",
+    "run/engine/src/core/mtp_head.cpp:88-96 raises head depth to 6; tools/g9-server.cpp:2497 --slots unbounded; qwen35.hip:2398 slots>4 only checked for non-rs tensor split",
+    "run/engine/src/models/qwen3.8-27b/qwen35.h:107-112 NMAX=24, CMAX=8, VMAX=6; qwen4_batch.inc:121-136 verify_batch S*C<=VMAX; qwen35.hip:2518-2527 kv_rb_",
+    "run/engine/src/core/spec_ctl.h:169-170 LookupCtl MIN=6, CAP=48; :213-215 anchor=2; docs/env.md:150-152,183-184 long lookup default on, up to 24 tokens checked/23 drafts",
+    "run/engine/docs/mtp-head.md:1-8 model head 915,170,816 B (873 MiB) vs HELIOS MTP block 0.7 GiB (architecture-spec.md:272); MTP KV 2048 B/pos matches architecture-spec.md:272,315"
+   ],
+   "kind": "read in source",
+   "confidence": 0.87,
+   "applies_to_gfx900": true,
+   "effect": "Single-user benchmark is unaffected; multi-slot/block-drafter/n-gram gates are violated and need admission checks or a named deviation."
+  },
+  {
+   "claim": "RT-30/RT-31/G-K-17 ReplaySSM is already satisfied by the fork, with a larger record than HELIOS's R6 number. forward_n's k_gdn_head_n holds each recurrent layer's state and conv window in registers without writing state, and saves ks/vs/gs plus the pre-conv qkv rows; commit_col/commit invokes k_gdn_commit to replay only the first a accepted tokens with k_gdn_head's math and lane order (rejected suffix never committed). On this rig baseline check-widths.log shows widths 1,2,3,4,5,6,8,12,16,24 all 0 columns differ vs one-token-at-a-time. Arithmetic: per card (row-split: Hk=8,H=16,conv_dim=4096,ssm_inner=2048) saved floats/token/layer = 1024+2048+32+6144 = 9248 => 30 layers x 9248 x 4 B = 1,109,760 B = 1.058 MiB/token/card (2.117 MiB both cards), 2.56x HELIOS's 0.827637 MiB/token because full qkv+z rows are kept; NM=24 fixed buffers are 50.8 MiB total, inside HELIOS's 64 MiB slab concept, but fit.cpp does not charge them.",
+   "evidence": [
+    "sources/helios/architecture-spec.md:707-712 ReplaySSM bitwise exact; 843 record sizes/64 MiB slab; errata:380-406 RT-30/RT-31",
+    "run/engine/src/models/qwen3.8-27b/qwen35.hip:437-585 k_gdn_head_n holds state in registers and saves ks/vs/gs; :1226-1290 k_gdn_commit replays accepted prefix same math/lane order; :4082-4125 commit_col",
+    "run/logs/baseline/check-widths.log:14-23 check width 1..24: 0 of N columns differ -> PASS (measured on this machine)",
+    "run/engine/src/models/qwen3.8-27b/qwen35.hip:2605-2610 gsv_/qkvs_ allocation; fit.cpp:97 fixed omits these buffers"
+   ],
+   "kind": "measured",
+   "confidence": 0.95,
+   "applies_to_gfx900": true,
+   "effect": "No HELIOS ReplaySSM work needed; fork's width gate enforces m=0..A+1 equivalence. Only the ledger omission of 50.8 MiB and 2.56x record size differ from HELIOS."
+  },
+  {
+   "claim": "RT-06/RT-08/RT-11/RT-25/RT-32/RT-33/RT-04/RT-15/RT-24/RT-27 are ruled out or inapplicable for this Qwen4 text-only fork: model files are standard UD-Q4_K_XL + 12-07 Q8_0 MTP head (24,719,106,144 + 11,520,258,240 + 915,170,816 B; MTP sha256 da9dd83a...); tensor types are Q4_K/Q5_K/Q6_K/Q8_0/IQ4_NL/BF16/F32; there is no PQ2_0/T2/PTQ1_0 kernel (RT-06), no Mistral/Flash/DeepSeek/GLM/Edge0 path in the release (RT-04/RT-25/RT-33), no Avalon fallback host-plan h_* mode (RT-11), no staging derivation (RT-32), no Qwen4 DFlash2 claim in the release (RT-08; opt-in only), and no HELIOS stage-boundary (RT-27). Model metadata confirms 40 trunk +1 MTP blocks, 30 GDN/10 QSA, 256 experts top-8, n_head 16 / kv 2 / head_dim 256, indexer 4x128 top 2048 pool 4, PLE ngram 3 heads 8 dim 128 (16 rows/token).",
+   "evidence": [
+    "sources/helios/red-team-errata.md:55-57 RT-04,63-65 RT-06,71-73 RT-08,83-85 RT-11,271-281 RT-25,295-305 RT-27,408-432 RT-32/33",
+    "GGUF headers parsed in session: file1 24,719,106,144 B (911 tensors, arch qwen4exp, 41 blocks, 16 heads/2 kv, head_dim 256, experts 256 top8, idx 4x128 top2048 P=4, ple ngram3 heads8 dim128); file2 11,520,258,240 B (per_layer_token_embd IQ4_NL [128,160003584]); MTP 915,170,816 B 30 tensors Q8_0/BF16/F32 sha256 da9dd83a653cb3cc92aa60e8dee2feacc6ac3ea6204912f5480c2b093f8ae265",
+    "run/engine/src/kernels/gemm.hip, mv_row.inc, mv_gfx900.hip support Q4_0/Q8_0/Q4_K/Q5_K/Q6_K/IQ*; grep finds no PQ2_0/T2/PTQ1_0 in src",
+    "run/engine/docs/env.md:200,203 G9_RSPLIT row split; hg9/config.json:1-13 no dflash/vision/fallback flags"
+   ],
+   "kind": "measured",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "Do not spend GPU time on Flash/Mistral/DeepSeek/PQ2_0/fallback gates; Qwen4 geometry and UD mix are as parsed."
+  },
+  {
+   "claim": "CE-09/P0-13/C-12/RT-14 power and calibration: host.json caps both cards at 150 W (max 260), config.env lowers only to 170 W and D-11 forbids pp_table/VBIOS/clock/voltage changes (HELIOS says provision 300 W/card, 150-220 W caps unverified, >=1 h dual-GPU+dual-CPU soak). The fork's benchmarks are from a 250 W unlock (README 250 W kit + avfs_keep) with 477 W peak combined (238.5 W/card = 59% above this rig's 150 W cap) and the MTP head doc measured at 190 W on MI50. Its published tok/s therefore do not transfer here. Current build is native TheRock 7.14 (host.json runtime; forge.log 'Docker is not usable'), not the fork's README ROCm 6.3.4 container; HELIOS's R8 MTP calibration residual is -52.11% (uncalibrated absolute MTP rows).",
+   "evidence": [
+    "sources/helios/architecture-spec.md:85,100 CE-09/300W provision; 776 >=1h soak; 1175 R8 -52.11% residual; docs/decisions.md:50-52 D-11",
+    "results/host.json:19,32 power_cap_w 150, power_cap_max_w 260; :64-67 native TheRock runtime",
+    "run/engine/README.md:55 477 W peak combined; :59 '250 W Unlock'; :255 250 W unlock + vega10_avfs_keep; :265 pp_table warning",
+    "run/engine/docs/mtp-head.md:67-69 measured on MI50 at 190 W cap; run/logs/forge.log:45 'Docker is not usable: building natively with /home/user/therock-gfx900'"
+   ],
+   "kind": "measured",
+   "confidence": 0.97,
+   "applies_to_gfx900": true,
+   "effect": "Treat fork README/spec headline throughput as other-machine data; baseline measured here (width1 8.99 ms=111.2 tok/s) is the reference; do not run 250 W unlock or pp_table."
+  },
+  {
+   "claim": "RT-05/RT-18/RT-19 and HELIOS section 2.6/6.4 on x8/x16 paths and peer copy: the fork row split sends equal exchange bytes both directions on every layer through pinned host buffers (TsComm hipHostMallocCoherent|Portable|Mapped at startup; G9_RS_DMA 128 KiB copy threshold, G9_TS_G 256-float blocks), on an asymmetric pair whose x8 rank is limited to H2D 6.90/D2H 7.08 GB/s versus x16 13.51/14.13 GB/s. HELIOS says raw per-path rates are authoritative (equal-share 9.1346 GB/s is derived only), x8 stage/side bottlenecks C>=2, and peer copy is only 3.0-3.2 GB/s. Therefore CFG-01 (move asymmetric rank work to x16), CFG-02/03/PF-03 (exchange copy-engine/full-duplex) are valid, while DEC-04 peer P2P must be limited to flags/small exchanges, not bulk exchanges.",
+   "evidence": [
+    "sources/helios/red-team-errata.md:176-193 RT-18 per-stage x8/x16 rates; 195-205 RT-19 x16 one-card; 59-61 RT-05; architecture-spec.md:64-69,84,204,774 peer copy 3.0-3.2 GB/s",
+    "sources/helios/architecture-spec.md:180,200 splits/cache-fraction-balanced; 196-204 Mode P/X; 773-774 peer copy; docs/decisions.md:14-16 D-02 row split",
+    "run/engine/src/models/qwen3.8-27b/tsplit.inc:258-293 TsComm pinned host buffers startup; :258-294; qwen4_rsplit.inc:1118-1145 exchange join via hipMemcpyAsync D2H/H2D host staging",
+    "run/engine/docs/env.md:200,203-204 G9_RSPLIT/G9_RS_KO/G9_TS_G; run/engine/hg9/config.json:3 G9_RSPLIT=0,1; results/host.json path_width 8/16"
+   ],
+   "kind": "derived",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "x8/x16 asymmetry applies to every exchange; keep bulk data on host staging, use peer access only for flags/small payloads, test rank swap by BDF."
+  },
+  {
+   "claim": "HELIOS CE-04/CE-13 CPU and node-0 worker rules: this machine has 48 logical/24 physical CPUs, node 0 = CPUs 0-11 and siblings 24-35; HELIOS measured quant-dot 47.8-53.9 GB/s at 12 physical threads and 31-32 GB/s at 24 SMT. The controller launches the engine with taskset -c 0-11,24-35 (24 logical node-0 CPUs), and the engine has no explicit affinity pool; its host CPU work is currently small (measured PLE gather 0.0158 ms/token; tokenizer/lookup only), so the SMT hazard is low, but adding CPU-heavy paths (more host quant/lookup threads) at 24 logical threads would regress as HELIOS measured.",
+   "evidence": [
+    "sources/helios/architecture-spec.md:82,95 CE-04 12 physical node-0 workers vs 24 SMT regression; 104 CE-13; 111 strict node-0 team; 725-728 CPU microkernel rates",
+    "run/logs/baseline/baseline-0-vbench.log:1 taskset -c 0-11,24-35; :13 ple gather 0.0158 ms/token",
+    "results/host.json numa node0 cpus 0-11,24-35; task CPU count 48",
+    "run/engine/src core has no sched_setaffinity/numa binding (grep found none outside third_party)"
+   ],
+   "kind": "measured",
+   "confidence": 0.86,
+   "applies_to_gfx900": true,
+   "effect": "Current host CPU load is negligible; keep new CPU work at <=12 physical node-0 threads and keep taskset/node-0 placement."
+  },
+  {
+   "claim": "Baseline evidence on this machine and a stale-log note: baseline-0-vbench.log records width1 8.99 ms (111.2 tok/s), width2 11.09, width3 12.84, width5 15.11, width8 19.22, width12 23.53 ms, 12.90 GB weights/card, 11.52 GB host-mmap PLE table, VRAM ring 4096 rows + 12288 cached blocks/layer, and PLE gather 0.0158 ms/token. check-widths.log records 0 differing columns for every width 1..24. baseline-0-server.log shows an older server invocation with options before MODEL failing at g9-server main:2437 (argv[1] starting '--' routes to rag_main); current forge/bench.py:62-64 puts MODEL first, so the server arm needs a clean rerun before trusting baseline server metrics.",
+   "evidence": [
+    "run/logs/baseline/baseline-0-vbench.log:4-19 weights 12.90 GB, PLE 11.52 GB, host KV 12288 blocks, ple gather 0.0158 ms/tok, widths_ms",
+    "run/logs/baseline/check-widths.log:14-23 check width 1..24 all 0 columns differ -> PASS",
+    "run/logs/baseline/baseline-0-server.log:1-2 old flags-before-model invocation exits 1 with '--alias: with no chat model'",
+    "run/engine/tools/g9-server.cpp:2437 argv[1][0]=='-'&&argv[1][1]=='-' -> rag_main; /home/user/helios900/helios-g9/forge/bench.py:62-64 now model first"
+   ],
+   "kind": "measured",
+   "confidence": 0.95,
+   "applies_to_gfx900": true,
+   "effect": "Use vbench/check logs as current rig measurements; rerun the server arm (code/prose/edit/pp) before treating fork config as gated."
+  }
+ ],
+ "tickets": [
+  {
+   "id": "R14-01",
+   "title": "Fix Qwen4 fit ledger for row split, KV slots and host memory",
+   "kind": "code",
+   "lane": "host",
+   "exact": true,
+   "expected_gain_pct": 0,
+   "confidence": 0.9,
+   "cost": "M",
+   "priority": 86,
+   "source": "R14",
+   "files": [
+    "run/engine/src/core/fit.cpp",
+    "run/engine/src/models/qwen3.8-27b/tsplit.inc",
+    "run/engine/src/models/qwen4-35b-a3b/qwen4_qsa.inc",
+    "run/engine/tools/g9-server.cpp",
+    "run/engine/src/models/qwen4-35b-a3b/qwen4_host.inc"
+   ],
+   "why": "HELIOS RT-02 (errata.md:35-49) and G-HW-13/16/21 require every per-card and host charge in an admission ledger. fit.cpp computes per_token, state and fixed buffers with the full c0 config although each row-split rank runs rs_config(c0) with halved n_head/n_head_kv/ssm heads/inner (tsplit.inc:463-470), overcounting KV and state ~2x and fixed buffers; it uses default G9_KV_SLOTS=8192 while qsa_slots() defaults to max(8192, NMAX*512)=12288 (baseline log line7 prints 12288 cached blocks); it skips per_layer_token_embd.weight (11.52 GB host mmap), host KV/raw keys (~2.77 GB/card at 196K), pinned checkpoint pools and page tables (2 MiB/GiB). This blocks testing HELIOS's pure-VRAM q8_0 KV path and makes admission/max-C arbitrary.",
+   "how": "1. Read fit.cpp:39-104 and tsplit.inc:463-470. Add a fit_qwen_part_row(c_new) path that uses rs_config(c) for per_token, state, row, FW, host_slot (or compute halves explicitly), while keeping weight slicing as in fit.cpp:114-124. 2. Read G9_KV_SLOTS with the same default as qsa_slots(): max(8192, NMAX*512)=12288, clamped min 4096, and G9_QSA_QG/QG as qsa_group(). 3. Add an explicit host ledger: PLE table bytes (model part 2 row bytes, IQ4_NL 10.73 GiB; either charged pinned or marked named-mmap mode), host KV bytes per slot (sum over attention layers incl MTP of n_ctx*(n_head_kv*(K+V row bytes)+idx_dim*2)), exchange buffers (TsComm sizes), checkpoint host pool (4 GiB/n_slots or actual state bytes per checkpoint), page tables 2 MiB/GiB, node0 cap 51.7746353 GiB (runtime read), KFD other tenants and TTM 60.75 GiB/card checks. 4. Log the ledger line at startup and assert it against actual hipMemGetInfo delta after load. 5. Add a test that computes the 196K release config (G9_RSPLIT=0,1 G9_KV_HOST=1 G9_KV=f16) and the pure-VRAM q8_0 config and asserts predicted per-card need vs device_free_bytes.",
+   "accept": "A code review shows the row-split config used for all per-card terms and the real 12288 default; a unit/probe run prints one ledger with every host term; predicted VRAM per card is within 2% of the observed device_free delta on the baseline config (12.90 GB weights + buffers/KV) and the pure-VRAM q8_0 config either fits with printed margin or is refused with the exact overage; gate builds and all widths still pass; baseline score unchanged (expected_gain 0).",
+   "risks": "A stricter ledger may refuse the current 196K config if actual use is above free memory; check against device_free and keep the host-mmap PLE mode explicit rather than silently rejecting. Do not accidentally change GPU allocation order or bitwise math."
+  },
+  {
+   "id": "R14-02",
+   "title": "Enforce HELIOS startup admission and startup-only host pools",
+   "kind": "code",
+   "lane": "infra",
+   "exact": true,
+   "expected_gain_pct": 0,
+   "confidence": 0.85,
+   "cost": "M",
+   "priority": 80,
+   "source": "R14",
+   "files": [
+    "run/engine/src/core/fit.cpp",
+    "run/engine/src/core/device.hip",
+    "run/engine/src/core/ckpt.cpp",
+    "run/engine/src/models/qwen4-35b-a3b/qwen4_rsplit.inc",
+    "run/engine/src/models/qwen4-35b-a3b/qwen4_host.inc",
+    "run/engine/src/models/qwen3.8-27b/qwen35.hip",
+    "run/engine/tools/g9-server.cpp"
+   ],
+   "why": "HELIOS RT-13/RT-28/RT-29 (errata.md:91-93,351-378), G-HW-01..05/06/11/13/15, G-ENG-02/09 and CE-01/07/14 are applicable and currently unenforced: the fork binds G9_RSPLIT=0,1 by HIP ordinal and reads no root-port link width/NUMA/runpm; fit reads only hipMemGetInfo and never checks node0 cap 51.7746 GiB, TTM 60.75 GiB/card, KFD 114.1012 GiB incl other-tenant KFD counters or page tables; host.json shows amdgpu.runpm=-1 while HELIOS requires runpm=0; CheckpointStore::alloc_host (ckpt.cpp:51-60), ConvArchive::take (194-214), qwen4_rsplit lazy hipMalloc (1201,1229,1238,1254), qwen4_host lazy hipMalloc (112,169) and qwen35 lazy hipHostMalloc (4278) allocate/pin in the request path, violating G-HW-05/G-ENG-09/section 6.1; G9_KV_HOST=1 holds active KV in pinned host RAM with no node-0 ledger.",
+   "how": "1. Add a startup discovery/refusal module (device.hip or fit.cpp): enumerate /sys/bus/pci/devices/0000:06:00.0 and 0000:09:00.0 and their upstream chain (root ports 0000:00:02.2 and 0000:00:03.0, bridges 0000:05:00.0/0000:08:00.0), compute min current_link_width, numa_node, read /proc/meminfo MemAvailable, node0 meminfo, /sys/module/ttm/parameters/pages_limit, /sys/module/amdgpu/parameters/runpm, KFD node properties/current system-memory counters (incl other tenants). Refuse if effective widths are not 8 (GPU0) / 16 (GPU1), if either GPU is not node0, if runpm != 0, if host_total + other_kfd > 114.1012 GiB or host_total > min(MemAvailable-4, node0_available-4, 51.7746353 GiB) or TTM > 60.75 GiB/card. Bind rank0/rank1 to BDFs, not HIP ordinals (G9_RSPLIT values mapped after discovery). 2. Print the full host+VRAM ledger including PLE (pinned or named mmap mode), host KV, TsComm buffers, page tables and checkpoint pools; refuse on any overage. 3. Replace request-path allocations with startup pools: preallocate the maximum checkpoint/ConvArchive host buffers and all qwen4_rsplit/qwen4_host/qwen35 host or device scratch at startup (or cap by a fixed preallocated pool at startup); add an audit test that first decode/prefill/save calls do no hipHostMalloc/hipMalloc/hipHostRegister/mmap/mlock/stream/event creation. 4. Add fake-sysfs unit tests for swapped BDFs, wrong width, node1 GPU, runpm=1 and other_kfd over cap.",
+   "accept": "Startup prints the ledger and binding (BDF, root port min width, NUMA, runpm, caps, other_kfd); unit tests trigger refusal for each violation; a warm server serves 100 mixed requests with no runtime host-pin/device-alloc calls (statically or via LD_PRELOAD trap); baseline A/B shows no metric regression (expected_gain 0).",
+   "risks": "sysfs/KFD counters may be permission-limited (host.json already failed to read gttsize); in that case fail closed with a clear message and a documented host setup step, do not silently skip. Preallocating maximum checkpoint pools can increase baseline host RAM; keep the 4 GiB/n_slots budget and charge it in the ledger."
+  },
+  {
+   "id": "R14-03",
+   "title": "A/B gate-compliant int8 prefill (G9_GEMM_I8=1) and audit gfx900 ISA manifest",
+   "kind": "measure",
+   "lane": "prefill",
+   "exact": false,
+   "expected_gain_pct": 0,
+   "confidence": 0.45,
+   "cost": "S",
+   "priority": 78,
+   "source": "R14",
+   "files": [
+    "run/engine/src/kernels/gemm.hip",
+    "run/engine/CMakeLists.txt",
+    "run/engine/scripts/check_isa.sh"
+   ],
+   "why": "HELIOS CE-10/G-HW-20/section 5.1/G-K-24 forbid a rocBLAS/Tensile hot path and require every production HSACO to be compiled for gfx900 and disassembled into a manifest. On gfx900 gemm_i8_default() returns false (gemm.hip:1415-1425), so prefill defaults to fp16 dequant + rocBLAS calls (GEMM_F16=4096, rocblas_gemm_ex at 1496-1523/1569-1572/1650-1680/1736-1754; CMakeLists:88-89 requires rocBLAS). docs/env.md:94 says G9_GEMM_I8 is 'on' but that is false on gfx900. G9_GEMM_I8=1 forces the fork's own emulated-int8 sdot4 GEMM (g9_dot.h) and removes rocBLAS from most quantized matmuls; there is no ISA manifest/forbidden-opcode check for built HSACOs or Tensile objects. PF-04 will deal with hand-written FP16 GEMM; this ticket measures the ready-made gate-compliant path and closes the ISA audit.",
+   "how": "1. Controller config A/B with env G9_GEMM_I8=1 on the current release config, keeping all else fixed. Record score and per-metric changes, prefill KLD (step/total limits), widths check, and profile pp512/pp2048/pp8192 with hg9 profile prefill: separate dense quantized matmuls, attention (Gemm::attn still uses rocBLAS at 1736-1754), and exchange times; note BF16 indexer/PLE projections may still take rocBLAS. 2. Add scripts/check_isa.sh: find every gfx900 code object in build outputs and in the rocBLAS/Tensile library actually loaded (extract fatbins or use roc-objdump/llvm-objdump), disassemble and fail on HELIOS forbidden list (v_dot2_f32_f16, v_dot4_i32_i8, v_fma_mix_f32, v_fmac_f32, v_pk_fmac_f16, v_xnor_b32, MFMA/WMMA, native BF16/FP8/E2M1); record target gfx900, VGPR/SGPR/LDS/scratch per kernel and a machine-readable manifest. 3. If G9_GEMM_I8=1 is slower or fails KLD, record no_gain and recommend PF-04's hand-written FP16 replacement instead; if it wins or ties, propose adopting it and add its manifest.",
+   "accept": "Controller A/B result recorded (accept or clean no_gain with arithmetic); KLD/width gates pass or are reported as blockers; scripts/check_isa.sh runs on a built tree and produces a manifest covering every gfx900 HSACO loaded by g9-server (including rocBLAS or a documented exception requiring a gate waiver) with zero forbidden instructions or an explicit violation list.",
+   "risks": "The emulated int8 path is likely slower than packed fp16 FMA on gfx900 (4 MACs per ~6 ops vs 2 MACs/op), so a negative score result is likely and is still useful; KLD may shift with int8 activation/weight scaling; rocBLAS/Tensile fatbin extraction may be awkward under TheRock 7.14; attention GEMMs remain rocBLAS."
+  },
+  {
+   "id": "R14-04",
+   "title": "Test q8_0 pure-VRAM KV release config (drop G9_KV_HOST=1)",
+   "kind": "config",
+   "lane": "decode",
+   "exact": false,
+   "expected_gain_pct": 0,
+   "confidence": 0.25,
+   "cost": "S",
+   "priority": 60,
+   "depends": [
+    "R14-01"
+   ],
+   "source": "R14",
+   "config_patch": {
+    "env": {
+     "G9_KV": "q8_0",
+     "G9_KV_HOST": "0"
+    }
+   },
+   "files": [
+    "run/engine/hg9/config.json"
+   ],
+   "why": "HELIOS RT-09 (errata.md:75-77) classifies generic fp16 KV as Phase 3 and sets Qwen4 Phase-1/2 KV to int8 10,560 B/token; G-HW-15/section 7.2-7.3 refuse active host KV and set the default host pool to zero, while the release hg9/config.json sets G9_KV_HOST=1 with f16 KV (20,480 B/token trunk; ~2.77 GB/card host RAM at 196K). Fork q8_0 KV is 272 B per position/kv head = 10,880 B/token trunk (1.03x HELIOS int8), halves host KV bytes and VRAM rows, and optionally removes host KV entirely (G9_KV_HOST=0). Expected score gain is small: at vbench ctx 4096 f16 K/V traffic is ~48 MB of the ~3.25 GB/pass (~1.5%), halving it bounds plain-metric gain <=0.20*0.60*0.74% = ~0.09%; q8_0 also disables the f16 GEMM prefill attention path (qwen35.hip:3266), so pp8192 could regress. This S-cost experiment either aligns the release with HELIOS's KV tier/format gates or yields a clean no_gain.",
+   "how": "Only after R14-01 fixes fit.cpp row-split accounting: set G9_KV=q8_0 and G9_KV_HOST=0 in hg9/config.json (or pass env on the controller A/B); verify fit accepts ctx 196608 with printed headroom; run the controller A/B and check KLD step/total, 200-item GSM8K if needed, width check, and per-metric results (especially pp8192 and edit). Also run a 196K-context smoke prompt to verify QSA selection with q8_0 in VRAM and no host KV allocation. If score <+0.5% or prefill regresses, report no_gain and keep the current config, documenting the HELIOS active-host-KV deviation; if it wins and passes accuracy, adopt the config and add the KV format line to docs/env.md.",
+   "accept": "Controller config A/B result recorded with per-metric changes and KLD/width gate status; fit prints the 196K VRAM/host ledger with margin; a 196K request succeeds with no host KV allocation; if rejected, a clean no_gain with the measured regressions.",
+   "risks": "fit.cpp may still refuse the config if fixed reserves are too tight; q8_0 prefill attention fallback may lose prefill (40% score); KLD increases with int8 KV; disable this if R14-01 has not landed."
+  }
+ ],
+ "open_questions": [
+  "Does q8_0 pure-VRAM KV (G9_KV=q8_0, G9_KV_HOST=0) actually fit 196608 tokens at 15.984375 GiB/card once fit.cpp uses rs_config? Estimate is ~15.2-15.6 GiB; needs the corrected fit and a live load.",
+  "Does the native TheRock 7.14 build/rocBLAS gfx900 path produce the same KLD and bitwise numerics as the fork's ROCm 6.3.4 container baseline? The baseline KLD arm must establish this on this rig.",
+  "Can node 0 hold the PLE table (11.52 GB page cache or pinned), host KV (~5.54 GB machine-wide at 196K), pinned checkpoints (up to 4 GiB) and page tables under the dynamic node-0 cap (51.7746 GiB at HELIOS sample, node0 free 42.9 GB in host.json)?",
+  "What is HIP ordinal 0 after ROCm enumeration on this launch, and does G9_RSPLIT=0,1 still map to BDF 06:00.0 (x8) / 09:00.0 (x16) inside the container/native runtime? CFG-01 must verify by BDF/root-port width.",
+  "Does the fork's 12-07 MTP head depth 6 + DraftStop (tuned on MI50 190 W) beat a measured-cost adaptive depth on this 150 W x8/x16 rig? SPEC-02 covers it, but release currently disables SpecCtl for the head-file path.",
+  "Is rocBLAS/Tensile acceptable as a documented HELIOS CE-10/G-K-24 deviation, or must PF-04's hand-written FP16 GEMM cover all Qwen4 dense shapes before release? G9_GEMM_I8=1 only removes rocBLAS from quantized matmuls, not Gemm::attn.",
+  "How much of the edit metric (weight 0.05*0.60=3% of score) comes from n-gram match lengths 6-11 and anchor 2, which HELIOS RT-21 forbids for copy proposals (min match 12) and caps at <=15 drafts multi-request?",
+  "Does active host KV (G9_KV_HOST=1) add measurable latency or only host-RAM footprint at the benchmark contexts (short prompts, pp8192) compared with pure-VRAM KV?",
+  "Do we need HELIOS CP-2 quarantine/supervisor/watchdog and a >=1 h dual-GPU+dual-CPU soak at the 150 W cap before release, or is the controller's watchdog/trip system sufficient? The engine has no device watchdog and host.json runpm=-1.",
+  "Will the baseline server arm rerun cleanly now that forge/bench.py:62-64 puts MODEL first? baseline-0-server.log currently holds only the old flags-first failure (g9-server.cpp:2437 routes argv[1] starting '--' to rag_main).",
+  "Are fork CheckpointStore checkpoints safe with DFlash2 enabled if state_regions omits the DFlash2 40 MiB state/ring (RT-26)? Refuse DFlash2 prefix resumes until measured.",
+  "Should the 1-slot release config be classified explicitly as a HELIOS RT-22 device-only full-fit variant (S_host=0, all expert rows split across VRAM), and could q8_0 pure-VRAM KV remove the active-host-KV deviation?"
+ ]
+}

@@ -1,0 +1,5 @@
+#!/bin/bash
+# the hg9 command, on every agent's PATH
+R=${HG9_ROOT:-$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)}
+export HG9_ROOT=$R PYTHONPATH=$R
+exec python3 -m forge "$@"

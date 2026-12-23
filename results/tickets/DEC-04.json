@@ -1,0 +1,42 @@
+{
+ "ticket": {
+  "id": "DEC-04",
+  "title": "Exchange halves and flags straight into the peer card's memory",
+  "kind": "code",
+  "lane": "decode",
+  "exact": true,
+  "expected_gain_pct": 1.5,
+  "why": "Exchanges go through uncached host memory: one side writes over PCIe and the other polls over PCIe. Upstream's G9_RS_P2P (95af337) puts rank B's buffers and flags into card A's VRAM, so A polls locally: +0.6 % plain, +1.3 % with MTP. HELIOS measured 3.0 to 3.2 GB/s between these cards, so peer access works here.",
+  "how": "Read `git show upstream-pin:src/models/qwen3.8-27b/rs_p2p.inc` and commit 95af337; port it to the fork's TsComm (tsplit.inc). Only pointers change. Test `hipDeviceCanAccessPeer` both ways and fall back with one log line. Try both directions: which card hosts the buffers matters because GPU0 is on x8. Keep bulk prefill exchanges on the host path: card to card is only 3 GB/s.",
+  "accept": "The gate's own A/B: at least +0.5 % on the score, no metric down more than 1 %. `hg9 exact` passes; ten server restarts without a hang.",
+  "risks": "A lost or reordered flag write hangs both cards. Keep a timeout in the poll loop that reports and falls back.",
+  "files": [
+   "src/models/qwen3.8-27b/tsplit.inc",
+   "src/models/qwen4-35b-a3b/qwen4_rsplit.inc"
+  ]
+ },
+ "result": {
+  "status": "no_gain",
+  "summary": "DEC-04 bulk P2P exchange is refused by the standing orders and does not win on this rig; no engine code was changed. HALT is still latched (`/var/lib/study/HALT`: `2026-12-20T05:11:53Z 0000:09:00.0 mem unreadable`, read at 07:32 UTC), and docs/directive.md:3,5,9,27,37 forbid any GPU work while it exists, so no `hg9 quick/exact/ab/gpu`, build, or GPU test of the allowed variant could be run. docs/directive.md:39 and reviews/ADJUDICATION.md:25,79-81 refuse DEC-04 bulk peer copy (16 MiB peer copy 4.54/3.80 GB/s vs host 6.90/7.08 GB/s on x8 GPU0; reversed orientation +16.5 % after CFG-01; symmetric P2 layout timed out at 180 s) and allow only a bounded flags-only experiment capped at <=0.2 % score, below the +0.5 % gate accept (docs/directive.md:57). On-rig R09 data (`run/scratch/R09/pcie_r09.out:4-6,13,41-48`) shows peer access works both ways but the best 8 KiB decode P1 was 5.166 us vs 5.216 us host in the A=GPU0/B=GPU1 orientation, and 6.078 us (+16.5 %) reversed; CFG-01 (f5c0fc9, G9_RSPLIT=1,0) puts rank0 on GPU1, the slower orientation, and the 05:02 audit found both root ports now negotiate x8 (`results/HW_HEALTH.md:19-25`). The worktree is clean at trunk fb5aa18; exactness is unchanged because no code changed. Reopen only if the adjudicator wants the <=0.2 % flags-only path tested after owner recovery, though it cannot meet the current accept line.",
+  "exact": true,
+  "evidence": [
+   "Command output at 2026-12-20T07:32:56Z: `ls -l /var/lib/study/HALT` -> `-rw-r--r-- 1 root root 49 Dec 20 05:11 /var/lib/study/HALT`; `cat /var/lib/study/HALT` -> `2026-12-20T05:11:53Z 0000:09:00.0 mem unreadable`; `run/STATUS.txt` warns `gpu_halt: ... All GPU work waits until you remove /var/lib/study/HALT`.",
+   "docs/directive.md:3,5,9,27,37 (Version 2, 2026-12-20 07:22 UTC): 'No GPU work starts now', 'Only CPU work starts under HALT', 'start a GPU job while HALT exists' is in Never; :39: 'retry DEC-04 bulk peer copy: 16 MiB peer copy measured 4.54/3.80 GB/s, slower than host, the orientation reversed to +16.5 % after CFG-01, and its P2 layout timed out at 180 s; only a bounded flags-only experiment <=0.2 % is allowed'.",
+   "docs/directive.md:55,57: HALT 'While it exists no GPU lease starts (forge/gpu.py:401). Only the owner removes it'; Accept 'Score +0.5 % or more and no metric down more than 1 %'. forge/gpu.py:395-410 resets the lease timer while HALT exists rather than granting the lock.",
+   "reviews/ADJUDICATION.md:25,79-81 (decision 10): 'refuse DEC-04 bulk peer copy (16 MiB peer 4.54/3.80 GB/s, slower orientation after CFG-01, P2 timed out 180 s), allow only a bounded flags-only experiment <=0.2%'; docs/decisions.md:557 repeats 'Bulk peer copy refused; only bounded flags-only experiment <=0.2 %'. docs/spec.md:71 same ruling.",
+   "run/scratch/R09/pcie_r09.out:4-6: canAccessPeer 0->1 1, 1->0 1, enable peer both ways ok; :41-46: hipMemcpyPeer 16MiB 0->1 4.54 GB/s, 1->0 3.80 GB/s, peer read 3.06/3.14 GB/s, peer write 6.28/5.21 GB/s; :13 host 8 KiB decode exchange 5.216 us; :47-48 P1 A=card0 B=card1 5.166 us vs A=card1 B=card0 6.078 us (+16.5 %).",
+   "research/RESEARCH.md:351-356 summarizes the same R09 result: G9_RS_P2P is not a bulk-transfer win; after CFG-01 rank0=GPU1 so upstream's B=rank1/A=rank0 convention is the slower orientation; P2 layout timed out at 180 s; limit P2P to flags/small exchanges if at all.",
+   "Commit f5c0fc9 (CFG-01) diff: hg9/config.json `G9_RSPLIT` changed `0,1` -> `1,0`, putting rank0 (home) on GPU1; results/host.json:16,29 records path widths 8 (0000:06:00.0) and 16 (0000:09:00.0), but results/HW_HEALTH.md:19-25,77-86 reports the 05:02 audit found root port 0000:00:03.0 and bridges at x8 (max 16), so both cards now negotiate x8 and the x16 premise is unverified; docs/directive.md:7 requires re-measuring widths before trusting x16 bandwidth.",
+   "Worktree state at end: `git rev-parse HEAD` -> fb5aa18e6e6f841242c2d4e45f811b839143a35c, `git status --short` empty. No code was edited and no hg9 build/quick/exact/ab/gpu command was run: there is no code change to measure and GPU commands are forbidden under HALT; `hg9 exact` and `hg9 ab` were therefore not run."
+  ],
+  "expected_gain_pct": 0,
+  "lessons": [
+   "HALT blocks every GPU lease (docs/directive.md:5,9,27,37; forge/gpu.py:401); DEC-04 was started while HALT was latched, but nothing GPU-side could be built, tested, or measured.",
+   "Bulk P2P loses to the pinned-host path on this rig: 16 MiB hipMemcpyPeer 4.54/3.80 GB/s and peer reads 3.06/3.14 GB/s vs host 6.90/7.08 GB/s on x8 GPU0, and the symmetric P2 layout timed out at 180 s (pcie_r09.out:41-48; ADJUDICATION 10).",
+   "Orientation reversed: best P1 8 KiB decode exchange was 5.166 us with A=GPU0/B=GPU1 vs 5.216 us host, but 6.078 us (+16.5 %) with A=GPU1/B=GPU0; CFG-01 G9_RSPLIT=1,0 puts rank0 on GPU1 so upstream's B=rank1/A=rank0 is the slower orientation (RESEARCH.md:351-355; f5c0fc9).",
+   "Both card root ports now negotiate x8 (HW_HEALTH.md:19-25), so the old x16 GPU1 bandwidth and CFG-01 home-card premise cannot be assumed; any future exchange work must re-record both link widths and both copy rates after recovery.",
+   "The only allowed DEC-04 variant (flags-only) is capped at <=0.2 % score by the adjudicator, below the +0.5 % accept line, so it cannot pass the gate even if it works; do not spend a gate turn on it unless the adjudicator changes scope.",
+   "No code was changed, so bit-exactness of trunk fb5aa18 is untouched; hg9 exact and hg9 ab remain unrun because both require a GPU lease."
+  ]
+ }
+}

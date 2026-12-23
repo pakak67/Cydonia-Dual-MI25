@@ -1,0 +1,283 @@
+{
+ "scout": "R10",
+ "summary": "Fastest known FP16 matmul on this gfx900 rig is rocBLAS's Tensile HB kernel Cijk_Ailk_Bljk_HB_MT128x128x16_SN...: Half inputs/outputs, fp16 accumulate (highPrecisionAccumulate=False). Measured 17.66 TF/s on 6144x1024x2048 (17.97 in an earlier scratch run), 17.31 TF/s on 248320x1024x2048, and 17.34 TF/s in the engine's pp2048 profile. Design: 128x128 macro-tile, WG 16x16 (256 threads/4 waves), thread tile 8x8 half outputs = 32 half2 accumulator VGPRs, DepthU=16 double-buffered 16,384 B LDS, 128-bit global loads (8 halfs) and ds_read_b128, K loop unrolled 2x (32 k per branch: 1024 v_pk_fma_f16, 64 ds_read_b128, 4 buffer_load_dwordx4, 2 barriers, 38 waitcnt in 1278 insts; 80.1% fma). Metadata: 63 VGPR (64 granule -> 4 waves/SIMD, 4 blocks/CU, 16 KB LDS x4 = 64 KB), 63 SGPR, no spill, code 29,600 B (<32 KB I-cache). 256 VGPRs is the ISA max at 1 wave/SIMD, not the target; 64 VGPR gives 4 waves/SIMD. Larger DepthU=32 (MT128x128x32) needs 73 VGPR, 32 KB LDS, 48,504 B code (>32 KB) and measured 14.77 TF/s on attention qkv. FP32-accumulate paths are half rate: rocBLAS f32 compute tops at 9.70 TF/s, and attention HSS_BH kernels run 5.32 and 8.64 TF/s. The fork's k_gemm_hk (gemm.hip:468-522: 96x64 tile, 256 threads, 6x4 thread tile, KU=32, 85 VGPR, 10,240 B LDS, 7,424 B code; 384 v_pk_fma_f16 in a 624-inst common loop = 61.5%) gets 6.49 TF/s in pp2048: 54.4 ms/card/run = 3.73% of the 1459 ms pp2048 wall. It is limited by 6x4 LDS traffic (1.67 B/fma), 2 blocks/CU occupancy at 85 VGPR and a 3x8x8=192-block grid (1.5 rounds of 128 resident blocks). Published hand-written gfx900 GEMMs are far slower (radiance-gfx9: 0.26 TF/s f32 tiled, 0.13 TF/s packed fp16, slower and 9x less accurate). The 64x64/128-thread hk64 prototype is 1.6-1.9x slower and numerically wrong (max diff 265). G9_GEMM_KC=512/2048 is slower; 256 is mixed. Tickets: rewrite the mixer-down split-K kernel at 96x64, 192 threads, TT8x4, DepthU16 double buffered with the same 256-k fp32 folds (expected 11-13 TF/s, +0.65% score); measure rocBLAS solution-index headroom; conditionally pin faster solutions (+0.45%).",
+ "findings": [
+  {
+   "claim": "Fastest measured FP16 matmul on this gfx900 is rocBLAS Tensile Cijk_Ailk_Bljk_HB_MT128x128x16_SN (HH library, fp16 accumulate): 17.66 TF/s fresh rerun and 17.97 TF/s earlier for 6144x1024x2048, 17.31 TF/s for 248320x1024x2048, 17.34 TF/s in the engine pp2048 profile. FP32 compute on the same 6144x1024x2048 shape reaches only 9.50-9.57 TF/s.",
+   "evidence": [
+    "run/scratch/R10/gpu_r10_rerun.out:51-71 (fresh hg9 gpu run 2026-12-19T21:21:59Z: f16 17.66 TF/s at 6144x1024x2048, 17.31 TF/s at 248320x1024x2048, f32 9.50 TF/s)",
+    "run/scratch/R10/bench_gemm.out:3,6,23 (earlier run: f16 17.97 TF/s at M=6144, 9.57/9.70 TF/s f32)",
+    "run/scratch/R10/r10_analysis.txt:4 (pp2048 profile: 60 calls/card/run, 89.168 ms, 1546.2 GFLOP, 17.34 TF/s)",
+    "results/profile/profile.json + results/profile/PROFILE.md:41-42 (kernel name MT128x128x16 on the GDN qkv shape)"
+   ],
+   "kind": "measured",
+   "confidence": 0.95,
+   "applies_to_gfx900": true,
+   "effect": "Sets the practical ceiling at ~17.7-18.0 TF/s on this 150 W rig; dense rocBLAS GEMMs already use it for the largest shapes."
+  },
+  {
+   "claim": "The winning Tensile kernel fits 64 VGPR and 29.6 KB, not 256 VGPR: metadata is 63 VGPR, 63 SGPR, 16,384 B LDS, 256 threads, no spill, code 29,600 B by disassembly (29,696 B metadata). Its main loop processes 32 k (two DepthU=16 stages) in 1278 instructions: 1024 v_pk_fma_f16 (80.1%), 64 ds_read_b128, 4 buffer_load_dwordx4, 18 ds_write, 2 s_barrier, 38 s_waitcnt. 63 rounds to the 64-VGPR cliff = 4 waves/SIMD, 4 blocks/CU at 256 threads, 16 KB x 4 = 64 KB LDS.",
+   "evidence": [
+    "run/scratch/R10/r10_analysis.txt:33-35 (code 29,600 B, loop 1278 insts, 1024 f16 = 80.1%, 64 ds_read_b128, 2 barriers, 38 waitcnt)",
+    "run/scratch/R10/r10_tensile_meta.txt:22 (vgpr=63 sgpr=63 lds=16384 wg=256 size=29696 spill=0)",
+    "run/scratch/R10/hh_ailk_disasm.txt:141260 (symbol Cijk_Ailk_Bljk_HB_MT128x128x16...PGR1_PLR1...WGM8_preloaded)",
+    "run/scratch/R10/prof4096/t_kernel_trace.csv (traced VGPR_Count=64, SGPR_Count=80, LDS_Block_Size=16384, Workgroup_Size_X=256)",
+    "sources/digests/rig-facts.md:34-35 (256 VGPRs at one wave/SIMD, 128 at two, 64 at four; 32 KB instruction cache)"
+   ],
+   "kind": "derived",
+   "confidence": 0.92,
+   "applies_to_gfx900": true,
+   "effect": "Rules out 256-VGPR or huge-unroll designs: the fastest measured shape is the 64-VGPR/near-32KB point."
+  },
+  {
+   "claim": "K unroll 32 (DepthU=16, loop unrolled 2x) is the sweet spot in the gfx900 Tensile payload; DepthU=32 MT128x128x32 needs 73 VGPR, 32,768 B LDS and 48,504 B code (over the 32 KB I-cache), and in-engine runs at 14.77 TF/s on the attention qkv shape, below the 17.34 TF/s of MT128x128x16 on the GDN shape. MT128x64x16 (TT8x4, 43 VGPR, 14,336 B LDS, 17,180 B code) has a 794-inst loop with 512 fma (64.5%), 96 ds_read_b64, 40 waitcnt, 2 barriers and measures 13.03 TF/s in-engine on its shape.",
+   "evidence": [
+    "run/scratch/R10/r10_analysis.txt:37-47 (MT128x64x16 loop 794 insts/512 fma; MT128x128x32 loop 2516 insts/2048 fma; code sizes 17,180 and 48,504 B)",
+    "run/scratch/R10/r10_tensile_meta.txt:21-29 (metadata 43/73 VGPR and sizes)",
+    "run/scratch/R10/r10_analysis.txt:7-8 (13.03 and 14.77 TF/s in pp2048 profile)",
+    "sources/digests/rig-facts.md:35 (32 KB instruction cache; larger kernels fetch instead of compute)"
+   ],
+   "kind": "derived",
+   "confidence": 0.85,
+   "applies_to_gfx900": true,
+   "effect": "Keep DepthU=16 with 2x unroll and <=64-84 VGPR; do not grow to DepthU=32."
+  },
+  {
+   "claim": "The installed gfx900 rocBLAS payload is the old Tensile gfx900 family: HH (Half inputs/C/D, HPA False) has 102 solutions, all globalSplitU=1; HH_HPA has 125 all GSU=1; HS_HPA (Half inputs, Float C/D, HPA True, used by attention) has 121 with GSU 1/2/3/5/7. Thus rocBLAS cannot split K on the N=260,K=8192 mixer-down shape through its HH heuristic, which explains why the fork's own k_gemm_hk exists.",
+   "evidence": [
+    "run/scratch/R10/r10_tensile_meta.txt:1-16 (paths, problemTypes, GSU counts, 102/125/121 solutions)",
+    "run/scratch/R10/r10_tensile_meta.txt:3-6 (HH a/b/c/d=Half Half Half Half, HPA False, GSU {1:102})",
+    "run/scratch/R10/r10_tensile_meta.txt:13-16 (HS_HPA a/b/c/d=Half Half Float Float, GSU 1/2/3/5/7)",
+    "run/scratch/R10/tensile_parse.py:1-10 (parser for the gfx900 .dat files at /home/user/therock-gfx900/.../_rocm_sdk_libraries_gfx900/lib/rocblas/library/gfx900/)"
+   ],
+   "kind": "read in source",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "The fork is right to bypass rocBLAS for long-K narrow-N; solution-index headroom for attention PV exists via GSU solutions."
+  },
+  {
+   "claim": "The fork's k_gemm_hk is defined at gemm.hip:468-522 with KU=32, RN=3, RT=4, 256 threads, tile 96 rows x 64 tokens (6 N rows x 4 tokens = 24 outputs/thread), ws[32][48]+xs[16][64] = 10,240 B LDS, hk_u2/hk_u4 global loads prefetched into registers, v_pk_fma_f16, fp32 fold every 256 k, fp16 partials summed by k_h2h_sum (run_h) or k_h2f_sum. It is dispatched at gemm.hip:1448-1452 (N even, N<=1024, kc%32==0) from run_multi:1508 and run_h:1565 with grid (ceil(N/96), ceil(nt/64), nc), kc default 1024 (env.md:106-108).",
+   "evidence": [
+    "run/engine/src/kernels/gemm.hip:454-522 (kernel source and comments)",
+    "run/engine/src/kernels/gemm.hip:1432-1452 (GEMM_F16=4096, GEMM_KC=1024, gemm_hk condition)",
+    "run/engine/src/kernels/gemm.hip:1503-1515,1553-1575 (dispatch in run_multi and run_h)",
+    "run/engine/docs/env.md:106-108 (G9_GEMM_F16=4096, G9_GEMM_KC=1024, G9_GEMM_HK=1 on gfx900)",
+    "run/engine/src/models/qwen4-35b-a3b/qwen4_hcpf.inc:70,84 (nh=nt/2 tokens per card per mixer down call)"
+   ],
+   "kind": "read in source",
+   "confidence": 0.97,
+   "applies_to_gfx900": true,
+   "effect": "The whole long-K mixer-down path is one kernel with a 96x64 geometry and 85 VGPR."
+  },
+  {
+   "claim": "k_gemm_hk measures 6.49 TF/s in pp2048 (54.414 ms/card/run, 162 calls/card/run at N=260, nt=512, K=8192, kc=1024, 353.3 GFLOP), 3.73% of the 1459 ms pp2048 wall; fresh isolated runs give 0.316 ms = 6.89 TF/s (+sum 0.317 ms) for that shape, and 10.40 TF/s at N=1024,nt=512. It has 85 VGPR, 42 SGPR, 10,240 B LDS, no spill, code 7,424 B and a 624-instruction common loop with 384 v_pk_fma_f16 (61.5%), 80 ds_read2_b32, 38 s_waitcnt, 2 barriers, 7 global loads.",
+   "evidence": [
+    "run/scratch/R10/r10_analysis.txt:5,15,49-51 (6.49 TF/s, 54.414 ms, 353.3 GFLOP, share 3.73%, loop 384 fma/685 inst incl fold, ds_read2_b32=80)",
+    "run/scratch/R10/gpu_r10_rerun.out:4-13,20-21 (fresh hk0 timings incl. 0.316 ms 6.89 TF/s at N=260 nt=512 kc=1024)",
+    "run/scratch/R10/bench_hk.out:2-14 (isolated hk 4.79-10.50 TF/s across N/nt)",
+    "run/scratch/R10/bench_hk_notes.txt (vgpr_count=85, sgpr_count=42, group_segment_fixed_size=10240, no spill)",
+    "results/baseline.json:8 (pp2048 1403.711 tok/s -> 2048/1403.711 = 1459.0 ms wall)"
+   ],
+   "kind": "measured",
+   "confidence": 0.94,
+   "applies_to_gfx900": true,
+   "effect": "Largest FP16-matmul loss in prefill, 3.73% of the pp2048 wall."
+  },
+  {
+   "claim": "k_gemm_hk's 6.5-10.5 TF/s is explained by its tile and occupancy, not code size: thread tile 6x4 reads (6+4)=10 halfs=20 B per k for 12 packed FMA instructions = 1.67 B/fma versus 1.5 B/fma for Tensile 8x4 and 1.0 B/fma for 8x8; 85 VGPR rounds to 88 -> 2 waves/SIMD = 8 waves/CU -> 2 blocks/CU = 128 resident blocks, while grid 3x8x8=192 blocks needs 1.5 rounds (about 25% last-round tail); N=260 padded to 3x96=288 rows adds 10.8% work; 38 waitcnt per 384 fma versus 38 per 1024 fma in MT128x128x16.",
+   "evidence": [
+    "run/scratch/R10/r10_analysis.txt:33-35,49-51 (loop instruction counts and ratios)",
+    "run/engine/src/kernels/gemm.hip:468-522 (KU=32, RN=3, RT=4, grid at gemm.hip:1508)",
+    "sources/digests/rig-facts.md:34 (256 VGPR at 1 wave/SIMD, 128 at 2, 64 at 4)",
+    "run/scratch/R10/bench_hk_notes.txt (vgpr_count 85, 256-thread block)"
+   ],
+   "kind": "derived",
+   "confidence": 0.82,
+   "applies_to_gfx900": true,
+   "effect": "Fix thread tile (8x4 on a 96-row tile with 192 threads) and occupancy (<=84 VGPR, 3 waves/SIMD) rather than unroll depth."
+  },
+  {
+   "claim": "G9_GEMM_KC changes do not fix k_gemm_hk. Fresh N=260,nt=512 measurements: kc=1024 0.316 ms (6.89 TF/s), kc=512 0.375 ms (5.81), kc=2048 0.380 ms (5.74); kc=256 is 0.252 ms (8.65) before the sum kernel but 0.293 ms (7.45) with it, and at nt=1024 kc=1024+sum is 0.500 ms (8.73) versus kc=256+sum 0.603 ms (7.24). An earlier run had kc=4096 0.560 ms (3.90).",
+   "evidence": [
+    "run/scratch/R10/gpu_r10_rerun.out:16-47 (kc sweep with and without k_h2h_sum)",
+    "run/scratch/R10/bench_hk.out:8-11 (kc=2048 0.399 ms, kc=4096 0.560 ms at N=260 nt=512)",
+    "run/engine/docs/env.md:107 (G9_GEMM_KC default 1024)"
+   ],
+   "kind": "measured",
+   "confidence": 0.88,
+   "applies_to_gfx900": true,
+   "effect": "No gain ticket for G9_GEMM_KC; keep 1024."
+  },
+  {
+   "claim": "The prior scratch prototype k_gemm_hk64 (64x64 tile, 128 threads, TT8x4, KU=16, 82 VGPR, 4096 B LDS, 5,632 B code) is not usable: numeric check at N=67,nt=130,K=8192 gives max diff 265 and 1093/69680 bad outputs, and it is 1.6-1.9x slower than k_gemm_hk0 at every shape (0.744 vs 0.458 ms at N=260 nt=512; 0.612 vs 0.316 ms in bench_kc; 1.154 vs 0.826 ms at N=1024). A 64-row tile also pads N=260 to 320 rows (1.23x).",
+   "evidence": [
+    "run/scratch/R10/gpu_r10_rerun.out:3-13,22-23,34,42-43 (max diff 265, bad 1093/69680; hk64 slower at all shapes)",
+    "run/scratch/R10/bench_hk2.hip:1-190 (prototype source; k_gemm_hk64 and correctness check)",
+    "run/scratch/R10/bench_hk2_notes.txt (vgpr_count=82, lds=4096, 128 threads)",
+    "run/scratch/R10/r10_analysis.txt:53-55 (code 5,632 B, loop 256 fma/488 inst)"
+   ],
+   "kind": "measured",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "Rules out that prototype geometry/implementation; do not port hk64."
+  },
+  {
+   "claim": "rocBLAS without split-K is slower than k_gemm_hk on the mixer-down shape: fresh 260x512x8192 single f16 GEMM 0.479 ms (4.56 TF/s), 8x1024 rocBLAS-chunked 1.455 ms (1.50 TF/s), f32-chunked 1.316 ms (1.66 TF/s); at 260x1024x8192 chunked 0.907 ms (4.81 TF/s) versus single 0.719 ms (6.07) and k_gemm_hk 0.516 ms (8.46). G9_GEMM_HK=0 is therefore not a win.",
+   "evidence": [
+    "run/scratch/R10/bench_gemm.out:17-18,24-27 (single 0.491/0.722 ms, chunked f16 1.453/0.919 ms)",
+    "run/scratch/R10/gpu_r10_rerun.out:65-75 (fresh single 0.479/0.719 ms, chunked 1.455/0.907 ms)",
+    "run/scratch/R10/gpu_r10_rerun.out:20,32 (hk0 0.316 ms at kc=1024, 0.516 ms at nt=1024)",
+    "run/engine/docs/env.md:108 (G9_GEMM_HK=1 default)"
+   ],
+   "kind": "measured",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "Keep the k_gemm_hk dispatch; replace its kernel rather than falling back to rocBLAS."
+  },
+  {
+   "claim": "Attention GEMMs run through HS_HPA (fp16 inputs, fp32 output/accumulate) at 5.32 TF/s (HSS_BH MT128x64x16, 24.199 ms/card/run, 128.8 GFLOP) and 8.64 TF/s (HSS_BH MT64x64x16, 14.91 ms/card/run, 128.8 GFLOP). That is 56% and 91% of the measured f32 compute ceiling (~9.5-9.7 TF/s), about half the fp16-accumulate rate, so switching them to HB/fp16 accumulation would change numerics and is a KLD-gated question, not a free 2x.",
+   "evidence": [
+    "run/scratch/R10/r10_analysis.txt:9-11 (24.199 ms 5.32 TF/s; 14.910 ms 8.64 TF/s; GFLOPs)",
+    "run/scratch/R10/gpu_r10_rerun.out:51,53-54,63 (f32 compute 9.50-9.69 TF/s on same sizes)",
+    "run/engine/src/kernels/gemm.hip:1726-1757 (attention uses rocblas_gemm_ex with f32 compute/output)",
+    "run/scratch/R10/r10_tensile_meta.txt:13-16 (HS_HPA has Float C/D and HPA True)"
+   ],
+   "kind": "measured",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "Secondary FP16-matmul opportunity (+0.46% score if PV reached fp16 rate, but only with quality risk)."
+  },
+  {
+   "claim": "Published hand-written gfx900 GEMMs are far from Tensile: radiance-gfx9's hand-written gemm_nt measured 0.26 TF/s f32 tiled and 0.13 TF/s packed fp16 chunked (slower and 9x less accurate) at M=512,N=96,K=5120 on an MI25; the same author's gfx900 page reports rocBLAS fp32 sgemm 8.22/7.26/5.25 TF/s on three gfx900 cards. mi-scream's q4e k_gemm is CUDA sm_60/P100 (HFMA2) and explicitly not ported to gfx900. No published hand-written gfx900 FP16 GEMM near 17.7 TF/s was found.",
+   "evidence": [
+    "run/scratch/R10/rad_MEASUREMENTS.md:163-183,201-212,238-256 (gemm_nt 0.06 -> 0.26 TF/s f32; packed fp16 0.13 TF/s, 3.77 vs 1.97 ms, 9x less accurate)",
+    "https://github.com/Sophia-Thickums/radiance-gfx9 (published hand-written gfx900 kernel library and measurements)",
+    "run/scratch/R10/gfx900_2026.html (same author: fp32 sgemm 8.22/7.26/5.25 TF/s on Vega Frontier/WX9100/Vega56)",
+    "run/ref/mi-scream/docs/QWEN4-35B.md:10-12 (q4e not ported to gfx900) and engine-q4e/src/q4e_pf.cuh:5 (HFMA2 on sm_60)",
+    "web_search 2026-12-19 (Grok search for gfx900 hand-written FP16 GEMM; returned only radiance-gfx9, Hermann-SW v_pk_fma_f16 microbenchmark gist, and the gfx900-in-2026 page, no faster FP16 GEMM)"
+   ],
+   "kind": "reported by others",
+   "confidence": 0.82,
+   "applies_to_gfx900": true,
+   "effect": "Tensile HB is the only credible near-peak gfx900 FP16 matmul; hand-writing a general one is not the first move."
+  },
+  {
+   "claim": "The 16.41 TF/s 'ceiling' in earlier-findings/rig-facts assumes 1.0 GHz (64 CU x 64 lanes x 4 FLOP x 1.0 GHz = 16.384 TF/s); the measured 17.66-17.97 TF/s implies about 1.078-1.097 GHz under the 150 W cap. The source of the 14.7-17.2 TF/s sentence in earlier-findings.md:33 is not present in the package text files searched (grep of md/json/txt/html found only that line); this report's fresh measurements supply the concrete numbers.",
+   "evidence": [
+    "sources/digests/earlier-findings.md:21,33 (16.41 TFLOP/s; 14.7 to 17.2 TFLOP/s with no source)",
+    "sources/digests/rig-facts.md:17 (FP16 multiply-add 16.41 TFLOP/s a card; FP32 9.16 to 9.49)",
+    "run/scratch/R10/bench_gemm.out:3 (17.97 TF/s) and gpu_r10_rerun.out:51 (17.66 TF/s)",
+    "derived: 17.66e12/(64*64*4)=1.078 GHz; 17.97e12/(64*64*4)=1.097 GHz; 64*64*4*1.0e9=16.384e12; 24.576e12 at 1.5 GHz"
+   ],
+   "kind": "derived",
+   "confidence": 0.88,
+   "applies_to_gfx900": true,
+   "effect": "Treat ~17.7-18.0 TF/s as the measured FP16 rate; 16.41 is a 1.0 GHz clock-assumption number, and PF-04's +8% guess cannot come from dense GEMM alone."
+  },
+  {
+   "claim": "FP16 GEMM arithmetic on the pp2048 score: dense FP16 GEMMs including k_gemm_hk and the two HSS_BH attention GEMMs total 311.9 ms/card/run of the 1459 ms wall (21.4%, 3922 GFLOP). k_gemm_hk alone is 54.4 ms (3.73%) at 6.49 TF/s; at 12-13 TF/s it saves 25-27 ms = 1.71-1.87% of pp2048 wall -> score +0.68-0.75% if all three prefill prompts scale (weights pp512 0.05 + pp2048 0.20 + pp8192 0.15 = 0.40; pp2048 alone has weight 0.20 -> +0.34-0.37%). If all fp16-accumulate dense kernels (HB+HK, 272.8 ms of the 311.9, 3664.8 GFLOP) hit 17.66 TF/s the saving is ~65 ms = 4.5% of pp2048 -> at most +1.8% score; even the f32-accumulate attention GEMMs at that impossible rate would add only ~25 ms. PF-04's +8% score guess is unreachable from FP16 GEMM alone.",
+   "evidence": [
+    "run/scratch/R10/r10_analysis.txt:3-31 (wall 1458.99 ms, 311.9 ms dense, projections to 17.66 TF/s)",
+    "results/baseline.json:8 (pp2048 1403.711 tok/s)",
+    "forge/bench.py:18-19 (WEIGHTS: pp512 0.05, pp2048 0.20, pp8192 0.15; decode 60%, prefill 40%)",
+    "results/profile/profile.json prefill2048.kernels (3 runs x 2 cards, trace total 7982.43 ms)"
+   ],
+   "kind": "derived",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "Retargets PF-04 from 'rewrite all FP16 matmul' to k_gemm_hk and rocBLAS solution selection; realistic headroom is ~0.7-1.2% score."
+  },
+  {
+   "claim": "Kernel sketch for the mixer down (N=260, nt=512, K=8192, kc=1024): keep 96 rows x 64 tokens (3x8 tiles, 10.8% row padding; 128-row tile would pad 384/260=1.477x), use 192 threads = 12 row groups of 8 rows x 16 token groups of 4 tokens, thread tile 8x4 = 32 outputs = 16 half2 acc VGPR, keep 32 fp32 fold sums and fold at the same 256-k boundaries, DepthU=16 double-buffered LDS = 2 x (96x16x2 + 64x16x2) = 10,240 B, W loaded as 2x 8-byte hk_u2 (row stride N=260 halfs=520 B is not 16-B aligned), x loaded by 128 threads as 16 B each. Per 32-k branch iteration: 512 v_pk_fma_f16, 48 ds_read_b128 (3 per 2-k h), ~6 global loads, 2 barriers, ~40 waitcnt, ~794 instructions total. Estimated 80-84 VGPR (3 waves/SIMD, 4 blocks/CU; grid 3x8x8=192 blocks all resident), code ~17 KB. Expected effective rate 11-13 TF/s (Tensile MT128x64x16 13.03 TF/s unpadded / 1.108 padding = 11.8; isolated 15.22 / 1.108 = 13.7; VALU-bound arithmetic 17.0 TF/s at 1.10 GHz with ~20-30% stall loss).",
+   "evidence": [
+    "run/scratch/R10/r10_analysis.txt:37-43 (MT128x64x16: 17,180 B code, loop 794 insts, 512 fma=64.5%, 96 ds_read_b64, 40 waitcnt, 2 barriers, 43 VGPR)",
+    "run/scratch/R10/gpu_r10_rerun.out:51,62-63 (measured 13.03 TF/s in-engine for MT128x64x16; 15.22 TF/s isolated at 8192x512x256)",
+    "run/scratch/R10/r10_analysis.txt:5,16-21 (current 6.49 TF/s; 12-13 TF/s saves 25.0-27.2 ms = 1.71-1.87% pp2048)",
+    "sources/digests/rig-facts.md:34-35 (VGPR occupancy cliffs, 32 KB I-cache)",
+    "derived arithmetic: 288/260=1.108 padding; per 32 k per wave: 512 fma * 4 FLOP/lane * 64 lanes = 131,072 FLOP; (512 fma + ~30 other VALU) * 4 cycles = 2,168 cycles; 131,072/2,168 = 60.5 FLOP/cycle/SIMD; x4 SIMD x64 CU x1.10 GHz = 17.0 TF/s before stalls"
+   ],
+   "kind": "derived",
+   "confidence": 0.55,
+   "applies_to_gfx900": true,
+   "effect": "Concrete blueprint for the main ticket; no need for 256 VGPR or >32 KB code."
+  }
+ ],
+ "tickets": [
+  {
+   "id": "R10-01",
+   "title": "Rewrite k_gemm_hk for mixer down at 96x64, 192 threads, TT8x4, DepthU16 double-buffered",
+   "kind": "code",
+   "lane": "prefill",
+   "exact": true,
+   "expected_gain_pct": 0.65,
+   "confidence": 0.4,
+   "cost": "M",
+   "files": [
+    "src/kernels/gemm.hip",
+    "docs/env.md"
+   ],
+   "why": "k_gemm_hk is 54.4 ms/card/run of the 1459 ms pp2048 wall (3.73%) at only 6.49 TF/s (162 calls/card, N=260,K=8192,nt=512,kc=1024; r10_analysis.txt:5,15). Its 6x4 thread tile costs 20 B LDS per 12 packed FMA = 1.67 B/fma vs 1.5 for TT8x4 and 1.0 for TT8x8; 85 VGPR gives only 2 blocks/CU (128 resident blocks for a 192-block grid = 1.5 rounds) and its loop has 80 ds_read2_b32 + 38 waitcnt per 384 fma (r10_analysis.txt:33-35,49-51). The installed Tensile MT128x64x16 (TT8x4, 43 VGPR, 17,180 B code, 512 fma/794-inst loop) reaches 13.03 TF/s in-engine and 15.22 TF/s isolated (gpu_r10_rerun.out:51,62-63). Keeping the 96-row tile preserves the 288/260=1.108 row padding and with 192 threads/grid 3x8x8=192 blocks, <=84 VGPR gives 3 waves/SIMD = 4 blocks/CU capacity so all 192 blocks are resident. At 12-13 TF/s this saves 25.0-27.2 ms/pp2048 = 1.71-1.87% of wall -> score +0.68-0.75% if all prefill prompts scale (prefill weight 0.40; pp2048 alone 0.20 -> +0.34-0.37%).",
+   "how": "Edit src/kernels/gemm.hip only (not mv.hip). Replace the body of k_gemm_hk at lines 468-522 (or add k_gemm_hk2 and call it from lines 1508 and 1565 when gemm_hk(N,kc) is true). Geometry: BN=96 (3 tiles for N=260; do NOT use BN=128: ceil(260/128)*128=384 rows = 47.7% waste), BT=64, block 192 threads (3 waves = 12 row groups a=tid%12 of 8 N rows each x 16 token groups b=tid/12 of 4 tokens each), grid dim3((N+95)/96, (nt+63)/64, nc). Thread tile TT8x4 = 32 half outputs = 16 uint32 half2 accumulators acc[4][4]; retain float sum[4][4][2] (32 VGPR) and fold at the same boundaries ((k+KU)&255)==0 || k+KU>=kc with KU=32 logical k per LDS stage pair so per-output accumulation order is k ascending, 256-k fp16 blocks summed to fp32 in order, then one fp16 partial per chunk z; that keeps output bits identical to current k_gemm_hk (verify hg9 exact). LDS double buffer DepthU=16: per stage W 96x16 halfs=3072 B + x 64x16 halfs=2048 B = 5120 B; two stages = 10,240 B total (same as today). Packing: W [K][N] as ws[kpair][half][N-pair] (48 word columns); note N=260 gives row stride 520 B, not 16-B aligned, so load W as two 8-byte hk_u2 loads per thread (4 words = 16 B = 8 halfs) rather than hk_u4. x [nt][K] row stride 16384 B is 16-B aligned: have threads 0..127 each load one hk_u4 (8 halfs = 4 k-pairs for one token; t=tid>>1, fq=tid&1, store xs[4*fq+q][t]) and threads 128..191 idle for x. Issue the next stage's global loads before the barrier (PGR1 style) into registers; do not add a third LDS buffer. Inner loop: unroll 2 stages = 32 k per branch iteration; per h (2 k) load w0=*(hk_u4*)&ws[h][0][4*a], w1=*(hk_u4*)&ws[h][1][4*a], xv=*(hk_u4*)&xs[h][4*b], do 32 v_pk_fma_f16 (16 acc x [hk_fma_lo(w0,xv), hk_fma_hi(w1,xv)]); per 32 k this is 512 v_pk_fma_f16 + 48 ds_read_b128 + 6 global loads + 2 barriers + ~40 waitcnt (~794 instructions like Tensile MT128x64x16). Target <=84 VGPR (rounds to 84 => 3 waves/SIMD, 4 blocks/CU capacity, all 192 blocks resident), <=20 KB code, no spills; check with $ROCM_PATH/llvm/bin/clang++ --offload-arch=gfx900 --cuda-device-only and llvm-readelf -n + llvm-objdump -d. Keep k_h2h_sum/k_h2f_sum and the part buffer layout nc*nt*N unchanged. Traps: (1) do not use the 64x64/128-thread prototype in scratch/R10/bench_hk2.hip: measured 1.6-1.9x slower and wrong (max diff 265 at N=67 nt=130; gpu_r10_rerun.out:3-13); its 64-row tile pads N=260 to 320 rows. (2) Do not change G9_GEMM_KC: kc=512 0.375 ms and kc=2048 0.380 ms vs 0.316 ms at kc=1024; kc=256 is faster alone but sum overhead makes it worse at nt=1024 (gpu_r10_rerun.out:16-45). (3) Guard tail N and nt (N=260, nt=512) and keep N%2 even condition; pad word columns zero for n>=N. (4) If VGPR exceeds 84, first cut prefetch registers or fold arrays; dropping the 256-k fp32 fold changes numerics and is no longer exact. (5) Profile pp2048 with hg9 profile to confirm the kernel name and ms; disable launch noise with G9_GEMM_SYNC? no, keep pipeline.",
+   "accept": "Gate A/B: score at least +0.5% with no metric down more than 1%; `hg9 exact` passes (same 256-k fold boundaries and chunk summation order, so outputs bit-identical); in `hg9 profile prefill` pp2048 k_gemm_hk total <=40 ms/card/run (from 54.4) and isolated N=260,nt=512,kc=1024 >=10 TF/s (from 6.89 fresh), with llvm-readelf showing <=84 VGPR, 0 spills, code <=20 KB; KLD unchanged within limits.",
+   "risks": "VREG estimate 80-84 may compile to 88+ and fall back to 2 blocks/CU, losing most of the gain; 192-thread (3-wave) blocks are unusual on gfx900 and may schedule unevenly across 4 SIMDs; LDS b128 reads may bank-conflict (pad/swizzle if needed); unaligned W loads if hk_u4 is used on N=260; tail guards; shared-GPU timing variance was ~5-10% in our runs; accuracy if fold boundaries are moved; this path is only exercised for K>4096 and N<=1024, so the gate must profile pp512/pp2048/pp8192 to see the score.",
+   "depends": [],
+   "priority": 78,
+   "source": "R10"
+  },
+  {
+   "id": "R10-02",
+   "title": "Measure rocBLAS solution-index headroom for the 5 dense and attention GEMM shapes",
+   "kind": "measure",
+   "lane": "prefill",
+   "exact": true,
+   "expected_gain_pct": 0,
+   "confidence": 0.8,
+   "cost": "S",
+   "files": [
+    "src/kernels/gemm.hip"
+   ],
+   "why": "rocBLAS's heuristic picks 14.47 TF/s MT128x64x8 for 2048x1024x2048 (53.4 ms/card/run), 14.77 TF/s MT128x128x32 for 4608x1024x2048 (26.2 ms), 13.03 TF/s MT128x64x16 for 8192x512x256 (26.7 ms), 11.27 TF/s MT64x64x16 for the shared expert (22.9 ms), and 5.32 TF/s HSS_BH MT128x64x16 for attention PV (24.2 ms), while MT128x128x16 reaches 17.34-17.66 TF/s (r10_analysis.txt:4-11; gpu_r10_rerun.out:51). The gfx900 HH library has 102 solutions (all GSU1) and HS_HPA has 21 GSU>1 solutions, and rocBLAS exposes rocblas_gemm_ex_get_solutions and rocblas_gemm_algo_solution_index (header rocblas-functions.h:21756-21760, rocblas-beta.h:50-147). We do not know whether the old gfx900 library honors solution_index or whether faster solutions exist per shape; potential is ~25 ms dense + ~9 ms PV = 2.3% pp2048 -> ~+0.9% score if all improved, but a measurement is needed before a code change.",
+   "how": "In run/scratch/R10 (not the engine) write bench_sol.hip and compile with $ROCM_PATH/llvm/bin/clang++ -O3 --offload-arch=gfx900 -D__HIP_PLATFORM_AMD__=1 -I$ROCM_PATH/include -L$ROCM_PATH/lib -x hip ... -lamdhip64. Use rocblas_gemm_ex_get_solutions with the exact engine call parameters/types for each shape: (m,n,k,transA,transB): (6144,1024,2048,none,none) HB f16 compute; (2048,1024,2048) HB; (4608,1024,2048) HB; (8192,512,256) HB; (1024,512,2048) HB; attention S/QK: (nk=1024 or 2048, rows=8192, k=256, transposeA=none? use the exact gemm.hip:1745-1754 parameters with f16 A/B, f32 C/D/compute) and attention PV: (m=256, n=8192, k=nk=1024/2048). For each returned index call rocblas_gemm_ex with algo=rocblas_gemm_algo_solution_index and solution_index, warm 3 reps, time 20 reps with HIP events, compare max abs diff to the standard call (expected same bits for non-GSU tile variants, may differ for GSU; record). Map each index to its kernel name/macroTile/threadTile/depthU/globalSplitU using scratch/R10/mp.py on the installed .dat file (TensileLibrary_Type_HH... and HS_HPA...; see tensile_parse.py) and print a table: shape, solution index, kernel name, GSU, ms, TF/s, maxdiff. Run as one `hg9 gpu --max 180 -- ...` job writing r10_sol_table.txt. Also report whether rocblas_set_atomics_mode(rocblas_atomics_not_allowed) is compatible with GSU solutions and whether get_solutions succeeds on gfx900; if it fails, say so and stop.",
+   "accept": "r10_sol_table.txt lists, for every shape, all solution indices returned on this gfx900 and their measured ms/TF/s and max diff versus the default call, plus the mapped kernel parameters; a clear sentence states whether any shape has a candidate >10% faster than the default (and whether PV has a GSU candidate).",
+   "risks": "rocblas_gemm_ex_get_solutions is deprecated/beta and may fail or return only one index with the old gfx900 lazy library; solution_index may be ignored; GSU solutions may require workspace or atomics; GPU queue wait and shared-GPU timing noise (~5-10%).",
+   "depends": [],
+   "priority": 65,
+   "source": "R10"
+  },
+  {
+   "id": "R10-03",
+   "title": "Pin faster rocBLAS solutions per dense and attention shape (env-gated, deterministic fallback)",
+   "kind": "code",
+   "lane": "prefill",
+   "exact": false,
+   "expected_gain_pct": 0.45,
+   "confidence": 0.3,
+   "cost": "M",
+   "files": [
+    "src/kernels/gemm.hip",
+    "docs/env.md"
+   ],
+   "why": "Follows R10-02. The dense HB shapes that miss 17.3-17.7 TF/s total 129.2 ms/card/run (MT128x64x8 53.4 + MT128x64x16 26.7 + MT128x128x32 26.2 + MT64x64x16 22.9; r10_analysis.txt:6-8,10); a 15% cut on half of that saves 9.7 ms = 0.66% pp2048 -> score +0.27% if all prefill prompts scale. Attention PV is 24.2 ms at 5.32 TF/s (r10_analysis.txt:9); a 1.5x speedup saves 8.1 ms = 0.55% pp2048 -> +0.22%. Combined realistic expected ~0.4-0.5% score, crossing the +0.5% gate only if both land. The mechanism is already in the installed rocBLAS headers (solution_index at rocblas-functions.h:21756-21760), and the library has 102 HH solutions and 21 GSU>1 HS_HPA solutions (r10_tensile_meta.txt:3-16).",
+   "how": "After R10-02 identifies winning indices, add to src/kernels/gemm.hip a small per-shape solution table (keyed by m,n,k and f16-compute vs f32-output attention call) used only when env G9_GEMM_SOL is not 0. Call rocblas_gemm_ex with algo=rocblas_gemm_algo_solution_index, solution_index=<idx>, flags=0 (workspace pointer=null unless R10-02 shows a GSU solution needs workspace; allocate with grow() in Gemm if so). Keep the standard-algo fallback on any error; do not hardcode indices without checking the loaded library version (probe with get_solutions once at handle creation and drop entries absent from the returned list). Place the lookup in Gemm::run_multi around lines 1499-1523 and in Gemm::attn around 1745-1754; keep rocblas_set_atomics_mode(rocblas_atomics_not_allowed) and reject any solution that needs atomics or is non-deterministic (run twice, compare bits). Add docs/env.md row G9_GEMM_SOL default 1/0 with measured before/after per shape. Gate: exact=false because split-K/GSU or a different tile may change summation order; the KLD gate and widths check apply.",
+   "accept": "Gate A/B score at least +0.5%, no metric down more than 1%; KLD within limits (step +0.003, total +0.006, top token <=0.8 points down); `hg9 profile prefill` shows the improved kernel names and ms for the selected shapes; G9_GEMM_SOL=0 restores `hg9 exact` byte-identical trunk behavior and the default path still works if the index is rejected.",
+   "risks": "Beta API may be unavailable/ignored in the container's rocBLAS; solution indices are library-version specific; GSU kernels may use atomics/workspace and break determinism or the two-card row split; attention solution change can move KLD; shared-GPU measurement noise; some shapes could regress, so per-shape table and fallback are mandatory.",
+   "depends": [
+    "R10-02"
+   ],
+   "priority": 50,
+   "source": "R10"
+  }
+ ],
+ "open_questions": [
+  "Does G9_GEMM_NT=1 (existing switch, env.md:101) move rocBLAS to the Alik_Bljk HH library with faster solutions on our shapes, and what does the [N][K] dequant cost? Not measured.",
+  "Can attention QK/PV switch from HS_HPA (f32 accumulate, 5.32/8.64 TF/s) to HH (fp16 accumulate) and still pass the KLD gate? Upper-bound gain ~+0.6% score; not measured.",
+  "Why does rocBLAS's heuristic select MT128x64x8 for 2048x1024x2048 and MT128x128x32 for 4608x1024x2048 when MT128x128x16 reaches 17.3-17.7 TF/s? The Tensile Matching-table lookup was not reproduced exactly from the .dat keys.",
+  "What was the actual sustained clock during the 17.66 TF/s run? The 1.078-1.097 GHz figure is derived from throughput, not read from pp_dpm_sclk; quote it as derived.",
+  "Can a 192-thread (3-wave) workgroup be scheduled as efficiently as 256 threads on gfx900, or is it better to use 256 threads with a 96-row tile and a different token grouping? Needs one microbenchmark.",
+  "Does k_gemm_hk's 85 VGPR really limit it to 2 blocks/CU on this compiler, or does the launch configuration/occupancy behave differently? Measured timing is consistent but occupancy was not counter-verified.",
+  "The 32 KB instruction-cache claim (shared by 3-4 CUs) is from rig-facts, not independently measured here; is MT128x128x16's 29.6 KB code causing any fetch stalls when co-resident with other kernels?",
+  "Why did hk64 fail its numeric check (max diff 265) and run 1.6-1.9x slower? Not chased because it loses on speed anyway; fix only if its 64x64 geometry is revisited.",
+  "Where did the earlier-findings '14.7 to 17.2 TFLOP/s' sentence come from? No source file in the package contains it; our measured 17.66-17.97 TF/s is now the traceable number.",
+  "Profile showed k_dq_q8v4 41.1 ms/card/run on the dequant stream; how much of it is hidden behind the GEMMs on the main stream, and can its overlap be improved?"
+ ]
+}

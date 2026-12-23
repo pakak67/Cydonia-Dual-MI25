@@ -1,0 +1,21 @@
+=== PRE AER ===
+HALT: absent
+0000:06:00.0 link=8.0 GT/s PCIex16 cap=115000000 temp=27000 aer_cor=0 aer_fat=0 aer_nf=0
+0000:09:00.0 link=8.0 GT/s PCIex16 cap=115000000 temp=29000 aer_cor=0 aer_fat=0 aer_nf=0
+=== 1. DRAFT PROFILE (body vs score vs walk) ===
+glimmer-prof[draft pos=208]: tot=16.19ms | body=13.37 score=2.61 walk=0.21
+glimmer-prof[draft pos=220]: tot=16.84ms | body=13.98 score=2.72 walk=0.14
+glimmer-prof[draft pos=228]: tot=16.43ms | body=13.16 score=3.13 walk=0.14
+glimmer-prof[draft pos=233]: tot=16.70ms | body=13.84 score=2.77 walk=0.09
+glimmer-prof[draft pos=236]: tot=15.78ms | body=12.98 score=2.71 walk=0.08
+glimmer-prof[draft pos=250]: tot=16.98ms | body=13.64 score=3.25 walk=0.09
+prefill 208 toke
+dflash: 6 cycles, 11.00 drafts a
+=== 2. 16384 DFLASH2 with PCHUNK=512 + KC=3328 + GEMM_MIN=384 ===
+g9-gen: VRAM 8.2 of 17.2 GB in use
+prefill 16384 tokens 82.53 s (198.5 tok/s)   decode 128 tokens 1.84 s (69.6 tok/s)
+dflash: 18 cycles, 9.94 drafts and 6.17 accepted a cycle; draft 18.03 ms, verify 84.03 ms a cycle; confidence scale 0.97
+=== POST AER ===
+HALT: absent
+0000:06:00.0 link=8.0 GT/s PCIex16 cap=115000000 temp=38000 aer_cor=0 aer_fat=0 aer_nf=0
+0000:09:00.0 link=8.0 GT/s PCIex16 cap=115000000 temp=43000 aer_cor=0 aer_fat=0 aer_nf=0

@@ -1,0 +1,2701 @@
+Displaying notes found in: .note
+  Owner                Data size 	Description
+  AMDGPU               0x0000cab7	NT_AMDGPU_METADATA (AMDGPU Metadata)
+    AMDGPU Metadata:
+        ---
+amdhsa.kernels:
+  - .args:
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         8
+        .size:           8
+        .value_kind:     by_value
+      - .actual_access:  write_only
+        .address_space:  global
+        .offset:         16
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         24
+        .size:           4
+        .value_kind:     by_value
+      - .offset:         28
+        .size:           4
+        .value_kind:     by_value
+      - .offset:         32
+        .size:           4
+        .value_kind:     hidden_block_count_x
+      - .offset:         36
+        .size:           4
+        .value_kind:     hidden_block_count_y
+      - .offset:         40
+        .size:           4
+        .value_kind:     hidden_block_count_z
+      - .offset:         44
+        .size:           2
+        .value_kind:     hidden_group_size_x
+      - .offset:         46
+        .size:           2
+        .value_kind:     hidden_group_size_y
+      - .offset:         48
+        .size:           2
+        .value_kind:     hidden_group_size_z
+      - .offset:         50
+        .size:           2
+        .value_kind:     hidden_remainder_x
+      - .offset:         52
+        .size:           2
+        .value_kind:     hidden_remainder_y
+      - .offset:         54
+        .size:           2
+        .value_kind:     hidden_remainder_z
+      - .offset:         72
+        .size:           8
+        .value_kind:     hidden_global_offset_x
+      - .offset:         80
+        .size:           8
+        .value_kind:     hidden_global_offset_y
+      - .offset:         88
+        .size:           8
+        .value_kind:     hidden_global_offset_z
+      - .offset:         96
+        .size:           2
+        .value_kind:     hidden_grid_dims
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 0
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 288
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 256
+    .name:           _ZN2g97k_mv9_yEPKNS_3q81ElPfii
+    .private_segment_fixed_size: 0
+    .sgpr_count:     21
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g97k_mv9_yEPKNS_3q81ElPfii.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     15
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 0
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 8
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 1024
+    .name:           _ZN2g910k_mv9_stepEPPi
+    .private_segment_fixed_size: 0
+    .sgpr_count:     11
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g910k_mv9_stepEPPi.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     3
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         8
+        .size:           8
+        .value_kind:     by_value
+      - .actual_access:  write_only
+        .address_space:  global
+        .offset:         16
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         24
+        .size:           4
+        .value_kind:     by_value
+      - .offset:         32
+        .size:           4
+        .value_kind:     hidden_block_count_x
+      - .offset:         36
+        .size:           4
+        .value_kind:     hidden_block_count_y
+      - .offset:         40
+        .size:           4
+        .value_kind:     hidden_block_count_z
+      - .offset:         44
+        .size:           2
+        .value_kind:     hidden_group_size_x
+      - .offset:         46
+        .size:           2
+        .value_kind:     hidden_group_size_y
+      - .offset:         48
+        .size:           2
+        .value_kind:     hidden_group_size_z
+      - .offset:         50
+        .size:           2
+        .value_kind:     hidden_remainder_x
+      - .offset:         52
+        .size:           2
+        .value_kind:     hidden_remainder_y
+      - .offset:         54
+        .size:           2
+        .value_kind:     hidden_remainder_z
+      - .offset:         72
+        .size:           8
+        .value_kind:     hidden_global_offset_x
+      - .offset:         80
+        .size:           8
+        .value_kind:     hidden_global_offset_y
+      - .offset:         88
+        .size:           8
+        .value_kind:     hidden_global_offset_z
+      - .offset:         96
+        .size:           2
+        .value_kind:     hidden_grid_dims
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 0
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 288
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 256
+    .name:           _ZN2g97k_lm9_yEPKNS_3q81ElPji
+    .private_segment_fixed_size: 0
+    .sgpr_count:     21
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g97k_lm9_yEPKNS_3q81ElPji.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     17
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         8
+        .size:           8
+        .value_kind:     global_buffer
+      - .actual_access:  write_only
+        .address_space:  global
+        .offset:         16
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         24
+        .size:           8
+        .value_kind:     by_value
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         32
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         40
+        .size:           8
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 2048
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 48
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_lm9ILi1ELi1EEEvPKhPKjPflPiNS_4DIntE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     64
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_lm9ILi1ELi1EEEvPKhPKjPflPiNS_4DIntE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     50
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         8
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         16
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         24
+        .size:           8
+        .value_kind:     by_value
+      - .address_space:  global
+        .offset:         32
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         40
+        .size:           8
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 1024
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 48
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_lm9ILi1ELi2EEEvPKhPKjPflPiNS_4DIntE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     66
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_lm9ILi1ELi2EEEvPKhPKjPflPiNS_4DIntE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     51
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         8
+        .size:           8
+        .value_kind:     global_buffer
+      - .actual_access:  write_only
+        .address_space:  global
+        .offset:         16
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         24
+        .size:           8
+        .value_kind:     by_value
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         32
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         40
+        .size:           8
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 4096
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 48
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_lm9ILi2ELi1EEEvPKhPKjPflPiNS_4DIntE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     64
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_lm9ILi2ELi1EEEvPKhPKjPflPiNS_4DIntE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     53
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         8
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         16
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         24
+        .size:           8
+        .value_kind:     by_value
+      - .address_space:  global
+        .offset:         32
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         40
+        .size:           8
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 2048
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 48
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_lm9ILi2ELi2EEEvPKhPKjPflPiNS_4DIntE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     69
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_lm9ILi2ELi2EEEvPKhPKjPflPiNS_4DIntE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     54
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         8
+        .size:           8
+        .value_kind:     global_buffer
+      - .actual_access:  write_only
+        .address_space:  global
+        .offset:         16
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         24
+        .size:           8
+        .value_kind:     by_value
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         32
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         40
+        .size:           8
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 6144
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 48
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_lm9ILi3ELi1EEEvPKhPKjPflPiNS_4DIntE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     82
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_lm9ILi3ELi1EEEvPKhPKjPflPiNS_4DIntE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     54
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         8
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         16
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         24
+        .size:           8
+        .value_kind:     by_value
+      - .address_space:  global
+        .offset:         32
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         40
+        .size:           8
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 3072
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 48
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_lm9ILi3ELi2EEEvPKhPKjPflPiNS_4DIntE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     86
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_lm9ILi3ELi2EEEvPKhPKjPflPiNS_4DIntE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     55
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         8
+        .size:           8
+        .value_kind:     global_buffer
+      - .actual_access:  write_only
+        .address_space:  global
+        .offset:         16
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         24
+        .size:           8
+        .value_kind:     by_value
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         32
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         40
+        .size:           8
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 8192
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 48
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_lm9ILi4ELi1EEEvPKhPKjPflPiNS_4DIntE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     88
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_lm9ILi4ELi1EEEvPKhPKjPflPiNS_4DIntE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     57
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         8
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         16
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         24
+        .size:           8
+        .value_kind:     by_value
+      - .address_space:  global
+        .offset:         32
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         40
+        .size:           8
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 4096
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 48
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_lm9ILi4ELi2EEEvPKhPKjPflPiNS_4DIntE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     93
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_lm9ILi4ELi2EEEvPKhPKjPflPiNS_4DIntE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     58
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         8
+        .size:           8
+        .value_kind:     global_buffer
+      - .actual_access:  write_only
+        .address_space:  global
+        .offset:         16
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         24
+        .size:           8
+        .value_kind:     by_value
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         32
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         40
+        .size:           8
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 10240
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 48
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_lm9ILi5ELi1EEEvPKhPKjPflPiNS_4DIntE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     74
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_lm9ILi5ELi1EEEvPKhPKjPflPiNS_4DIntE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     58
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         8
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         16
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         24
+        .size:           8
+        .value_kind:     by_value
+      - .address_space:  global
+        .offset:         32
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         40
+        .size:           8
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 5120
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 48
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_lm9ILi5ELi2EEEvPKhPKjPflPiNS_4DIntE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     78
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_lm9ILi5ELi2EEEvPKhPKjPflPiNS_4DIntE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     59
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         8
+        .size:           8
+        .value_kind:     global_buffer
+      - .actual_access:  write_only
+        .address_space:  global
+        .offset:         16
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         24
+        .size:           8
+        .value_kind:     by_value
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         32
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         40
+        .size:           8
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 12288
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 48
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_lm9ILi6ELi1EEEvPKhPKjPflPiNS_4DIntE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     90
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_lm9ILi6ELi1EEEvPKhPKjPflPiNS_4DIntE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     60
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         8
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         16
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         24
+        .size:           8
+        .value_kind:     by_value
+      - .address_space:  global
+        .offset:         32
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         40
+        .size:           8
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 6144
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 48
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_lm9ILi6ELi2EEEvPKhPKjPflPiNS_4DIntE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     94
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_lm9ILi6ELi2EEEvPKhPKjPflPiNS_4DIntE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     61
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         8
+        .size:           8
+        .value_kind:     global_buffer
+      - .actual_access:  write_only
+        .address_space:  global
+        .offset:         16
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         24
+        .size:           8
+        .value_kind:     by_value
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         32
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         40
+        .size:           8
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 14336
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 48
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_lm9ILi7ELi1EEEvPKhPKjPflPiNS_4DIntE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     74
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_lm9ILi7ELi1EEEvPKhPKjPflPiNS_4DIntE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     62
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         8
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         16
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         24
+        .size:           8
+        .value_kind:     by_value
+      - .address_space:  global
+        .offset:         32
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         40
+        .size:           8
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 7168
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 48
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_lm9ILi7ELi2EEEvPKhPKjPflPiNS_4DIntE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     78
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_lm9ILi7ELi2EEEvPKhPKjPflPiNS_4DIntE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     63
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         8
+        .size:           8
+        .value_kind:     global_buffer
+      - .actual_access:  write_only
+        .address_space:  global
+        .offset:         16
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         24
+        .size:           8
+        .value_kind:     by_value
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         32
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         40
+        .size:           8
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 16384
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 48
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_lm9ILi8ELi1EEEvPKhPKjPflPiNS_4DIntE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     90
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_lm9ILi8ELi1EEEvPKhPKjPflPiNS_4DIntE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     65
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         8
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         16
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         24
+        .size:           8
+        .value_kind:     by_value
+      - .address_space:  global
+        .offset:         32
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         40
+        .size:           8
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 8192
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 48
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_lm9ILi8ELi2EEEvPKhPKjPflPiNS_4DIntE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     94
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_lm9ILi8ELi2EEEvPKhPKjPflPiNS_4DIntE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     66
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         8
+        .size:           8
+        .value_kind:     global_buffer
+      - .actual_access:  write_only
+        .address_space:  global
+        .offset:         16
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         24
+        .size:           8
+        .value_kind:     by_value
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         32
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         40
+        .size:           8
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 18432
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 48
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_lm9ILi9ELi1EEEvPKhPKjPflPiNS_4DIntE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     90
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_lm9ILi9ELi1EEEvPKhPKjPflPiNS_4DIntE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     66
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         8
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         16
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         24
+        .size:           8
+        .value_kind:     by_value
+      - .address_space:  global
+        .offset:         32
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         40
+        .size:           8
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 9216
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 48
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_lm9ILi9ELi2EEEvPKhPKjPflPiNS_4DIntE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     94
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_lm9ILi9ELi2EEEvPKhPKjPflPiNS_4DIntE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     67
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         8
+        .size:           8
+        .value_kind:     global_buffer
+      - .actual_access:  write_only
+        .address_space:  global
+        .offset:         16
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         24
+        .size:           8
+        .value_kind:     by_value
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         32
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         40
+        .size:           8
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 20480
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 48
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_lm9ILi10ELi1EEEvPKhPKjPflPiNS_4DIntE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     90
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_lm9ILi10ELi1EEEvPKhPKjPflPiNS_4DIntE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     68
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         8
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         16
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         24
+        .size:           8
+        .value_kind:     by_value
+      - .address_space:  global
+        .offset:         32
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         40
+        .size:           8
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 10240
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 48
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_lm9ILi10ELi2EEEvPKhPKjPflPiNS_4DIntE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     94
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_lm9ILi10ELi2EEEvPKhPKjPflPiNS_4DIntE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     69
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         8
+        .size:           8
+        .value_kind:     global_buffer
+      - .actual_access:  write_only
+        .address_space:  global
+        .offset:         16
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         24
+        .size:           8
+        .value_kind:     by_value
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         32
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         40
+        .size:           8
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 22528
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 48
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_lm9ILi11ELi1EEEvPKhPKjPflPiNS_4DIntE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     90
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_lm9ILi11ELi1EEEvPKhPKjPflPiNS_4DIntE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     70
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         8
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         16
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         24
+        .size:           8
+        .value_kind:     by_value
+      - .address_space:  global
+        .offset:         32
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         40
+        .size:           8
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 11264
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 48
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_lm9ILi11ELi2EEEvPKhPKjPflPiNS_4DIntE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     94
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_lm9ILi11ELi2EEEvPKhPKjPflPiNS_4DIntE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     71
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         8
+        .size:           8
+        .value_kind:     global_buffer
+      - .actual_access:  write_only
+        .address_space:  global
+        .offset:         16
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         24
+        .size:           8
+        .value_kind:     by_value
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         32
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         40
+        .size:           8
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 24576
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 48
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_lm9ILi12ELi1EEEvPKhPKjPflPiNS_4DIntE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     90
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_lm9ILi12ELi1EEEvPKhPKjPflPiNS_4DIntE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     72
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         8
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         16
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         24
+        .size:           8
+        .value_kind:     by_value
+      - .address_space:  global
+        .offset:         32
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         40
+        .size:           8
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 12288
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 48
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_lm9ILi12ELi2EEEvPKhPKjPflPiNS_4DIntE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     94
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_lm9ILi12ELi2EEEvPKhPKjPflPiNS_4DIntE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     73
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         8
+        .size:           8
+        .value_kind:     global_buffer
+      - .actual_access:  write_only
+        .address_space:  global
+        .offset:         16
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         24
+        .size:           8
+        .value_kind:     by_value
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         32
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         40
+        .size:           8
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 26624
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 48
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_lm9ILi13ELi1EEEvPKhPKjPflPiNS_4DIntE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     90
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_lm9ILi13ELi1EEEvPKhPKjPflPiNS_4DIntE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     74
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         8
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         16
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         24
+        .size:           8
+        .value_kind:     by_value
+      - .address_space:  global
+        .offset:         32
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         40
+        .size:           8
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 13312
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 48
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_lm9ILi13ELi2EEEvPKhPKjPflPiNS_4DIntE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     94
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_lm9ILi13ELi2EEEvPKhPKjPflPiNS_4DIntE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     75
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         8
+        .size:           8
+        .value_kind:     global_buffer
+      - .actual_access:  write_only
+        .address_space:  global
+        .offset:         16
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         24
+        .size:           8
+        .value_kind:     by_value
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         32
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         40
+        .size:           8
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 28672
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 48
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_lm9ILi14ELi1EEEvPKhPKjPflPiNS_4DIntE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     90
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_lm9ILi14ELi1EEEvPKhPKjPflPiNS_4DIntE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     76
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         8
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         16
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         24
+        .size:           8
+        .value_kind:     by_value
+      - .address_space:  global
+        .offset:         32
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         40
+        .size:           8
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 14336
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 48
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_lm9ILi14ELi2EEEvPKhPKjPflPiNS_4DIntE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     94
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_lm9ILi14ELi2EEEvPKhPKjPflPiNS_4DIntE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     77
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         8
+        .size:           8
+        .value_kind:     global_buffer
+      - .actual_access:  write_only
+        .address_space:  global
+        .offset:         16
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         24
+        .size:           8
+        .value_kind:     by_value
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         32
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         40
+        .size:           8
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 30720
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 48
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_lm9ILi15ELi1EEEvPKhPKjPflPiNS_4DIntE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     90
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_lm9ILi15ELi1EEEvPKhPKjPflPiNS_4DIntE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     78
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         8
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         16
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         24
+        .size:           8
+        .value_kind:     by_value
+      - .address_space:  global
+        .offset:         32
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         40
+        .size:           8
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 15360
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 48
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_lm9ILi15ELi2EEEvPKhPKjPflPiNS_4DIntE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     94
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_lm9ILi15ELi2EEEvPKhPKjPflPiNS_4DIntE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     79
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         8
+        .size:           8
+        .value_kind:     global_buffer
+      - .actual_access:  write_only
+        .address_space:  global
+        .offset:         16
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         24
+        .size:           8
+        .value_kind:     by_value
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         32
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         40
+        .size:           8
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 32768
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 48
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_lm9ILi16ELi1EEEvPKhPKjPflPiNS_4DIntE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     90
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_lm9ILi16ELi1EEEvPKhPKjPflPiNS_4DIntE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     81
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .actual_access:  read_only
+        .address_space:  global
+        .offset:         0
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         8
+        .size:           8
+        .value_kind:     global_buffer
+      - .address_space:  global
+        .offset:         16
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         24
+        .size:           8
+        .value_kind:     by_value
+      - .address_space:  global
+        .offset:         32
+        .size:           8
+        .value_kind:     global_buffer
+      - .offset:         40
+        .size:           8
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 16384
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 48
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_lm9ILi16ELi2EEEvPKhPKjPflPiNS_4DIntE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     94
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_lm9ILi16ELi2EEEvPKhPKjPflPiNS_4DIntE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     82
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 2048
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi1ELi1EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     89
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_mv9ILi1ELi1EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     51
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 1024
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi1ELi2EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     94
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_mv9ILi1ELi2EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     51
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 4096
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi2ELi1EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     90
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_mv9ILi2ELi1EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     58
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 2048
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi2ELi2EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     95
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_mv9ILi2ELi2EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     57
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 6144
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi3ELi1EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     100
+    .sgpr_spill_count: 2
+    .symbol:         _ZN2g95k_mv9ILi3ELi1EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     60
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 3072
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi3ELi2EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     99
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_mv9ILi3ELi2EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     59
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 8192
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi4ELi1EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     92
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_mv9ILi4ELi1EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     60
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 4096
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi4ELi2EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     98
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_mv9ILi4ELi2EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     60
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 10240
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi5ELi1EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     100
+    .sgpr_spill_count: 2
+    .symbol:         _ZN2g95k_mv9ILi5ELi1EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     62
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 5120
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi5ELi2EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     100
+    .sgpr_spill_count: 7
+    .symbol:         _ZN2g95k_mv9ILi5ELi2EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     62
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 12288
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi6ELi1EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     100
+    .sgpr_spill_count: 2
+    .symbol:         _ZN2g95k_mv9ILi6ELi1EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     63
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 6144
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi6ELi2EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     98
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_mv9ILi6ELi2EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     62
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 14336
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi7ELi1EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     100
+    .sgpr_spill_count: 2
+    .symbol:         _ZN2g95k_mv9ILi7ELi1EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     64
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 7168
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi7ELi2EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     100
+    .sgpr_spill_count: 23
+    .symbol:         _ZN2g95k_mv9ILi7ELi2EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     64
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 16384
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi8ELi1EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     100
+    .sgpr_spill_count: 2
+    .symbol:         _ZN2g95k_mv9ILi8ELi1EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     65
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 8192
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi8ELi2EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     98
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_mv9ILi8ELi2EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     64
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 18432
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi9ELi1EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     100
+    .sgpr_spill_count: 2
+    .symbol:         _ZN2g95k_mv9ILi9ELi1EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     65
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 9216
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi9ELi2EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     100
+    .sgpr_spill_count: 23
+    .symbol:         _ZN2g95k_mv9ILi9ELi2EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     65
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 20480
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi10ELi1EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     100
+    .sgpr_spill_count: 2
+    .symbol:         _ZN2g95k_mv9ILi10ELi1EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     67
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 10240
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi10ELi2EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     98
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_mv9ILi10ELi2EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     66
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 22528
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi11ELi1EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     100
+    .sgpr_spill_count: 2
+    .symbol:         _ZN2g95k_mv9ILi11ELi1EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     68
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 11264
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi11ELi2EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     100
+    .sgpr_spill_count: 25
+    .symbol:         _ZN2g95k_mv9ILi11ELi2EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     68
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 24576
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi12ELi1EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     100
+    .sgpr_spill_count: 2
+    .symbol:         _ZN2g95k_mv9ILi12ELi1EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     69
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 12288
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi12ELi2EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     98
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_mv9ILi12ELi2EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     68
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 26624
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi13ELi1EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     100
+    .sgpr_spill_count: 5
+    .symbol:         _ZN2g95k_mv9ILi13ELi1EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     70
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 13312
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi13ELi2EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     100
+    .sgpr_spill_count: 31
+    .symbol:         _ZN2g95k_mv9ILi13ELi2EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     70
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 28672
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi14ELi1EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     100
+    .sgpr_spill_count: 2
+    .symbol:         _ZN2g95k_mv9ILi14ELi1EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     72
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 14336
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi14ELi2EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     100
+    .sgpr_spill_count: 1
+    .symbol:         _ZN2g95k_mv9ILi14ELi2EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     72
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 30720
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi15ELi1EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     100
+    .sgpr_spill_count: 13
+    .symbol:         _ZN2g95k_mv9ILi15ELi1EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     73
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 15360
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi15ELi2EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     100
+    .sgpr_spill_count: 35
+    .symbol:         _ZN2g95k_mv9ILi15ELi2EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     73
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 32768
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi16ELi1EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     100
+    .sgpr_spill_count: 2
+    .symbol:         _ZN2g95k_mv9ILi16ELi1EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     74
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 16384
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi16ELi2EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     98
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_mv9ILi16ELi2EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     73
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 34816
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi17ELi1EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     100
+    .sgpr_spill_count: 16
+    .symbol:         _ZN2g95k_mv9ILi17ELi1EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     76
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 17408
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi17ELi2EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     100
+    .sgpr_spill_count: 38
+    .symbol:         _ZN2g95k_mv9ILi17ELi2EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     75
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 36864
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi18ELi1EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     100
+    .sgpr_spill_count: 2
+    .symbol:         _ZN2g95k_mv9ILi18ELi1EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     77
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 18432
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi18ELi2EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     100
+    .sgpr_spill_count: 0
+    .symbol:         _ZN2g95k_mv9ILi18ELi2EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     75
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 38912
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi19ELi1EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     100
+    .sgpr_spill_count: 21
+    .symbol:         _ZN2g95k_mv9ILi19ELi1EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     78
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 19456
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi19ELi2EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     100
+    .sgpr_spill_count: 43
+    .symbol:         _ZN2g95k_mv9ILi19ELi2EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     77
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 40960
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi20ELi1EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     100
+    .sgpr_spill_count: 3
+    .symbol:         _ZN2g95k_mv9ILi20ELi1EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     79
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 20480
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi20ELi2EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     100
+    .sgpr_spill_count: 3
+    .symbol:         _ZN2g95k_mv9ILi20ELi2EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     78
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 43008
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi21ELi1EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     100
+    .sgpr_spill_count: 25
+    .symbol:         _ZN2g95k_mv9ILi21ELi1EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     80
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 21504
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi21ELi2EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     100
+    .sgpr_spill_count: 47
+    .symbol:         _ZN2g95k_mv9ILi21ELi2EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     79
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 45056
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi22ELi1EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     100
+    .sgpr_spill_count: 10
+    .symbol:         _ZN2g95k_mv9ILi22ELi1EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     81
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 22528
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi22ELi2EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     100
+    .sgpr_spill_count: 7
+    .symbol:         _ZN2g95k_mv9ILi22ELi2EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     80
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 47104
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi23ELi1EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     100
+    .sgpr_spill_count: 29
+    .symbol:         _ZN2g95k_mv9ILi23ELi1EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     82
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 23552
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi23ELi2EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     100
+    .sgpr_spill_count: 51
+    .symbol:         _ZN2g95k_mv9ILi23ELi2EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     81
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 49152
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi24ELi1EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     100
+    .sgpr_spill_count: 14
+    .symbol:         _ZN2g95k_mv9ILi24ELi1EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     83
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+  - .args:
+      - .offset:         0
+        .size:           256
+        .value_kind:     by_value
+    .gfx1250_revision: B0
+    .group_segment_fixed_size: 24576
+    .kernarg_segment_align: 8
+    .kernarg_segment_size: 256
+    .language:       OpenCL C
+    .language_version:
+      - 2
+      - 0
+    .max_flat_workgroup_size: 512
+    .name:           _ZN2g95k_mv9ILi24ELi2EEEvNS_4Mv9AE
+    .private_segment_fixed_size: 0
+    .sgpr_count:     100
+    .sgpr_spill_count: 12
+    .symbol:         _ZN2g95k_mv9ILi24ELi2EEEvNS_4Mv9AE.kd
+    .uniform_work_group_size: 1
+    .uses_dynamic_stack: false
+    .vgpr_count:     82
+    .vgpr_spill_count: 0
+    .wavefront_size: 64
+amdhsa.target:   amdgcn-amd-amdhsa--gfx900
+amdhsa.version:
+  - 1
+  - 2
+...
+

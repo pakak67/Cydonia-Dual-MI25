@@ -1,0 +1,18 @@
+Started 2026-12-21T09:03:50+00:00
+.......................
+----------------------------------------------------------------------
+Ran 23 tests in 4.411s
+
+OK
+PASS exchange bounds, symmetry, two-way progress and coverage
+BUILD OK in 80 s (full log: /home/user/helios900/helios-g9/run/wt/mi25-stability/build-hg9.log)
+Build and CPU checks passed 2026-12-21T09:05:16+00:00
+PASS: 58 checks, 0 failed
+All local checks finished. GPU validation pending. 2026-12-21T09:05:16+00:00
+122e2793632fc2827ee2281e5d40e745d8cca97a
+9dd1ff619badbfb97d03db36b8ec50e2a78a1b58b50251c669e46fba61769012  hg9/config.json
+edc9b9c6239e58740609ae046cdeb89115d777a9efffe854627de680486fee88  build/bin/g9-api-test
+059ee86c063c4a0c40332b50c8c7799d4cf6be6c965f303a7a3f53b48bec7a76  build/bin/g9-gen
+a657413c76d0defd966b1950aecbcc812556f0b551ef7dc5bbec52b4281f6356  build/bin/g9-kld
+1770d2b4c2a4006c3d515b85255da6b9e4fbd9a8ee2639c224bab966dc5ec072  build/bin/g9-server
+85ec6ee25e03cc5b465ec8eef5df8182909cb049b7d4092ee78853508fda6874  build/bin/g9-vbench

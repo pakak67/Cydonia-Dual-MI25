@@ -1,0 +1,33 @@
+g9-server: MTP head: /home/user/ruby red/assets/mtp-Qwen4-35B-A3B-1207-Q8_0.gguf (--mtp-file) | depth 6 (auto: the head file's 3, raised), gap 4 (the head file's), draft vocab 65536 (the head file's), controller off (the head file's settings)
+g9-server: drafts: as long as they are likely all right (G9_MTP_JOINT=0: the head file's gap)
+fit: card 1 (far): weights 12.6 GB + buffers 2.5 GB + KV 0 KiB a token x 196608 tokens: 15.2 of 17.1 GB free
+fit: card 0 (home): weights 12.1 GB + buffers 2.5 GB + KV 0 KiB a token x 196608 tokens: 14.8 of 17.1 GB free
+fit: layer split: most that fits --ctx 4194304
+g9: layer split: layers 0-22 on card 1, 23-39 and the head on card 0
+g9: tune /home/user/helios900/helios-g9/run/wt/mi25-stability/build/bin/../../tune/Qwen4-35B-A3B-UD-Q4_K_XL.tune: 2 entries
+weights: 239 matrices + 137 arrays, 11.23 GB on the device, 17.6 s
+weights: 316 matrices + 188 arrays, 12.64 GB on the device, 19.4 s
+qwen4: n-gram table /home/user/models/qwen4-udq4/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf, 11.52 GB (host mmap)
+weights: 19 matrices + 11 arrays, 0.92 GB on the device, 1.7 s
+qwen35: MTP head: /home/user/ruby red/assets/mtp-Qwen4-35B-A3B-1207-Q8_0.gguf (a separate file; the built-in head is not loaded)
+qwen4: host KV: 5.0 GB host RAM a slot (196608 ctx), VRAM ring 4096 rows + 12288 cached blocks a layer (1.27 s)
+g9: split: weights 12.64 GB on card 1, 11.23 GB on card 0; free 2.77 / 3.12 GB
+g9-server: warm-up prefill 2.91 s (G9_WARMUP=0 skips)
+g9-server: VRAM 14.3 of 17.2 GB in use
+g9-server: hg9 on http://127.0.0.1:50063 (ctx 196608 a slot, 1 slots, mtp 6)
+g9-server: slot 0: waited 0.00 s, read 0.95 s, wrote 0.25 s: prompt 512 (0 reused), 16 generated (length), 63.3 tok/s, greedy, 9 MTP cycles (0.67 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.73 s, wrote 0.17 s: prompt 513 (0 reused), 16 generated (length), 93.9 tok/s, greedy, 4 MTP cycles (3.50 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.76 s, wrote 0.27 s: prompt 514 (0 reused), 16 generated (length), 59.9 tok/s, greedy, 10 MTP cycles (0.50 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 1.39 s, wrote 0.17 s: prompt 1024 (0 reused), 16 generated (length), 94.9 tok/s, greedy, 4 MTP cycles (3.75 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 1.31 s, wrote 0.20 s: prompt 1025 (0 reused), 16 generated (length), 81.7 tok/s, greedy, 4 MTP cycles (4.50 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 2.21 s, wrote 0.16 s: prompt 2048 (0 reused), 16 generated (length), 100.4 tok/s, greedy, 4 MTP cycles (2.75 drafts accepted a cycle)
+g9-server: gpu1 throttled: 1008 MHz (top 1500), cap 115 W (at start 115 W), edge 30 C
+g9-server: slot 0: waited 0.00 s, read 7.50 s, wrote 0.19 s: prompt 8192 (0 reused), 16 generated (length), 84.2 tok/s, greedy, 5 MTP cycles (2.40 drafts accepted a cycle)
+g9-server: slot 0 reads 27823 of 27823 tokens: the prompt differs from slot 0's chat (8207 tokens) from token 0 on
+g9-server: gpu0 throttled: 1108 MHz (top 1500), cap 115 W (at start 115 W), edge 30 C
+g9-server: slot 0: waited 0.00 s, read 24.33 s, wrote 0.35 s: prompt 27823 (0 reused), 16 generated (length), 45.5 tok/s, greedy, 12 MTP cycles (0.25 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.79 s, wrote 0.18 s: prompt 549 (0 reused), 16 generated (length), 88.5 tok/s, greedy, 5 MTP cycles (2.80 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.02 s, wrote 0.18 s: prompt 549 (548 reused), 16 generated (length), 89.1 tok/s, greedy, 5 MTP cycles (2.80 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.70 s, wrote 0.17 s: prompt 1025 (548 reused), 16 generated (length), 94.3 tok/s, greedy, 4 MTP cycles (3.50 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.02 s, wrote 0.18 s: prompt 549 (548 reused), 16 generated (length), 89.3 tok/s, greedy, 5 MTP cycles (2.80 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.06 s, wrote 0.23 s: prompt 5 (0 reused), 16 generated (length), 68.4 tok/s, sampled, 8 MTP cycles (0.88 drafts accepted a cycle)

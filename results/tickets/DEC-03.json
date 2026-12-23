@@ -1,0 +1,71 @@
+{
+ "ticket": {
+  "id": "DEC-03",
+  "title": "One-column GDN head over all 64 compute units",
+  "kind": "code",
+  "lane": "decode",
+  "exact": true,
+  "expected_gain_pct": 2.5,
+  "why": "For one column the GDN head runs as one block of 512 threads a head: 16 blocks a card on 64 compute units, each streaming its head's whole 128 x 128 state through one unit. GDN is the largest part of a plain token (about 2.5 of 8.94 ms, estimated). Upstream's k_rsg_head cut each head's 128 state columns over 4 blocks and gained 2 % on MI50.",
+  "how": "Read `git show upstream-pin:src/models/qwen4-35b-a3b/rs_gdn.inc` (k_rsg_head) with commits 9f2f84d and 53c6d11. Write the same split for the fork's one-column path in layer_gdn (src/models/qwen3.8-27b/qwen35.hip). Leave the join inside the kernel out: with G9_RS_KO=1 the partial outputs are summed after ssm_out. Keep the decode command graph working (per-step conv offsets go through the graph's parameters). Merge barriers where the values allow. Switch: G9_RS_GDN, default on when it wins.",
+  "accept": "The gate's own A/B: at least +0.5 % on the score, no metric down more than 1 %. `hg9 exact` passes.",
+  "risks": "The l2 norm and the gate are sums in a fixed order: the split must not change it.",
+  "files": [
+   "src/models/qwen3.8-27b/qwen35.hip",
+   "src/models/qwen3.8-27b/qwen35.h"
+  ]
+ },
+ "result": {
+  "status": "blocked",
+  "summary": "Blocked by /var/lib/study/HALT ('2026-12-20T05:11:53Z 0000:09:00.0 mem unreadable', still present at 08:32 UTC): docs/directive.md v2 forbids GPU work, including hg9 exact/quick/ab, until the owner recovers the cards and clears HALT. CPU-only work done and committed as a2757c1 on t/DEC-03: (1) Implemented k_rsg_head in qwen35.hip (lines 423-607) and Qwen35::rs_gdn (3366-3401), called from layer_gdn's fused one-column branch (3416) behind G9_RS_GDN (default 1 while unmeasured, status experimental in docs/env.md). A head's 128 state columns are cut over P blocks (P=4 for <=16 v heads a card, P=2 for <=32; 16 heads on the row-split card -> 64 blocks on all 64 CUs; G9_RS_GDN_P=2|4 forces P, 1 uses the old path). Each block repeats alpha/beta, conv+silu and l2norm with k_gdn_head's expressions/order (only block 0 writes the conv window), step 4 runs on its columns, outputs meet in rsg_ scratch, and the head's last block (self-resetting counter) does gated rms norm + q8_1 exactly as k_gdn_head. Barriers before the step are merged as in upstream 53c6d11. The row-split join is not in the kernel (out_gdn / G9_RS_KO sums the ssm_out partials after ssm_out). Q4Step::conv is passed as QInt<&Q4Step::conv> as before, conv pointers follow the old plain/graph branch, rsg_ is allocated in the constructor and added to the qwen4_graph key (qwen4_graph.inc:131); qwen35.h has rsg_/rs_gdn(). (2) hg9 build (CPU-only, no GPU lease) OK in 90 s (run/wt/DEC-03/build-hg9.log). Device compile via forge.profiler.kstats with absolute $ROCM/llvm/bin/llvm-readelf on build/kstats.co: k_rsg_head<128,0,4> 45 VGPR, 0 spills, 0 scratch, 1676 B LDS, 5616 B code (old k_gdn_head<128,0,true>: 79 VGPR, 0 spills, 2120 B LDS, 7616 B); k_rsg_head<128,0,2> 63 VGPR, 0 spills, 6228 B code. No spills or scratch. (3) Exactness evidence without GPU: CPU simulation of old gdn_head_body vs k_rsg_head (exact expressions, -O0 -ffp-contract=off) over 7 Qwen4 configurations (H=16/Hk=8 P=4 and P=2; H=32/Hk=16 P=2; q8_0/bf16/f32 alpha/beta) was bit-identical for S (262144/524288 floats), the conv window, y, and q8_1 q/d/sum. ISA check of build/kstats.co shows plain global store to sog, s_waitcnt+buffer_wbinvl1_vol+s_barrier before the counter, global_atomic_add with glc, and last-block global_load_dword glc; no CAS or spin loop. Not run because of HALT: hg9 exact, hg9 quick decode, hg9 ab, hg9 profile, and hg9 kstats diff (hg9 kstats itself still prints 0 kernels because forge/profiler.py calls bare llvm-readelf). No gate number is claimed on this rig; upstream commit 9f2f84d reported +2 % whole decode on two MI50s and the ticket estimates +2.5 %. Next step is the follow-up gate after HALT clears.",
+  "exact": true,
+  "evidence": [
+   "date -u 08:32 UTC and /var/lib/study/HALT: '2026-12-20T05:11:53Z 0000:09:00.0 mem unreadable'; docs/directive.md:5,9,27,37 forbid any GPU work, including hg9 exact/quick/ab/gpu, while HALT exists; forge/gpu.py:401-403 blocks every lease.",
+   "git log -1 --oneline on t/DEC-03: a2757c1 DEC-03: one-column GDN head split over a head's 128 state columns (G9_RS_GDN); worktree clean, branch cut from trunk fb5aa18.",
+   "hg9 build in /home/user/helios900/helios-g9/run/wt/DEC-03: 'BUILD OK in 90 s (full log: /home/user/helios900/helios-g9/run/wt/DEC-03/build-hg9.log)'.",
+   "hg9 kstats prints '0 kernels, 0 changed or new' (bare llvm-readelf bug, forge/profiler.py:96-108). Parsing build/kstats.co with forge.profiler.kstats(readelf=.../llvm/bin/llvm-readelf): k_rsg_head<128,0,4> {vgpr:45,vspill:0,scratch:0,lds:1676,code:5616}; k_rsg_head<128,0,2> {63,0,0,1676,6228}; old k_gdn_head<128,0,true> {vgpr:79,vspill:0,scratch:0,lds:2120,code:7616}.",
+   "Kernel source: src/models/qwen3.8-27b/qwen35.hip:423-607 (k_rsg_head: steps 1-3 repeated per block, block 0 conv window, step 4 on SV/P columns, __threadfence()+__syncthreads() counter, last-block step 5); qwen35.hip:3366-3401 (rs_gdn helper/launch, P selection, G9_RS_GDN / G9_GDN_PF / split_ gates); qwen35.hip:3416 (layer_gdn call); qwen35.hip:2768-2769 (rsg_ alloc + zero); qwen35.h:199-200 (members).",
+   "Graph safety: src/models/qwen3.8-27b/qwen35.hip:3395-3399 passes q4g_v<&Q4Step::conv>() and half exactly as the old k_gdn_head call at 3423-3427; src/models/qwen4-35b-a3b/qwen4_graph.inc:131 adds &rsg_ to the graph-key buffer list; plain path still receives cs+p*half / cs+(p^1)*half with half=0.",
+   "Barrier merge ported from upstream commit 53c6d11: rs_gdn.inc has one __syncthreads after rab/rl and one after gb/sq-sk; our kernel has the same two barriers before step 4 plus the counter barriers (5 __syncthreads total on the last block, 4 on others).",
+   "CPU simulation /tmp/gdn_sim.cpp (g++ -std=c++17 -O0 -ffp-contract=off -fno-fast-math): 7/7 configurations printed 'bit-identical' for S=262144 or 524288 floats, conv=12288/24576 floats, y, d, q and sum (qwen4-rs-q8/bf16/f32 P=4; H=16 P=2; Qwen4 one-card H=32/Hk=16 P=2 q8/bf16/f32).",
+   "ISA in build/kstats.co (llvm-objdump -d): k_rsg_head<128,0,4> around 0x185f84 global_store_dword to sog, 0x185f90 s_waitcnt vmcnt(0) lgkmcnt(0); buffer_wbinvl1_vol; s_barrier; 0x185fdc global_atomic_add ... glc; 0x186028-0x186060 state stores; 0x186070 s_barrier; 0x18609c global_load_dword ... glc; no spin/CAS.",
+   "Geometry from Qwen4 UD-Q4_K_XL GGUF metadata: ssm.inner_size 4096, time_step_rank 32, group_count 16, state 128, conv 4, n_embd 2048, alpha/beta type Q8_0 ROW; row split (tsplit.inc:465-483) halves to H=16, Hk=8, inner=2048, conv_dim=4096, so P=4 gives 16*4=64 blocks and old k_gdn_head<128,0,true> launched H=16 blocks of 512 threads.",
+   "out_gdn path for G9_RS_KO=1: src/models/qwen3.8-27b/qwen35.hip:3099-3115 checks rs_kcut(Wo,c_.ssm_inner) and runs mvq8n+rs_ksum; with G9_RS_KO=0 it joins via comm_->join; the new kernel only writes q8b_/gn_ per card, so both modes keep their existing exchange.",
+   "Not run: hg9 quick decode, hg9 exact, hg9 ab, hg9 profile, g9-gen/g9-server GPU runs, and hg9 kstats diff; all require a GPU lease which HALT forbids (docs/directive.md:5,9,27; forge/gpu.py:401-403)."
+  ],
+  "switch": "G9_RS_GDN",
+  "expected_gain_pct": 2.5,
+  "lessons": [
+   "HALT was still latched at 08:32 UTC; hg9 build works CPU-only through forge/engine.py build (gpu=False, ~90 s with warm ccache), but no hg9 quick/exact/ab/profile/gpu run is possible.",
+   "hg9 kstats still returns 0 kernels because forge/profiler.py calls bare llvm-readelf; run hg9 kstats to produce build/kstats.co, then parse it with forge.profiler.kstats(path, readelf='/home/user/therock-gfx900/lib/python3.12/site-packages/_rocm_sdk_devel/llvm/bin/llvm-readelf').",
+   "On Qwen4 row split the GDN geometry is H=16 v heads, Hk=8 k heads, SV=128, inner=2048, conv_dim=4096, alpha/beta Q8_0 ROW, so P=4 produces exactly 64 blocks; old k_gdn_head<128,0,true> was 79 VGPR/7616 B and new k_rsg_head<128,0,4> is 45 VGPR/5616 B, 0 spills.",
+   "The new kernel is bit-identical by source order and CPU simulation (7 configs incl. q8_0/bf16/f32 and P=2/4); GPU memory-order correctness relies on the proven upstream 9f2f84d pattern (agent-scope atomic store to sog, __threadfence+__syncthreads, ACQ_REL fetch_add counter, glc atomic load in last block) and has not run on gfx900 yet.",
+   "G9_RS_GDN defaults on (docs status experimental) so the follow-up gate can test it directly; G9_RS_GDN=0 returns k_gdn_head, G9_RS_GDN_P=2|4 forces P, cannot be forced to 1 as a new path (P=1 returns the old kernel).",
+   "Do not rebuild inside the same worktree while another agent builds: build slots are shared; this build took 90 s without GPU use."
+  ],
+  "follow_ups": [
+   {
+    "title": "Gate DEC-03 G9_RS_GDN after HALT clears",
+    "kind": "code",
+    "lane": "decode",
+    "exact": true,
+    "expected_gain_pct": 2.5,
+    "confidence": 0.55,
+    "cost": "S",
+    "files": [
+     "src/models/qwen3.8-27b/qwen35.hip",
+     "src/models/qwen3.8-27b/qwen35.h",
+     "src/models/qwen4-35b-a3b/qwen4_graph.inc",
+     "docs/env.md"
+    ],
+    "seed_branch": "t/DEC-03",
+    "priority": 90,
+    "source": "DEC-03",
+    "why": "Branch t/DEC-03 (a2757c1) implements the DEC-03 column-split one-column GDN head under G9_RS_GDN (default on, experimental in docs/env.md), with rsg_ in the decode graph key and Q4Step::conv unchanged. It builds on this rig (hg9 build OK in 90 s), compiles to k_rsg_head<128,0,4> 45 VGPR / 0 spills / 5616 B vs old 79 VGPR / 7616 B, and a CPU simulation of both kernels' arithmetic over 7 Qwen4 configs is bit-identical. Local hg9 exact/quick/ab were blocked by /var/lib/study/HALT, so the gate has never run; upstream 9f2f84d reported +2 % whole decode on two MI50s and the ticket estimates +2.5 %.",
+    "how": "After the owner clears /var/lib/study/HALT and T-140/T-141 pass, in /home/user/helios900/helios-g9/run/wt/DEC-03 (or a fresh worktree from t/DEC-03) run hg9 build; hg9 exact (must PASS: widths plus greedy code/prose/edit text identical to trunk); hg9 quick decode; then hg9 ab once (and a second pair if near +0.5 %). Run with G9_RS_GDN=0 as the old-kernel A/B and with G9_GRAPH_STAT=1 or G9_GRAPH_CHECK=1 to confirm the graph captures/replays with rsg_ and Q4Step::conv; optionally try G9_RS_GDN_P=2 vs 4 if the default does not gain. Record the local ms/pass and tok/s numbers in docs/env.md, change status from experimental to default only if it wins, and report no_gain with numbers if it does not.",
+    "accept": "hg9 exact PASS (widths and all greedy texts identical to trunk); hg9 ab score >= +0.5 % with no metric down more than 1 % (config.env:30-31); graph path verified (G9_GRAPH_STAT shows replays or G9_GRAPH_CHECK=1 reports no kernel-argument mismatch); docs/env.md carries the local measurement.",
+    "risks": "First GPU execution of the new agent-scope atomic scratch/counter kernel on gfx900; a hang or illegal memory access would point at counter reset/sog visibility (compare with upstream 9f2f84d), and G9_RS_GDN=0 is the immediate escape hatch. The last-block step 5 is serialized on 16 blocks; P=2 may be better if P=4 repeats too much alpha/beta/conv work. Must wait for HALT recovery; no GPU test may run before that."
+   }
+  ]
+ }
+}

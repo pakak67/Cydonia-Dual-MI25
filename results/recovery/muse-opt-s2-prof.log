@@ -1,0 +1,85 @@
+=== §2.1b 16K DFlash2 & Code1 (plain + DFlash2) ===
+--- dflash n=16384 -n 128 ---
+g9-gen: VRAM 8.2 of 17.2 GB in use
+prefill 16384 tokens 140.51 s (116.6 tok/s)   decode 128 tokens 2.35 s (54.5 tok/s)
+dflash: 18 cycles, 8.17 drafts and 6.11 accepted a cycle; draft 18.09 ms, verify 112.24 ms a cycle; confidence scale 1.00
+--- Code1 plain -n 256 ---
+g9-gen: VRAM 8.0 of 17.2 GB in use
+prefill 47 tokens 2.14 s (22.0 tok/s)   decode 256 tokens 8.94 s (28.6 tok/s)
+--- Code1 DFlash2 -n 256 ---
+g9-gen: VRAM 8.0 of 17.2 GB in use
+prefill 47 tokens 2.14 s (22.0 tok/s)   decode 256 tokens 6.19 s (41.4 tok/s)
+dflash: 92 cycles, 4.46 drafts and 1.79 accepted a cycle; draft 16.56 ms, verify 50.67 ms a cycle; confidence scale 0.82
+=== §2.2 Phase Profiler (Prefill GEMM at 0..8192) ===
+glimmer-prof[gemm r=0 pos=0 nt=512]: tot=3223.1ms | qkvg=741.2 prep=3.1 aswa=260.0 aglob=87.3 oproj=104.3 sum=298.0 ffgu=1108.1 ffdn=564.6 norm=56.4 lm=0.0 feed=0.0
+glimmer-prof[gemm r=0 pos=512 nt=512]: tot=3143.4ms | qkvg=543.6 prep=3.1 aswa=441.3 aglob=147.7 oproj=146.4 sum=235.3 ffgu=1086.8 ffdn=455.2 norm=84.0 lm=0.0 feed=0.0
+glimmer-prof[gemm r=0 pos=1024 nt=512]: tot=3380.4ms | qkvg=541.8 prep=3.2 aswa=612.5 aglob=203.4 oproj=149.6 sum=235.9 ffgu=1094.9 ffdn=456.1 norm=83.0 lm=0.0 feed=0.0
+glimmer-prof[gemm r=0 pos=1536 nt=512]: tot=3610.5ms | qkvg=540.3 prep=3.2 aswa=785.4 aglob=261.9 oproj=138.3 sum=235.9 ffgu=1098.7 ffdn=462.4 norm=84.4 lm=0.0 feed=0.0
+glimmer-prof[gemm r=0 pos=2048 nt=512]: tot=3754.1ms | qkvg=539.3 prep=3.1 aswa=876.1 aglob=324.3 oproj=150.2 sum=233.8 ffgu=1088.7 ffdn=454.0 norm=84.7 lm=0.0 feed=0.0
+glimmer-prof[gemm r=0 pos=2560 nt=512]: tot=3823.3ms | qkvg=545.9 prep=3.2 aswa=876.3 aglob=379.8 oproj=150.2 sum=233.8 ffgu=1090.2 ffdn=460.5 norm=83.4 lm=0.0 feed=0.0
+glimmer-prof[gemm r=0 pos=3072 nt=512]: tot=3888.1ms | qkvg=543.3 prep=2.9 aswa=873.2 aglob=437.7 oproj=160.7 sum=233.8 ffgu=1089.0 ffdn=460.9 norm=86.6 lm=0.0 feed=0.0
+glimmer-prof[gemm r=0 pos=3584 nt=512]: tot=3933.3ms | qkvg=543.8 prep=3.3 aswa=878.8 aglob=494.3 oproj=153.0 sum=234.3 ffgu=1080.3 ffdn=461.2 norm=84.3 lm=0.0 feed=0.0
+glimmer-prof[gemm r=0 pos=4096 nt=512]: tot=3988.2ms | qkvg=541.0 prep=3.0 aswa=877.3 aglob=557.3 oproj=145.2 sum=234.6 ffgu=1092.4 ffdn=454.5 norm=82.9 lm=0.0 feed=0.0
+glimmer-prof[gemm r=0 pos=4608 nt=512]: tot=4044.4ms | qkvg=539.2 prep=3.0 aswa=876.1 aglob=613.8 oproj=150.3 sum=235.3 ffgu=1087.5 ffdn=455.4 norm=83.8 lm=0.0 feed=0.0
+glimmer-prof[gemm r=0 pos=5120 nt=512]: tot=4099.4ms | qkvg=540.8 prep=3.1 aswa=874.5 aglob=672.4 oproj=143.3 sum=236.0 ffgu=1086.7 ffdn=460.0 norm=82.5 lm=0.0 feed=0.0
+glimmer-prof[gemm r=0 pos=5632 nt=512]: tot=4170.4ms | qkvg=540.2 prep=3.0 aswa=876.7 aglob=728.0 oproj=153.2 sum=234.7 ffgu=1090.0 ffdn=459.7 norm=85.1 lm=0.0 feed=0.0
+glimmer-prof[gemm r=0 pos=6144 nt=512]: tot=4222.5ms | qkvg=542.4 prep=3.1 aswa=876.1 aglob=788.9 oproj=151.4 sum=233.3 ffgu=1092.8 ffdn=452.1 norm=82.3 lm=0.0 feed=0.0
+glimmer-prof[gemm r=0 pos=6656 nt=512]: tot=4286.3ms | qkvg=543.5 prep=3.0 aswa=876.4 aglob=853.0 oproj=145.9 sum=234.6 ffgu=1091.3 ffdn=455.4 norm=83.3 lm=0.0 feed=0.0
+glimmer-prof[gemm r=0 pos=7168 nt=512]: tot=4362.7ms | qkvg=539.1 prep=3.1 aswa=878.2 aglob=904.8 oproj=155.5 sum=234.5 ffgu=1095.4 ffdn=467.9 norm=84.2 lm=0.0 feed=0.0
+glimmer-prof[gemm r=0 pos=7680 nt=512]: tot=5489.4ms | qkvg=542.0 prep=3.1 aswa=882.0 aglob=961.6 oproj=153.8 sum=233.6 ffgu=1090.9 ffdn=463.2 norm=84.8 lm=1074.4 feed=0.0
+prefill 8192 tokens 64.38 s (127.3 tok/s)   decode 1 tokens 0.05 s (20.0 tok/s)
+=== §4.1 Real Verifier Latency Curve (graph ON, depths 512 / 8192 / 16384) ===
+--- verify-argmax depth=512 ---
+verify-argmax width 1 (depth 512): 34.64 ms a pass (median of 10; min 33.86)
+verify-argmax width 2 (depth 512): 37.09 ms a pass (median of 10; min 36.71)
+verify-argmax width 4 (depth 512): 43.51 ms a pass (median of 10; min 42.89)
+verify-argmax width 6 (depth 512): 53.43 ms a pass (median of 10; min 51.91)
+verify-argmax width 8 (depth 512): 56.05 ms a pass (median of 10; min 54.25)
+verify-argmax width 10 (depth 512): 69.99 ms a pass (median of 10; min 69.22)
+verify-argmax width 12 (depth 512): 79.61 ms a pass (median of 10; min 78.51)
+verify-argmax width 16 (depth 512): 92.00 ms a pass (median of 10; min 91.33)
+--- verify-argmax depth=8192 ---
+verify-argmax width 1 (depth 8192): 38.31 ms a pass (median of 10; min 37.87)
+verify-argmax width 2 (depth 8192): 44.65 ms a pass (median of 10; min 44.47)
+verify-argmax width 4 (depth 8192): 55.80 ms a pass (median of 10; min 55.22)
+verify-argmax width 6 (depth 8192): 69.38 ms a pass (median of 10; min 68.62)
+verify-argmax width 8 (depth 8192): 81.11 ms a pass (median of 10; min 80.13)
+verify-argmax width 10 (depth 8192): 98.23 ms a pass (median of 10; min 96.03)
+verify-argmax width 12 (depth 8192): 112.13 ms a pass (median of 10; min 109.72)
+verify-argmax width 16 (depth 8192): 138.46 ms a pass (median of 10; min 137.30)
+--- verify-argmax depth=16384 ---
+verify-argmax width 1 (depth 16384): 40.31 ms a pass (median of 10; min 39.98)
+verify-argmax width 2 (depth 16384): 49.12 ms a pass (median of 10; min 48.55)
+verify-argmax width 4 (depth 16384): 66.05 ms a pass (median of 10; min 64.16)
+verify-argmax width 6 (depth 16384): 79.96 ms a pass (median of 10; min 79.48)
+verify-argmax width 8 (depth 16384): 95.36 ms a pass (median of 10; min 93.61)
+verify-argmax width 10 (depth 16384): 115.24 ms a pass (median of 10; min 113.58)
+verify-argmax width 12 (depth 16384): 134.84 ms a pass (median of 10; min 131.81)
+verify-argmax width 16 (depth 16384): 162.02 ms a pass (median of 10; min 159.49)
+=== §4.1 Phase Profiler (Verify run_n G9_GRAPH=0 at depth 512 & 8192, widths 1, 8, 16) ===
+glimmer-prof[run_n r=0 pos=512 nt=1 m=3]: tot=44.88ms | qkvg=4.27 prep=0.68 aswa=2.41 aglob=0.79 oproj=2.05 sum=2.19 ffgu=12.11 ffdn=6.63 norm=12.67 lm=1.09
+glimmer-prof[run_n r=0 pos=512 nt=8 m=3]: tot=59.82ms | qkvg=6.07 prep=0.55 aswa=6.10 aglob=2.00 oproj=2.75 sum=6.88 ffgu=14.31 ffdn=8.74 norm=11.17 lm=1.26
+glimmer-prof[run_n r=0 pos=512 nt=16 m=3]: tot=97.36ms | qkvg=10.90 prep=0.63 aswa=10.95 aglob=3.60 oproj=4.08 sum=12.73 ffgu=23.70 ffdn=15.54 norm=12.71 lm=2.54
+glimmer-prof[run_n r=0 pos=512 nt=1 m=3]: tot=39.81ms | qkvg=3.85 prep=0.55 aswa=1.97 aglob=0.65 oproj=1.83 sum=1.86 ffgu=11.15 ffdn=6.20 norm=10.69 lm=1.05
+glimmer-prof[run_n r=0 pos=512 nt=8 m=3]: tot=60.26ms | qkvg=6.18 prep=0.56 aswa=6.18 aglob=2.06 oproj=2.80 sum=6.88 ffgu=14.18 ffdn=8.81 norm=11.29 lm=1.30
+glimmer-prof[run_n r=0 pos=512 nt=16 m=3]: tot=97.51ms | qkvg=11.44 prep=0.64 aswa=11.36 aglob=3.81 oproj=4.15 sum=10.94 ffgu=24.42 ffdn=15.44 norm=12.87 lm=2.43
+glimmer-prof[run_n r=0 pos=512 nt=1 m=3]: tot=39.51ms | qkvg=3.81 prep=0.52 aswa=1.94 aglob=0.63 oproj=1.83 sum=2.07 ffgu=11.06 ffdn=6.12 norm=10.47 lm=1.05
+glimmer-prof[run_n r=0 pos=512 nt=8 m=3]: tot=60.23ms | qkvg=6.21 prep=0.57 aswa=6.18 aglob=2.10 oproj=2.79 sum=6.63 ffgu=14.28 ffdn=8.84 norm=11.35 lm=1.30
+glimmer-prof[run_n r=0 pos=512 nt=16 m=3]: tot=95.82ms | qkvg=10.85 prep=0.62 aswa=10.86 aglob=3.65 oproj=4.03 sum=12.34 ffgu=23.62 ffdn=15.26 norm=12.48 lm=2.10
+verify-argmax width 1 (depth 512): 44.66 ms a pass (median of 1; min 44.66)
+verify-argmax width 8 (depth 512): 65.53 ms a pass (median of 1; min 65.53)
+verify-argmax width 16 (depth 512): 101.20 ms a pass (median of 1; min 101.20)
+glimmer-prof[run_n r=0 pos=8192 nt=1 m=3]: tot=48.45ms | qkvg=4.24 prep=0.69 aswa=3.83 aglob=3.14 oproj=2.02 sum=2.22 ffgu=12.05 ffdn=6.66 norm=12.52 lm=1.09
+glimmer-prof[run_n r=0 pos=8192 nt=8 m=3]: tot=83.55ms | qkvg=6.58 prep=0.59 aswa=14.02 aglob=14.96 oproj=2.88 sum=6.83 ffgu=14.83 ffdn=9.47 norm=11.98 lm=1.41
+glimmer-prof[run_n r=0 pos=8192 nt=16 m=3]: tot=142.43ms | qkvg=11.34 prep=0.64 aswa=26.02 aglob=30.37 oproj=4.26 sum=12.97 ffgu=24.49 ffdn=16.73 norm=13.06 lm=2.54
+glimmer-prof[run_n r=0 pos=8192 nt=1 m=3]: tot=43.21ms | qkvg=3.81 prep=0.55 aswa=3.12 aglob=2.59 oproj=1.81 sum=2.46 ffgu=11.09 ffdn=6.15 norm=10.57 lm=1.06
+glimmer-prof[run_n r=0 pos=8192 nt=8 m=3]: tot=82.49ms | qkvg=6.49 prep=0.59 aswa=13.95 aglob=15.07 oproj=2.86 sum=6.38 ffgu=14.57 ffdn=9.34 norm=11.88 lm=1.36
+glimmer-prof[run_n r=0 pos=8192 nt=16 m=3]: tot=143.41ms | qkvg=11.59 prep=0.67 aswa=26.85 aglob=30.32 oproj=4.38 sum=12.09 ffgu=24.96 ffdn=17.12 norm=13.40 lm=2.05
+glimmer-prof[run_n r=0 pos=8192 nt=1 m=3]: tot=43.24ms | qkvg=3.80 prep=0.53 aswa=3.11 aglob=2.58 oproj=1.81 sum=2.72 ffgu=10.99 ffdn=6.12 norm=10.51 lm=1.07
+glimmer-prof[run_n r=0 pos=8192 nt=8 m=3]: tot=83.24ms | qkvg=6.56 prep=0.59 aswa=14.02 aglob=15.00 oproj=2.84 sum=7.10 ffgu=14.49 ffdn=9.42 norm=11.92 lm=1.29
+glimmer-prof[run_n r=0 pos=8192 nt=16 m=3]: tot=143.04ms | qkvg=11.24 prep=0.64 aswa=25.99 aglob=29.44 oproj=4.21 sum=15.33 ffgu=24.08 ffdn=16.44 norm=12.88 lm=2.78
+verify-argmax width 1 (depth 8192): 48.32 ms a pass (median of 1; min 48.32)
+verify-argmax width 8 (depth 8192): 88.70 ms a pass (median of 1; min 88.70)
+verify-argmax width 16 (depth 8192): 148.57 ms a pass (median of 1; min 148.57)
+AER_AFTER:  TOTAL_ERR_COR 0;TOTAL_ERR_FATAL 0;TOTAL_ERR_NONFATAL 0;TOTAL_ERR_COR 0;TOTAL_ERR_FATAL 0;TOTAL_ERR_NONFATAL 0;
+=== §2 + §4.1 PROFILING COMPLETE ===

@@ -1,0 +1,137 @@
+=== Muse Glimmer Coding Optimization Suite (v_pk_mad_i16 + GPU argmax + DflCtl + sys_end/DFlash2 cache) (2026-12-22T02:56:21Z) ===
+AER (pre): all_zero
+=== Gate 1a: g9-kld 2x MI25 (--prefill, signed v_pk_mad_i16) ===
+kld: /home/user/models/muse-glimmer-1.5-30b/Muse-Glimmer-1.5-30B-UD-Q4_K_XL.gguf vs /home/user/helios900/helios-g9/run/wt/muse-gguf/tests/muse/wiki128.kldbase
+  n_ctx 128, 1 chunks (running 1), vocab 202048, add_bos 1, scored 63 per chunk (from position 64)
+  chunk 0: mean KLD 0.002043, same top 100.00%  (47.9 tok/s so far)
+RESULT positions 63
+  Mean KLD: 0.002043 +- 0.000414
+  Median KLD: 0.000515
+  99.0% KLD: 0.011511
+  Maximum KLD: 0.016852
+  Same top p: 100.000 %
+  PPL(ours) 7.5390  PPL(base) 7.4888  RMS dp 1.4066 %
+KLD GATE PASS (mean <= 0.01, same top >= 95%)
+AER (kld): all_zero
+=== Gate 1b: g9-vbench --check (widths 1,2,4,6,8,12,16 + SWA-cross) ===
+load: setting token '<|message|>' (200023) attribute to USER_DEFINED (16), old attributes: 8
+load: setting token '<|start|>' (200022) attribute to USER_DEFINED (16), old attributes: 8
+check short(P=64) width 1: 0 of 48 columns differ -> PASS
+check short(P=64) width 2: 0 of 63 columns differ -> PASS
+check short(P=64) width 4: 0 of 63 columns differ -> PASS
+check short(P=64) width 6: 0 of 63 columns differ -> PASS
+check short(P=64) width 8: 0 of 62 columns differ -> PASS
+check short(P=64) width 12: 0 of 60 columns differ -> PASS
+check short(P=64) width 16: 0 of 60 columns differ -> PASS
+check swa-cross(P=2040) width 1: 0 of 48 columns differ -> PASS
+check swa-cross(P=2040) width 2: 0 of 63 columns differ -> PASS
+check swa-cross(P=2040) width 4: 0 of 63 columns differ -> PASS
+check swa-cross(P=2040) width 6: 0 of 63 columns differ -> PASS
+check swa-cross(P=2040) width 8: 0 of 62 columns differ -> PASS
+check swa-cross(P=2040) width 12: 0 of 60 columns differ -> PASS
+check swa-cross(P=2040) width 16: 0 of 60 columns differ -> PASS
+AER (vbench-check): all_zero
+=== Gate 1c: g9-vbench timing curve (widths 1,2,4,6,8,10,12,14,16) ===
+load: setting token '<|message|>' (200023) attribute to USER_DEFINED (16), old attributes: 8
+load: setting token '<|start|>' (200022) attribute to USER_DEFINED (16), old attributes: 8
+serial prefill width 1 (token-at-a-time): 33.79 ms a pass (median of 7; min 33.51)
+serial prefill width 2 (token-at-a-time): 36.38 ms a pass (median of 7; min 35.89)
+serial prefill width 4 (token-at-a-time): 42.75 ms a pass (median of 7; min 42.04)
+serial prefill width 6 (token-at-a-time): 53.17 ms a pass (median of 7; min 52.84)
+serial prefill width 8 (token-at-a-time): 54.46 ms a pass (median of 7; min 54.33)
+serial prefill width 10 (token-at-a-time): 67.00 ms a pass (median of 7; min 65.80)
+serial prefill width 12 (token-at-a-time): 74.79 ms a pass (median of 7; min 73.79)
+serial prefill width 14 (token-at-a-time): 80.52 ms a pass (median of 7; min 79.83)
+serial prefill width 16 (token-at-a-time): 85.80 ms a pass (median of 7; min 81.54)
+AER (vbench-time): all_zero
+=== Gate 2a: Code1 plain (256 tok) ===
+load: setting token '<|message|>' (200023) attribute to USER_DEFINED (16), old attributes: 8
+load: setting token '<|start|>' (200022) attribute to USER_DEFINED (16), old attributes: 8
+fit: weights 7.5 GB + buffers 0.9 GB + KV 6 KiB a token x 4096 tokens: 8.4 of 17.1 GB free (most that fits: --ctx 1321984)
+fit: weights 7.5 GB + buffers 0.9 GB + KV 6 KiB a token x 4096 tokens: 8.4 of 17.1 GB free (most that fits: --ctx 1321984)
+g9-gen: VRAM 8.0 of 17.2 GB in use
+
+
+prefill 183 tokens 2.90 s (63.1 tok/s)   decode 256 tokens 8.84 s (29.0 tok/s)
+AER (c1-plain): all_zero
+=== Gate 2b: Code1 DFlash2 (256 tok, GPU argmax + calibrated DflCtl) ===
+load: setting token '<|message|>' (200023) attribute to USER_DEFINED (16), old attributes: 8
+load: setting token '<|start|>' (200022) attribute to USER_DEFINED (16), old attributes: 8
+fit: weights 9.1 GB + buffers 1.3 GB + KV 6 KiB a token x 4096 tokens: 10.4 of 17.1 GB free (most that fits: --ctx 1014784)
+fit: weights 7.5 GB + buffers 0.9 GB + KV 6 KiB a token x 4096 tokens: 8.4 of 17.1 GB free (most that fits: --ctx 1320960)
+dflash2: /home/user/models/muse-glimmer-1.5-30b/dflash-Muse-Glimmer-1.5-30B-Q4_K_M.gguf: 1.66 GB on the card, taps at layers 2 14 26 38 50
+g9-gen: VRAM 8.0 of 17.2 GB in use
+
+
+prefill 183 tokens 2.84 s (64.5 tok/s)   decode 256 tokens 4.02 s (63.7 tok/s)
+dflash: 50 cycles, 7.44 drafts and 4.14 accepted a cycle; draft 16.73 ms, verify 63.67 ms a cycle; confidence scale 0.90
+AER (c1-dfl): all_zero
+PARITY Code1 plain vs DFlash2: EXACT MATCH
+=== Gate 2c: Code2 Refactor plain vs DFlash2 (384 tok) ===
+load: setting token '<|message|>' (200023) attribute to USER_DEFINED (16), old attributes: 8
+load: setting token '<|start|>' (200022) attribute to USER_DEFINED (16), old attributes: 8
+fit: weights 7.5 GB + buffers 0.9 GB + KV 6 KiB a token x 4096 tokens: 8.4 of 17.1 GB free (most that fits: --ctx 1321984)
+fit: weights 7.5 GB + buffers 0.9 GB + KV 6 KiB a token x 4096 tokens: 8.4 of 17.1 GB free (most that fits: --ctx 1321984)
+g9-gen: VRAM 8.0 of 17.2 GB in use
+
+
+prefill 274 tokens 3.35 s (81.9 tok/s)   decode 384 tokens 13.30 s (28.9 tok/s)
+AER (c2-plain): all_zero
+load: setting token '<|message|>' (200023) attribute to USER_DEFINED (16), old attributes: 8
+load: setting token '<|start|>' (200022) attribute to USER_DEFINED (16), old attributes: 8
+fit: weights 9.1 GB + buffers 1.3 GB + KV 6 KiB a token x 4096 tokens: 10.4 of 17.1 GB free (most that fits: --ctx 1014784)
+fit: weights 7.5 GB + buffers 0.9 GB + KV 6 KiB a token x 4096 tokens: 8.4 of 17.1 GB free (most that fits: --ctx 1320960)
+dflash2: /home/user/models/muse-glimmer-1.5-30b/dflash-Muse-Glimmer-1.5-30B-Q4_K_M.gguf: 1.66 GB on the card, taps at layers 2 14 26 38 50
+g9-gen: VRAM 8.0 of 17.2 GB in use
+
+
+prefill 274 tokens 3.34 s (82.1 tok/s)   decode 384 tokens 5.36 s (71.6 tok/s)
+dflash: 67 cycles, 7.64 drafts and 4.73 accepted a cycle; draft 16.46 ms, verify 63.59 ms a cycle; confidence scale 0.93
+AER (c2-dfl): all_zero
+PARITY Code2 plain vs DFlash2: EXACT MATCH
+=== Gate 2d: Coding prompt prefill pp512, pp2048, pp4096 ===
+load: setting token '<|message|>' (200023) attribute to USER_DEFINED (16), old attributes: 8
+load: setting token '<|start|>' (200022) attribute to USER_DEFINED (16), old attributes: 8
+fit: weights 7.5 GB + buffers 0.9 GB + KV 6 KiB a token x 8192 tokens: 8.4 of 17.1 GB free (most that fits: --ctx 1321984)
+fit: weights 7.5 GB + buffers 0.9 GB + KV 6 KiB a token x 8192 tokens: 8.4 of 17.1 GB free (most that fits: --ctx 1321984)
+g9-gen: VRAM 8.0 of 17.2 GB in use
+
+
+prefill 512 tokens 4.63 s (110.7 tok/s)   decode 32 tokens 1.12 s (28.7 tok/s)
+AER (pp512): all_zero
+load: setting token '<|message|>' (200023) attribute to USER_DEFINED (16), old attributes: 8
+load: setting token '<|start|>' (200022) attribute to USER_DEFINED (16), old attributes: 8
+fit: weights 7.5 GB + buffers 0.9 GB + KV 6 KiB a token x 8192 tokens: 8.4 of 17.1 GB free (most that fits: --ctx 1321984)
+fit: weights 7.5 GB + buffers 0.9 GB + KV 6 KiB a token x 8192 tokens: 8.4 of 17.1 GB free (most that fits: --ctx 1321984)
+g9-gen: VRAM 8.0 of 17.2 GB in use
+
+
+prefill 2048 tokens 14.52 s (141.1 tok/s)   decode 32 tokens 1.20 s (26.7 tok/s)
+AER (pp2048): all_zero
+load: setting token '<|message|>' (200023) attribute to USER_DEFINED (16), old attributes: 8
+load: setting token '<|start|>' (200022) attribute to USER_DEFINED (16), old attributes: 8
+fit: weights 7.5 GB + buffers 0.9 GB + KV 6 KiB a token x 8192 tokens: 8.4 of 17.1 GB free (most that fits: --ctx 1321984)
+fit: weights 7.5 GB + buffers 0.9 GB + KV 6 KiB a token x 8192 tokens: 8.4 of 17.1 GB free (most that fits: --ctx 1321984)
+g9-gen: VRAM 8.0 of 17.2 GB in use
+
+
+prefill 3336 tokens 23.96 s (139.2 tok/s)   decode 32 tokens 1.19 s (27.0 tok/s)
+AER (pp4096): all_zero
+=== Gate 3: Live g9-server Multi-Turn Agentic Coding Smoke (warmup + /slots + sys_end + DFlash2 KV persistence + ATEM tools) ===
+--- /health & /slots ---
+{"status":"ok"}
+[{"id":0,"id_task":0,"n_ctx":8192,"speculative":true,"is_processing":false,"n_prompt_tokens":0,"n_prompt_tokens_cache":0,"n_prompt_tokens_processed":0,"params":{"n_predict":0},"next_token":[{"n_decoded":0,"n_remain":-1}]}]
+[Turn 1 (cold + tool call)] wall=8.09s finish=tool_calls prompt_n=1189 cache_n=0 pred_n=77 pred_tps=83.3 tool_calls=1
+[Turn 2 (multi-turn code edit after thought strip)] wall=2.80s finish=tool_calls prompt_n=153 cache_n=1190 pred_n=160 pred_tps=94.4 tool_calls=1
+[Turn 3 (new task sharing sys+tools -> sys_end cache hit)] wall=0.86s finish=tool_calls prompt_n=14 cache_n=1170 pred_n=72 pred_tps=103.9 tool_calls=1
+--- g9-server log tail ---
+dflash2: /home/user/models/muse-glimmer-1.5-30b/dflash-Muse-Glimmer-1.5-30B-Q4_K_M.gguf: 1.66 GB on the card, taps at layers 2 14 26 38 50
+g9-server: muse warm-up 2.28 s (G9_WARMUP=0 skips)
+g9-server: VRAM 8.1 of 17.2 GB in use
+g9-server: muse prompt 1189 (0 reused) 7.13 s, 77 generated (stop), 83.3 tok/s, 9 DFlash2 cycles (7.67 drafts accepted a cycle)
+g9-server: muse prompt 1343 (1190 reused) 1.08 s, 160 generated (stop), 94.4 tok/s, 16 DFlash2 cycles (9.06 drafts accepted a cycle)
+g9-server: muse prompt 1184 (1170 reused) 0.15 s, 72 generated (stop), 103.9 tok/s, 6 DFlash2 cycles (11.17 drafts accepted a cycle)
+AER (server): all_zero
+=== ALL CODING OPTIMIZATION GATES PASSED ===
+AER (final): all_zero
+qwen4-f0 healthy

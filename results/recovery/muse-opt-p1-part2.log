@@ -1,0 +1,40 @@
+=== PRE AER ===
+HALT: absent
+0000:06:00.0 link=8.0 GT/s PCIex16 aer_cor=0 aer_fat=0 aer_nf=0
+0000:09:00.0 link=8.0 GT/s PCIex16 aer_cor=0 aer_fat=0 aer_nf=0
+--- PMAX=512 (PF_ATTN=1, -n 32) ---
+g9-gen: VRAM 8.2 of 17.2 GB in use
+prefill 512 tokens 2.99 s (171.2 tok/s)   decode 32 tokens 1.11 s (28.8 tok/s)
+--- PMAX=2048 (PF_ATTN=1, -n 32) ---
+g9-gen: VRAM 8.2 of 17.2 GB in use
+prefill 2048 tokens 10.98 s (186.6 tok/s)   decode 32 tokens 1.16 s (27.5 tok/s)
+--- PMAX=16384 DFlash2 (PF_ATTN=1, -n 128) ---
+dflash2: /home/user/models/muse-glimmer-1.5-30b/dflash-Muse-Glimmer-1.5-30B-Q4_K_M.gguf: 1.66 GB on the card, taps at layers 2 14 26 38 50
+g9-gen: VRAM 8.2 of 17.2 GB in use
+prefill 16384 tokens 92.44 s (177.2 tok/s)   decode 128 tokens 2.47 s (51.8 tok/s)
+dflash: 18 cycles, 8.67 drafts and 6.17 accepted a cycle; draft 18.06 ms, verify 119.21 ms a cycle; confidence scale 0.99
+--- 8192 PHASE PROFILE (PF_ATTN=1, -n 1) ---
+glimmer-prof[gemm r=0 pos=3584 nt=512]: tot=2844.1ms | qkvg=541.6 prep=3.1 aswa=162.4 aglob=83.3 oproj=178.9 sum=236.4 ffgu=1080.3 ffdn=471.6 norm=86.3 lm=0.0 feed=0.0
+glimmer-prof[gemm r=1 pos=3584 nt=512]: tot=2843.7ms | qkvg=456.0 prep=3.2 aswa=151.0 aglob=75.9 oproj=166.4 sum=643.7 ffgu=846.3 ffdn=433.1 norm=68.0 lm=0.0 feed=0.0
+glimmer-prof[gemm r=0 pos=4096 nt=512]: tot=2840.8ms | qkvg=542.5 prep=3.3 aswa=157.7 aglob=92.7 oproj=172.8 sum=235.1 ffgu=1085.1 ffdn=464.1 norm=87.4 lm=0.0 feed=0.0
+glimmer-prof[gemm r=1 pos=4096 nt=512]: tot=2840.5ms | qkvg=454.9 prep=3.1 aswa=141.0 aglob=86.2 oproj=167.0 sum=633.9 ffgu=846.1 ffdn=441.1 norm=67.1 lm=0.0 feed=0.0
+glimmer-prof[gemm r=0 pos=4608 nt=512]: tot=2834.2ms | qkvg=540.0 prep=3.2 aswa=164.5 aglob=104.8 oproj=170.0 sum=235.6 ffgu=1076.2 ffdn=454.1 norm=85.6 lm=0.0 feed=0.0
+glimmer-prof[gemm r=1 pos=4608 nt=512]: tot=2833.9ms | qkvg=453.8 prep=3.4 aswa=152.0 aglob=93.5 oproj=157.3 sum=627.3 ffgu=841.4 ffdn=437.1 norm=68.0 lm=0.0 feed=0.0
+glimmer-prof[gemm r=0 pos=5120 nt=512]: tot=2842.4ms | qkvg=541.9 prep=3.1 aswa=160.8 aglob=111.6 oproj=176.4 sum=234.6 ffgu=1076.4 ffdn=451.9 norm=85.6 lm=0.0 feed=0.0
+glimmer-prof[gemm r=1 pos=5120 nt=512]: tot=2842.0ms | qkvg=455.6 prep=3.0 aswa=152.3 aglob=100.7 oproj=155.9 sum=622.0 ffgu=849.4 ffdn=436.6 norm=66.5 lm=0.0 feed=0.0
+glimmer-prof[gemm r=0 pos=5632 nt=512]: tot=2886.2ms | qkvg=541.3 prep=3.0 aswa=165.2 aglob=123.7 oproj=169.6 sum=236.9 ffgu=1080.7 ffdn=481.6 norm=84.0 lm=0.0 feed=0.0
+glimmer-prof[gemm r=1 pos=5632 nt=512]: tot=2886.0ms | qkvg=454.5 prep=3.3 aswa=151.1 aglob=113.3 oproj=162.2 sum=655.1 ffgu=851.6 ffdn=430.1 norm=64.6 lm=0.0 feed=0.0
+glimmer-prof[gemm r=0 pos=6144 nt=512]: tot=2882.8ms | qkvg=540.7 prep=3.0 aswa=158.2 aglob=136.9 oproj=184.0 sum=234.9 ffgu=1080.0 ffdn=459.2 norm=86.0 lm=0.0 feed=0.0
+glimmer-prof[gemm r=1 pos=6144 nt=512]: tot=2882.6ms | qkvg=453.9 prep=3.2 aswa=152.8 aglob=118.0 oproj=165.6 sum=630.7 ffgu=849.5 ffdn=442.8 norm=66.1 lm=0.0 feed=0.0
+glimmer-prof[gemm r=0 pos=6656 nt=512]: tot=2898.6ms | qkvg=542.7 prep=3.2 aswa=161.8 aglob=147.4 oproj=173.9 sum=236.7 ffgu=1078.3 ffdn=469.2 norm=85.5 lm=0.0 feed=0.0
+glimmer-prof[gemm r=1 pos=6656 nt=512]: tot=2898.3ms | qkvg=453.9 prep=3.1 aswa=141.9 aglob=131.8 oproj=170.2 sum=652.7 ffgu=838.2 ffdn=440.1 norm=66.5 lm=0.0 feed=0.0
+glimmer-prof[gemm r=0 pos=7168 nt=512]: tot=2892.2ms | qkvg=537.4 prep=3.2 aswa=165.4 aglob=158.6 oproj=168.1 sum=235.3 ffgu=1074.8 ffdn=463.5 norm=85.9 lm=0.0 feed=0.0
+glimmer-prof[gemm r=1 pos=7168 nt=512]: tot=2891.9ms | qkvg=456.0 prep=3.1 aswa=152.8 aglob=138.7 oproj=157.4 sum=623.2 ffgu=852.1 ffdn=443.2 norm=65.4 lm=0.0 feed=0.0
+glimmer-prof[gemm r=1 pos=7680 nt=512]: tot=4004.8ms | qkvg=457.2 prep=3.2 aswa=152.8 aglob=148.9 oproj=157.3 sum=630.1 ffgu=848.7 ffdn=438.1 norm=65.7 lm=1102.9 feed=0.0
+glimmer-prof[gemm r=0 pos=7680 nt=512]: tot=4650.5ms | qkvg=538.7 prep=3.1 aswa=162.0 aglob=161.7 oproj=173.2 sum=236.1 ffgu=1075.6 ffdn=464.8 norm=86.9 lm=1748.4 feed=0.0
+glimmer-prof[run_n r=0 pos=8192 nt=1 m=0]: tot=48.68ms | qkvg=4.30 prep=0.73 aswa=3.84 aglob=3.15 oproj=2.04 sum=2.28 ffgu=12.08 ffdn=6.63 norm=12.56 lm=1.05
+prefill 8192 tokens 47.29 s (173.2 tok/s)   decode 1 tokens 0.06 s (17.9 tok/s)
+=== POST AER ===
+HALT: absent
+0000:06:00.0 link=8.0 GT/s PCIex16 aer_cor=0 aer_fat=0 aer_nf=0
+0000:09:00.0 link=8.0 GT/s PCIex16 aer_cor=0 aer_fat=0 aer_nf=0

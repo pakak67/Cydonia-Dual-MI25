@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+"""sudo + hg9-root stand-in: writes the pretend sysfs and host settings, starts the pretend service, records everything."""
+import json, os, signal, subprocess, sys
+from pathlib import Path
+a = [x for x in sys.argv[1:] if x != "-n"]; a = a[1:] if a and a[0].endswith("hg9-root") else a; run = Path(os.environ["HG9_RUN"]); st = run / "simstate"
+with open(st / "root.log", "a") as f: f.write(" ".join(a) + "\n")
+if not a: sys.exit(2)
+hf, pf = st / "host.json", st / "server.pid"; host = json.loads(hf.read_text()) if hf.exists() else {}
+if a[0] == "power-cap":
+    for f in Path(os.environ["HG9_SYSFS"]).glob(f"bus/pci/devices/{a[1]}/hwmon/hwmon*/power1_cap"):
+        if int(a[2]) * 10**6 > int(f.read_text()): sys.exit(2)
+        f.write_text(str(int(a[2]) * 10**6))
+elif a[0] in ("governor", "thp", "aspm"): host[a[0]] = a[1]
+elif a[0] == "perf": host["perf"] = a[2]
+elif a[0] == "restore": host = {} if len(a) < 2 else {k: v for k, v in host.items() if k != a[1]}
+if a[0] in ("governor", "thp", "aspm", "perf", "restore"): hf.write_text(json.dumps(host))
+if a[0] == "server" and a[1] in ("restart", "stop") and pf.exists():
+    try: os.kill(int(pf.read_text()), signal.SIGTERM)
+    except OSError: pass
+    pf.unlink()
+if a[:2] == ["campaign", "start"]:
+    subprocess.Popen([sys.executable, "-m", "forge", "run"], cwd=os.environ["HG9_ROOT"], stdout=open(st / "service.log", "ab"), stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+if a[:2] in (["server", "restart"], ["server", "start"]):
+    p = subprocess.Popen([sys.executable, "-m", "forge", "serve"], cwd=os.environ["HG9_ROOT"], stdout=open(st / "server.log", "ab"), stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+    pf.write_text(str(p.pid))

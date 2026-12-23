@@ -1,0 +1,68 @@
+{
+ "ticket": {
+  "title": "Check device dequant parity of G9_DRAFT_MENTIONS BF16 rows and add rare-token hit counters to G9_SPEC_TRACE",
+  "kind": "code",
+  "lane": "spec",
+  "exact": true,
+  "expected_gain_pct": 0.0,
+  "seed_branch": "t/T-116",
+  "files": [
+   "tools/g9-server.cpp",
+   "tools/g9-dqtest.cpp",
+   "src/models/qwen4-35b-a3b/qwen4_host.inc",
+   "docs/env.md"
+  ],
+  "why": "Ticket T-116 step 2 asks to verify the host Q6_K->BF16 mention rows against a device dequant of the same row, and accept asks G9_SPEC_TRACE to show the id>=65536 draft-hit rate; the current branch only ran a host ggml to_float/bf16 check (512 rows, max rel 0.00389, 0 bad) and G9_SPEC_TRACE only logs raw token ids, so a GPU parity and hit-rate measurement is still missing.",
+  "how": "On the HALT-cleared rig, use the existing tools/g9-dqtest.cpp (or a small CPU/GPU probe) to dequantise the same output.weight rows 65536..66047 on gfx900 (e.g. via mv_f32 on a 512x2048 BF16 table or the existing Q6_K device dequant path) and compare against dml_upload's host BF16 values; print max abs/rel diff and count signed-zero/NaN differences. Separately extend G9_SPEC_TRACE with summary counters per request or cycle: how many drafts were id>=draft_vocab, how many were accepted, and how many emitted tokens were >=draft_vocab (off by default when G9_SPEC_TRACE unset; keep existing line format for parsers if possible via a new prefix or sidecar file documented in docs/env.md).",
+  "accept": "Device-vs-host row check on this rig reports the measured max abs/rel difference for rows 65536..66047 (or a documented reason if gfx900 path cannot serve as oracle), and G9_SPEC_TRACE prints rare-token draft/accept/hit counts that match the raw token ids; default run and G9_DRAFT_MENTIONS=0 unchanged.",
+  "risks": "g9-dqtest current interface may need flags/offset selection; device dequant path layout (v4/ROW/lm9_pack) may differ in summation order; G9_SPEC_TRACE format changes must not break existing trace parsers (for example by adding a new 'M' summary line or env-gated field).",
+  "id": "T-199"
+ },
+ "result": {
+  "status": "blocked",
+  "summary": "BLOCKED by /var/lib/study/HALT at 2026-12-21T02:25Z: still '2026-12-20T05:11:53Z 0000:09:00.0 mem unreadable' (49 B, mtime Dec 20 05:11), run/gpu.want='gate DEC-01', no gpu.lease.json; docs/directive.md rules 9/29/37 and forge/gpu.py:401-403 forbid any GPU lease/job while HALT exists, so hg9 exact/quick/ab and the device execution of `g9-dqtest --mentions` could not run. No GPU command or lease was started.\n\nCPU work committed on t/T-199 as 3d1562c (parent 957ea37):\n1) tools/g9-dqtest.cpp gained `--mentions [--row-start N] [--rows N] [--layout row|v4|both] [--host-only]` (defaults rows 65536..66047, 512 x 2048 Q6_K). It reads output.weight (or token_embd.weight) rows from the host GGUF mmap with the same ggml to_float + ggml_fp32_to_bf16_row_ref calls as Qwen35::dml_upload, packs the same raw rows with v4_pack into the engine ROW and v4 layouts, loads only that 512-row slice, calls dq_f16 (device Q6_K dequant -> fp16) and compares against the host BF16 table: max abs/rel, signed-zero/NaN/nonfinite diffs, bitwise device-fp16 vs host-fp32->fp16, and device->BF16 bit differences. `--host-only` runs the host side with no GPU call. Host-only on the real model rows 65536..66047 reports max_abs=0.000244141, max_rel=0.00389105, signed_zero=0, nan_diff=0, nonfinite=0, PASS (matches the earlier T-116 host-only figure). Source inspection: device DQ<Q6_K> (src/kernels/gemm.hip:134-143) uses the same `d * sc * q` float formula as ggml dequantize_row_q6_K (ggml-quants.c:1949-1977); not executed on gfx900 because of HALT.\n2) tools/g9-server.cpp extends G9_SPEC_TRACE with a new request-end line `M vocab drafts rare_drafts accepted rare_accepted emitted rare_emitted`, leaving T/A/C line formats unchanged and writing/counting only while G9_SPEC_TRACE is set (unset: no file, no counters, default path unchanged). Counters are taken from actual draft vectors in settle(), verified accepted drafts, and emit() tokens; vocab is the fixed draft vocab (--draft-vocab/G9_MTP_VOCAB/head file) else adaptive G9_SPEC_VOCAB cut, 0 means full vocab and all rare_* = 0. Not executed on the server because HALT blocks GPU model load; default run and G9_DRAFT_MENTIONS=0 arithmetic are untouched (qwen4_host.inc only gained a comment).\n\nVerification done: hg9 build OK in 84 s; hg9 cpu -- cmake --build build --target g9-dqtest OK; host-only probe PASS. Not done/unmeasured: device-vs-host max abs/rel on gfx900, G9_SPEC_TRACE M output on a live server, hg9 exact/greedy equality, throughput (expected gain 0).",
+  "exact": true,
+  "switch": "G9_SPEC_TRACE",
+  "expected_gain_pct": 0.0,
+  "evidence": [
+   "HALT at 2026-12-21T02:25Z: /var/lib/study/HALT mtime 2026-12-20 05:11 content '2026-12-20T05:11:53Z 0000:09:00.0 mem unreadable'; run/gpu.want='gate DEC-01'; run/gpu.lease.json absent; docs/directive.md rules 9/29/37 require only CPU work under HALT; forge/gpu.py:401-403 resets the lease wait timer while HALT exists, so no hg9 gpu/exact/quick/ab/profile command was started.",
+   "Branch t/T-199 commit 3d1562c (parent 957ea37): 4 files changed, 164 insertions(+), 5 deletions(-): docs/env.md, src/models/qwen4-35b-a3b/qwen4_host.inc, tools/g9-dqtest.cpp, tools/g9-server.cpp; git status clean.",
+   "hg9 build: 'BUILD OK in 84 s (full log: /home/user/helios900/helios-g9/run/wt/T-199/build-hg9.log)'; g9-server.cpp compiled and bin/g9-server linked; hg9 cpu -- cmake --build build -j 8 --target g9-dqtest: exit 0, 0 s (log run/logs/agent-gpu/1221-022500-2803158.log).",
+   "Host-only probe on the real model (hg9 cpu -- timeout 60 build/bin/g9-dqtest /home/user/models/qwen4-udq4/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf --mentions --host-only): 'mentions: output.weight rows 65536..66047 (512 x 2048, q6_K, 1680 B a row) host BF16 table built' then 'host BF16 vs host ggml fp32: max_abs=0.000244141 max_rel=0.00389105 signed_zero=0 nan_diff=0 nonfinite=0 -> PASS' (log run/logs/agent-gpu/1221-022512-2804823.log).",
+   "tools/g9-dqtest.cpp:65-136 implements mentions_check: opens GGUF, finds output.weight/token_embd.weight, validates 2-D dequantisable rows, copies raw rows 65536..66047 from f.data (mmap), calls tr->to_float + ggml_fp32_to_bf16_row_ref exactly as dml_upload, packs ROW or v4 via row_layout/v4_layout/v4_pack, uploads the 512-row slice, calls dq_f16(W,0,od,false,st), and prints host BF16 vs device dq_f16 max_abs/max_rel/signed_zero/nan_diff/nonfinite plus host fp32 and bitwise diffs; flags parsed at :138-160.",
+   "src/kernels/gemm.hip:134-143 DQ<GGML_TYPE_Q6_K>::run computes `d * sc[l/16+2*k] * q` in float from fp16 block d and signed scales; ggml dequantize_row_q6_K (third_party/llama.cpp/ggml/src/ggml-quants.c:1949-1977) computes `d * sc[...] * q` with the same int8 extraction, so the device oracle formula is the same multiplication order (only source inspection; not executed on GPU under HALT).",
+   "src/models/qwen4-35b-a3b/qwen4_host.inc:85-86 comment points dml_upload to g9-dqtest --mentions; dml_upload itself (lines 89-111) still uses to_float + ggml_fp32_to_bf16_row_ref; no engine arithmetic changed.",
+   "tools/g9-server.cpp:295-296 adds Job trace summary fields; :604 counts emitted tokens >= vocab in emit(); :637-641 writes and flushes the new M line at finish only if the trace file is open (j.tr_on); :857-859 sets tr_on/tr_vocab (fixed draft vocab vfix else adaptive vcut) in first(); :1102-1105 counts all verified drafts D and rare drafts in settle(); :1151-1152 counts rare accepted drafts. Existing T/A/C trace lines are unchanged.",
+   "docs/env.md:149 documents the G9_DRAFT_MENTIONS host-row parity probe command and ROW/v4 layouts; docs/env.md:188 documents G9_SPEC_TRACE M fields (vocab drafts rare_drafts accepted rare_accepted emitted rare_emitted), the rare threshold rules, unchanged existing formats, and that counters/M are only written while G9_SPEC_TRACE is set.",
+   "Default run and G9_DRAFT_MENTIONS=0 unchanged by code path: counters gated on j.tr_on (false when G9_SPEC_TRACE unset); emit()/settle() arithmetic and draft selection untouched; G9_DRAFT_MENTIONS code unchanged except a comment; g9-dqtest probe is standalone. No hg9 exact/quick/ab or live G9_SPEC_TRACE run was possible because HALT blocks every GPU lease."
+  ],
+  "lessons": [
+   "HALT remains latched at 2026-12-21T02:25Z ('2026-12-20T05:11:53Z 0000:09:00.0 mem unreadable'); only CPU build and the --host-only g9-dqtest path could run, so the gfx900 device parity measurement and live server trace counters remain unmeasured.",
+   "The host-only probe on rows 65536..66047 reproduces max_abs=0.000244141 and max_rel=0.00389105 with 0 signed-zero/NaN/nonfinite differences, matching the T-116 host-side check; the new device probe additionally gives bitwise device-fp16 vs host-fp32->fp16 and device->BF16 bit-diff counts once a GPU lease is possible.",
+   "g9-dqtest is not in hg9 build TARGETS (only g9-server g9-gen g9-kld g9-vbench g9-api-test); build it with `hg9 cpu -- cmake --build build -j 8 --target g9-dqtest` after hg9 build.",
+   "G9_SPEC_TRACE M lines are per request and include all paths that call settle() (MTP, lookup runs, DFlash2, paired slots); rare threshold is fixed draft_vocab if set else adaptive G9_SPEC_VOCAB cut, and 0 means no rare ids. Existing T/A/C formats untouched; parsers must skip/parse the new M prefix."
+  ],
+  "follow_ups": [
+   {
+    "title": "Measure T-199 g9-dqtest --mentions device parity and G9_SPEC_TRACE M counters after HALT clears",
+    "kind": "measure",
+    "lane": "spec",
+    "exact": true,
+    "expected_gain_pct": 0.0,
+    "confidence": 0.8,
+    "cost": "S",
+    "priority": 74,
+    "seed_branch": "t/T-199",
+    "files": [
+     "tools/g9-dqtest.cpp",
+     "tools/g9-server.cpp",
+     "docs/env.md"
+    ],
+    "why": "T-199 implemented the gfx900 device-vs-host parity probe and the G9_SPEC_TRACE rare-token M summary counters, but /var/lib/study/HALT blocked every GPU lease, so only the CPU host-only probe was run (rows 65536..66047: max_abs=0.000244141 max_rel=0.00389105 signed_zero=0 nan_diff=0 nonfinite=0). The measured device max_abs/max_rel and live M-line counts still need a GPU run.",
+    "how": "After the owner clears HALT and the bounded device query passes: (1) hg9 build; hg9 cpu -- cmake --build build -j 8 --target g9-dqtest; (2) run via hg9 gpu -- timeout 120 build/bin/g9-dqtest /home/user/models/qwen4-udq4/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf --mentions (both ROW and v4 layouts, default rows 65536..66047) and record max_abs/max_rel/signed_zero/nan_diff/nonfinite, host-fp32 max diff, dev-fp16 vs host-fp32->fp16 bit mismatches, device->BF16 bit diffs; run --host-only as reference; (3) start g9-server on a bounded prompt with G9_SPEC_TRACE=/tmp/trace and G9_DRAFT_MENTIONS=0/1 (head draft_vocab 65536), confirm T/A/C formats unchanged, parse M line and compare rare_accepted/rare_emitted against raw emitted token ids from C lines (plus first token), confirm no M/trace file when G9_SPEC_TRACE unset, and confirm G9_DRAFT_MENTIONS=0/default throughput/text unchanged; (4) run hg9 exact if any engine path beyond tools/trace was touched. No throughput gain claimed (expected 0%).",
+    "accept": "g9-dqtest --mentions prints measured device-vs-host max_abs/max_rel and 0 signed-zero/NaN diffs on gfx900 rows 65536..66047 for ROW and v4 (or a documented reason parity differs), host-only still PASS; G9_SPEC_TRACE prints a valid M line whose rare counts match raw trace token ids, default run and G9_DRAFT_MENTIONS=0 unchanged; hg9 exact passes.",
+    "risks": "HALT may remain latched; card-09 row-split fault recovery may delay GPU use; device fp16 vs host BF16 differs by up to ~bf16 rounding (expected ~0.0039 relative) and double-rounding may show small device->BF16 bit-diff count; live trace test must bound server prompt/reply to avoid stalls."
+   }
+  ]
+ }
+}

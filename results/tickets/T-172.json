@@ -1,0 +1,70 @@
+{
+ "ticket": {
+  "title": "Gate PF-01 G9_PF_ATT after HALT clears",
+  "kind": "code",
+  "lane": "prefill",
+  "exact": true,
+  "expected_gain_pct": 0.5,
+  "files": [
+   "src/models/qwen4-35b-a3b/qwen4_qsread.inc",
+   "src/models/qwen4-35b-a3b/qwen4_qsa.inc",
+   "docs/env.md"
+  ],
+  "seed_branch": "t/PF-01",
+  "why": "PF-01 branch t/PF-01 (bd5aa69) contains the seed/pf-att kernels under G9_PF_ATT=1; it builds on this rig (hg9 build OK in 7 s) with k_qs_e2<1> 101 VGPR / 0 spills / 7,260 B and k_qs_v2<2> 69 VGPR / 0 spills / 7,960 B, and CPU order simulation is bit-identical. GPU verification was blocked by /var/lib/study/HALT, so local hg9 exact, quick prefill, ab and check-pf have not run. Upstream c9b7d0f (two MI25s, ROCm 6.3.4) measured pp2048 even, pp4096 +1.6 %, pp8192 +2.5 %, pp16384 +3.5 %.",
+  "how": "After the owner clears /var/lib/study/HALT and T-140/T-141 pass, in the t/PF-01 worktree run hg9 build; hg9 exact; hg9 quick prefill; hg9 ab; then run g9-gen --check-pf at 2200 and 4096 tokens with G9_PF_ATT=0 and G9_PF_ATT=1 (or compare G9_PF_DUMP logits) because hg9 exact only covers <=2051 tokens and never enters QSA. Record local pp2048/pp8192 A/B numbers in docs/env.md and set its G9_PF_ATT status; keep default 1 only if it wins, else report no_gain and set default 0 or drop.",
+  "accept": "Gate A/B score >= +0.5 % and no metric down > 1 %; hg9 exact passes; g9-gen --check-pf at >2051 tokens gives identical logits/reply with G9_PF_ATT=0 and 1.",
+  "risks": "pp2048 is even upstream, so local score gain may be below +0.5 % and the gate may reject; the local clang 23 build has no VSPILL on old k_qs_e<11> (22 SGPR spills instead), so some upstream benefit may differ; GPU run must wait for HALT recovery.",
+  "id": "T-172"
+ },
+ "result": {
+  "status": "blocked",
+  "summary": "BLOCKED by /var/lib/study/HALT at 2026-12-21T02:15Z: root-owned 49 B still reads `2026-12-20T05:11:53Z 0000:09:00.0 mem unreadable` (mtime Dec 20 05:11), run/gpu.lease.json absent, run/gpu.want=`gate DEC-01`, run/gpu-hours.jsonl last entry 2026-12-20T05:11:54Z gate CFG-06; T-140 is done but T-141 is still failed, and docs/directive.md rules 5/9/29/39 forbid any GPU work while HALT exists (forge/gpu.py:401-403 blocks every lease and resets the wait timer under HALT). So T-172's GPU gate cannot run: hg9 exact, hg9 quick prefill, hg9 ab and g9-gen --check-pf were NOT run, and no local pp2048/pp8192 A/B number could be recorded in docs/env.md.\n\nBranch t/T-172 is clean at bd5aa69 (t/PF-01 tip: seed t/PF-01 on trunk fb5aa18, no changes this session). CPU verification done this session: (1) `hg9 build` -> BUILD OK in 15 s (ccache), build/bin binaries present. (2) Kernel bodies k_qs_e2/k_qs_v2 in qwen4_qsread.inc are byte-identical to upstream ac293c6 / 82defe9 / c9b7d0f (extracted body len 7,618, sha256 f430fc57082d7033abfc8c5593d0bfa54eb1c1598d1f4b1d28ceadb22cf1b8bc); the old k_qs_e/k_qs_w/k_qs_v code is unchanged from trunk fb5aa18; the switch qwen4_qsa.inc:810-817 is `!getenv(\"G9_PF_ATT\") || atoi(...)!=0` -> k_qs_e2<1><<<dim3(33,nkv,n),64>>> / k_qs_v2<2><<<dim3(1,nkv,n),128>>> at default 1, else k_qs_e<11><<<dim3(3,nkv,n),704>>> / k_qs_v<4><<<dim3(1,nkv,n),256>>>. (3) `hg9 kstats` still fails (0 kernels, bare llvm-readelf bug); direct forge.profiler.kstats on build/kstats.co with absolute $ROCM/llvm/bin/llvm-readelf gives k_qs_e2<1> 101 VGPR / 0 VSPILL / 0 scratch / 7,260 B, k_qs_v2<2> 69 VGPR / 0 VSPILL / 0 scratch / 7,960 B, old k_qs_e<11> 77 VGPR / 0 VSPILL / 100 SGPR / 22 SGPR spills / 25,120 B, old k_qs_v<4> 62 VGPR / 0 VSPILL / 100 SGPR / 22 SGPR spills / 8,560 B. (4) build.ninja:173,212 has -ffp-contract=off; gfx900 ISA (llvm-objdump) shows the dot-product loops compile to separate v_mul_f32_e32 + v_add_f32_e32 (no FMA contraction); the v_fma_f32 instructions are only in the shared expf/division expansions (k_qs_e2 16 v_fma / 8 v_exp; old k_qs_e<11> 16 v_fma / 8 v_exp; k_qs_v2 192 v_fma / 16 v_exp / 32 v_div_scale; old k_qs_v<4> 96 v_fma / 8 v_exp / 16 v_div_scale, i.e. same per output). (5) New CPU float32 order simulation compiled with -ffp-contract=off over 118 configs (nf 0..512, tail 0..3, nch boundaries, host-KV map with hcb/Wb, no-map, nkv 1/2/4/8, all kvh, full k_qs_e -> k_qs_w -> k_qs_v chain and the v2 prefetch state machine) is bit-identical old vs new for every output.\n\nRemaining work is GPU-only: after owner recovery/clear of HALT, bounded device query and T-141 pass, gate the branch (default 1 already exposes the new path), verify hg9 exact + g9-gen --check-pf/G9_PF_DUMP bit parity at >2051 tokens (hg9 exact never enters QSA), record local pp2048/pp8192 A/B in docs/env.md and keep default 1 only if it wins (upstream c9b7d0f two MI25s ROCm 6.3.4: pp2048 even, pp4096 +1.6 %, pp8192 +2.5 %, pp16384 +3.5 %; not this rig). The local clang 23 old k_qs_e<11> has no VSPILL (22 SGPR spills) unlike upstream's 39 VGPR spills, so local gain may differ and the +0.5 % score gate is borderline.",
+  "exact": true,
+  "switch": "G9_PF_ATT",
+  "expected_gain_pct": 0.5,
+  "evidence": [
+   "2026-12-21T02:15Z: `ls -l /var/lib/study/HALT` -> `-rw-r--r-- 1 root root 49 Dec 20 05:11 /var/lib/study/HALT`; `cat /var/lib/study/HALT` -> `2026-12-20T05:11:53Z 0000:09:00.0 mem unreadable`.",
+   "run/gpu.lease.json absent; `cat run/gpu.want` -> `gate DEC-01`; `tail -3 run/gpu-hours.jsonl` last entry `{\"t\": \"2026-12-20T05:11:54+00:00\", \"label\": \"gate CFG-06\", \"s\": 184.3, \"agent\": null}`; run/STATUS.txt warns `gpu_halt: ... All GPU work waits until you remove /var/lib/study/HALT`; docs/directive.md:5,29,39 forbid GPU jobs while HALT exists and forge/gpu.py:401-403 blocks leases.",
+   "run/state/campaign.json: T-140 status=done, T-141 status=failed, T-172 status=implementing; docs/directive.md:9 says only CPU work starts under HALT and T-140/T-141 precede another heavy gate.",
+   "Command `hg9 build` in /home/user/helios900/helios-g9/run/wt/T-172 -> `BUILD OK in 15 s (full log: /home/user/helios900/helios-g9/run/wt/T-172/build-hg9.log)`.",
+   "Branch state: `git branch --show-current` -> t/T-172; `git rev-parse HEAD` -> bd5aa6955d74ded78265fc8cf4c29c0ba8d0f98c; `git diff --stat hg9/trunk..HEAD` -> docs/env.md 1 +, qwen4_qsa.inc 5 +, qwen4_qsread.inc 167 +; `git status --short` empty.",
+   "Kernel body identity: python extraction from `template <int BW> ... k_qs_e2` to `// k_qsa_score` gives len 7618 sha256 f430fc57082d7033abfc8c5593d0bfa54eb1c1598d1f4b1d28ceadb22cf1b8bc for worktree and for `git -C run/engine show {ac293c6,82defe9,c9b7d0f}:src/models/qwen4-35b-a3b/qwen4_qsread.inc` (all EQUAL).",
+   "`hg9 kstats` -> `0 kernels, 0 changed or new` (tool bug: forge/profiler.py:96-108 bare llvm-readelf); Python call `forge.profiler.kstats(Path('build/kstats.co'), '$ROCM/llvm/bin/llvm-readelf')` -> 268 kernels; k_qs_e2<1> {vgpr:101,vspill:0,sgpr:88,sspill:0,scratch:0,lds:0,code:7260}; k_qs_v2<2> {69,0,98,0,0,0,7960}; k_qs_e<11> {77,0,100,22,0,0,25120}; k_qs_v<4> {62,0,100,22,0,0,8560}.",
+   "qwen4_qsa.inc:810-817: `static const bool pfa = !getenv(\"G9_PF_ATT\") || atoi(getenv(\"G9_PF_ATT\")) != 0;` then k_qs_e2<1><<<dim3(QS_KEYS / 64, c.n_head_kv, n), 64, 0, st_>>> or k_qs_e<11><<<dim3(3, c.n_head_kv, n), 704, ...>>>; k_qs_w; then k_qs_v2<2><<<dim3(1, c.n_head_kv, n), 128, ...>>> or k_qs_v<4><<<dim3(1, c.n_head_kv, n), 256, ...>>>. Path only in `if (qsa_read_group() >= n && n > NMAX)` (qwen4_qsa.inc:806), never a decode graph.",
+   "CPU simulation this session: g++ -O2 -ffp-contract=off -fno-fast-math -fno-tree-vectorize /tmp/pf172_sim.cpp -o /tmp/pf172_sim && /tmp/pf172_sim -> `configs tested (full e->w->v, all kvh): 118; all bit-identical: YES`; models k_qs_e/k_qs_e2, k_qs_w, k_qs_v/k_qs_v2 with exact product/tree/chunk order, host-KV map, tails, nf 0..512, nch boundaries, nkv 1/2/4/8, and the v2 cur/nxt prefetch state machine.",
+   "build/build.ninja:173 and :212 for qwen35.hip contain `--offload-arch=gfx900 ... -ffp-contract=off`; llvm-objdump of k_qs_e2 and k_qs_v2 shows dot products as separate `v_mul_f32_e32` + `v_add_f32_e32`, no v_fma in the dot loops, and same per-output v_exp/v_div counts as old kernels (e2 8/0 vs e 8/0; v2 16/32 vs v 8/16).",
+   "docs/env.md:98 row for G9_PF_ATT currently default 1, status `new`, records upstream c9b7d0f two-MI25 ROCm 6.3.4 numbers (pp2048 even, pp4096 +1.6 %, pp8192 +2.5 %, pp16384 +3.5 %) and local clang 23/TheRock 7.14 kernel stats; no local pp2048/pp8192 A/B numbers recorded because HALT blocked the runs.",
+   "tools/g9-gen.cpp:30-56,352-362: `--check-pf` compares decode() logits against batched prefill (KLD/top-1), and G9_PF_DUMP writes both [P][V] fp32 arrays; parity of G9_PF_ATT=0 vs 1 on QSA prompts (>2051 tokens) therefore needs either two G9_PF_DUMP runs compared bytewise or reading both dumps (`--ctx 8192` needed for a 4096-token prompt because -n defaults to 128)."
+  ],
+  "lessons": [
+   "HALT stayed latched at 2026-12-20T05:11:53Z through 2026-12-21T02:15Z; no hg9 GPU command may run and forge/gpu.py:401-402 resets the lease timer under HALT, so a GPU attempt would hang rather than time out. Return blocked and leave the candidate branch clean for a post-recovery retry.",
+   "hg9 kstats still prints 0 kernels because forge/profiler.py calls bare llvm-readelf (rejected by LLVM 23 on this rig); parse build/kstats.co with forge.profiler.kstats(..., readelf='$ROCM/llvm/bin/llvm-readelf') instead.",
+   "Local clang 23 kstats: k_qs_e2<1> 101 VGPR / 0 VSPILL / 7,260 B and k_qs_v2<2> 69 VGPR / 0 VSPILL / 7,960 B; old k_qs_e<11> is 77 VGPR / 0 VSPILL / 22 SGPR spills / 25,120 B and k_qs_v<4> 62 VGPR / 0 VSPILL / 22 SGPR spills / 8,560 B. Upstream c9b7d0f reported 39 VGPR spills for k_qs_e<11>, so local compiler behavior differs and the upstream +1.6..3.5 % gain is not guaranteed here.",
+   "Exactness outside GPU: the new kernel bodies are byte-identical to upstream ac293c6/82defe9/c9b7d0f, build.ninja has -ffp-contract=off, ISA dot loops use separate v_mul+v_add, and a 118-config CPU float32 order simulation of e->w->v is bit-identical; hardware expf/div and load scheduling still need hg9 exact + check-pf/G9_PF_DUMP on the GPUs.",
+   "g9-gen --check-pf is decode-vs-prefill KLD inside one build, not a G9_PF_ATT 0-vs-1 comparison; compare G9_PF_DUMP logits bytewise between the two env settings at 2200 and 4096 tokens (kld-text.txt with G9_PROMPT_MAX or a longer prompt; pass --ctx 8192 for 4096 tokens). Local hg9 exact never reaches QSA (>2051 tokens)."
+  ],
+  "follow_ups": [
+   {
+    "title": "Gate PF-01 G9_PF_ATT after HALT clears",
+    "kind": "code",
+    "lane": "prefill",
+    "exact": true,
+    "expected_gain_pct": 0.5,
+    "confidence": 0.5,
+    "cost": "S",
+    "files": [
+     "src/models/qwen4-35b-a3b/qwen4_qsread.inc",
+     "src/models/qwen4-35b-a3b/qwen4_qsa.inc",
+     "docs/env.md"
+    ],
+    "seed_branch": "t/PF-01",
+    "priority": 86,
+    "why": "PF-01 branch t/PF-01 (bd5aa69) contains upstream ac293c6's k_qs_e2/k_qs_v2 under G9_PF_ATT=1. On this rig it builds cleanly (15 s with ccache) and kstats shows k_qs_e2<1> 101 VGPR / 0 spills / 7,260 B and k_qs_v2<2> 69 VGPR / 0 spills / 7,960 B (old k_qs_e<11> 77 VGPR / 0 VSPILL / 22 SGPR spills / 25,120 B). CPU simulation (118 configs, full e->w->v, host-KV map/tails) is bit-identical and kernel bodies match upstream byte-for-byte, but no GPU measurement has ever run: HALT blocked T-172 at 02:15Z on 2026-12-21. Upstream c9b7d0f (two MI25s, ROCm 6.3.4) measured pp2048 even, pp4096 +1.6 %, pp8192 +2.5 %, pp16384 +3.5 %; local score gain is unverified and possibly below the +0.5 % gate line because local clang 23 has no VSPILL on old k_qs_e<11>.",
+    "how": "After the owner clears /var/lib/study/HALT, the recovery/bounded device query passes and T-141 passes, in a worktree on t/T-172/t/PF-01 (bd5aa69 or later): (1) `hg9 build`; (2) `hg9 exact` (must pass); (3) `hg9 quick prefill` and `hg9 quick decode`; (4) `hg9 ab` once. (5) QSA exactness at >2051 tokens using G9_PF_DUMP byte comparison: run twice under `hg9 gpu -e G9_PF_ATT=0` and `-e G9_PF_ATT=1` with `-e G9_PF_DUMP=/tmp/pf0.bin` / `/tmp/pf1.bin` and `build/bin/g9-gen <model from run/models.json main> --check-pf -f bench/prompts/kld-text.txt --ctx 8192` (use G9_PROMPT_MAX=2200 and 4096 for the two token counts, or another >4096-token prompt; at 4096 tokens --ctx must exceed 4224 because -n defaults to 128). `cmp /tmp/pf0.bin /tmp/pf1.bin` must report identical bytes (both decode and prefill logits) and each `--check-pf` must PASS; G9_PF_DUMP is written in tools/g9-gen.cpp:352-362. (6) For local pp2048/pp8192 A/B of G9_PF_ATT 0 vs 1, run `g9-gen --pp 2048` and `g9-gen --pp 8192` (each does a warm-up + 2 timed runs, tools/g9-gen.cpp:335-346) under `hg9 gpu -e G9_PF_ATT=0` and `-e G9_PF_ATT=1`; note hg9 ab gates the branch default (1) against trunk and cannot compare 0 vs 1 inside one build. (7) Record local pp2048/pp8192 A/B numbers and the G9_PF_ATT status in docs/env.md:98 (change status from `new` to `default` only if it wins; keep default 1 only after a win, otherwise set default 0 or drop the path and report no_gain).",
+    "accept": "Gate A/B score >= +0.5 % with no metric down > 1 %; `hg9 exact` passes; g9-gen --check-pf PASSes at 2200 and 4096 tokens and G9_PF_DUMP logits are byte-identical with G9_PF_ATT=0 and 1; local pp2048/pp8192 A/B numbers and status recorded in docs/env.md.",
+    "risks": "pp2048 is even upstream, so the local score gain may be below +0.5 %; local clang 23 old k_qs_e<11> has 0 VSPILL (22 SGPR spills) unlike upstream's 39 VGPR spills, so the cache-line benefit may differ; the card-09 row-split fault is open (T-174) and GPU work must wait for owner recovery, bounded query and T-141; g9-gen --check-pf at 4096 tokens does 4096 single decode passes (~40 s or more) so keep the hg9 gpu deadline bounded (e.g. --max 900) and stop on heat."
+   }
+  ]
+ }
+}

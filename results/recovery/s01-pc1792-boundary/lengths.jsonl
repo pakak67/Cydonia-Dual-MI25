@@ -1,0 +1,7 @@
+{"n": 512, "kind": "fresh", "generated": 16, "time_s": 0.6470213439970394, "sha": "f6b5d7b4cb441f2f553024f6132cc15d47c62460fe43e0e03a7e2f190e1188e7", "reused": 0}
+{"n": 513, "kind": "fresh", "generated": 16, "time_s": 0.5783885929995449, "sha": "ab0ef234a9c6744fbd3ea99141a874f36bb112a01677c7cb410eaac525a673bd", "reused": 0}
+{"n": 514, "kind": "fresh", "generated": 16, "time_s": 0.541876555995259, "sha": "08c1375e1fff27e9a895a1ac64901526bb561aa9acdf7c327d305b5ae6eec28f", "reused": 0}
+{"n": 1024, "kind": "fresh", "generated": 16, "time_s": 0.8954468449956039, "sha": "09242169e88cad2b5c878b1e434f61de367c63e302c7878f3df9e39ab0b0d8a1", "reused": 0}
+{"n": 1025, "kind": "fresh", "generated": 16, "time_s": 0.8223119489994133, "sha": "08c1375e1fff27e9a895a1ac64901526bb561aa9acdf7c327d305b5ae6eec28f", "reused": 0}
+{"n": 2048, "kind": "fresh", "generated": 16, "time_s": 1.5737982350037782, "sha": "08c1375e1fff27e9a895a1ac64901526bb561aa9acdf7c327d305b5ae6eec28f", "reused": 0}
+{"n": 8192, "kind": "fresh", "generated": 16, "time_s": 6.844776658996125, "sha": "80bd5cae64f20db07c2c7346833bf0b45e4eb1f40d1d704fdefbfeae3378f145", "reused": 0}

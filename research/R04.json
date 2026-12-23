@@ -1,0 +1,270 @@
+{
+  "scout": "R04",
+  "summary": "News since the pins (pins: fork ruby-gfx900 bf79ba3, upstream ruby-gfx906 a6a15b8, mi-scream 8c872e7; checked live with git ls-remote and GitHub API at 2026-12-19 09:00-09:30 UTC). Upstream main has exactly one new commit, 0c45b76 (Dec 18 23:35Z), docs only: Claude Code compaction window and the sysctl vm.compaction_proactiveness=0 tip from PR #38's comments. The fork's gfx900-mi25 is still at bf79ba3; two new PR branches exist: fit-ckpt-vram a304072 (G9_CKPT_VRAM, fit check stops counting VRAM checkpoints under G9_RSPLIT; author measured 2xMI25 max ctx 250880->580608; closes issue #3) and docs-mi25-mclk c923b63 (stock HBM2 945MHz/1000mV; docs only; closes #4), plus a DeepSeek WIP branch. At the campaign's ctx=196608 a304072 gives 0% score gain (fits either way) and would fail the +0.5% A/B gate, so I do not ticket it alone. MI-Scream has no commits since its pin; only issue #1 (BIOS/power reports). Discussion 2 (ruby-gfx906) gained one comment (aberthondeleo, Dec 19, MI50 150W v2.1.3 Qwen4 numbers); fork discussion 2 gained the dual-MI25 report (201/184/173 tok/s two-card UD-Q4) and the 1100 MHz memory-clock corruption report that drove #3/#4/#5/#6. Key code lead found by reading the fork: Qwen35::mtp_upload stages prefill MTP uploads only when split_ (layer split), so under G9_RSPLIT (rs_) every prefill chunk copies up to 8 MiB from pageable host memory; upstream 2.1.3 c477177 fixed exactly this (PR #38). Combined with urani-dev's Dec 18 report (0.4-0.6 s kcompactd/KFD queue stops every 32.77 s, 1.1-1.5% of decode time) and this rig's vm.compaction_proactiveness=20, I propose a small exact code ticket to port the staging. The sysctl itself is not reachable: forge HOST_KEYS and hg9-root have no sysctl verb; I propose a cheap measure ticket and leave that as an open question. Other gfx900/Vega work (llama.cpp GCN Vulkan/HIP PRs, Strata Vega 56 reports, tfagnart Vega 56 engine, VegaRT/milkorder MI50 engines) has no code that beats or directly ports to the fork on two MI25; recorded as findings.",
+  "findings": [
+    {
+      "claim": "At 2026-12-19 09:00 UTC the fork's gfx900-mi25 branch is still at pin bf79ba3. The only new fork commits since the pin are two PR branches: fit-ckpt-vram a304072 and docs-mi25-mclk c923b63 (authored 2026-12-18 22:17 -0500 = 2026-12-19 03:17Z; PRs #5 and #6 opened 03:18Z), plus the separate WIP branch feature/deepseek-v41-tiny (tip 20fc00b).",
+      "evidence": [
+        "git -C run/engine ls-remote origin heads at 09:00Z: gfx900-mi25 bf79ba3dfa83c6241f5c762ed565e30eaa41311c, fit-ckpt-vram a3040723db55cded5342833b8ca10087251293cc, docs-mi25-mclk c923b635a7d222cef2741f0bfa3541212e00099a, feature/deepseek-v41-tiny 20fc00b09508c866c51dbb035c72a38a3efc6160, main aeb5fd948a1c4f1ca30e17f0980e5795f43ef688",
+        "git log --oneline bf79ba3..origin/gfx900-mi25 -> empty; git merge-base a304072 bf79ba3 = bf79ba3dfa83c6241f5c762ed565e30eaa41311c (same for c923b63)",
+        "GitHub API vega-bench/ruby-gfx900 issues: #5 'g9-server: G9_CKPT_VRAM, and no checkpoint reserve under a split' created 2026-12-19T03:18:15Z open; #6 docs mi25-kit created 2026-12-19T03:18:18Z open; #3/#4 created 2026-12-19T01:48Z"
+      ],
+      "kind": "read in source",
+      "confidence": 0.99,
+      "applies_to_gfx900": true,
+      "effect": "Only a304072 and c923b63 are new fork work; evaluate both against the +0.5% A/B gate before spending a gate cycle."
+    },
+    {
+      "claim": "Fork PR #5 (a304072) adds G9_CKPT_VRAM=N and makes the fit check stop counting VRAM recurrent-state checkpoints when G9_RSPLIT or G9_TSPLIT is set (CheckpointStore already keeps them in host RAM under a split). The author measured on 2x MI25, Qwen4 UD-Q4_K_XL, G9_RSPLIT=0,1 G9_KV_HOST=1, 1207 MTP head: max context rises from 250880 to 580608 (+329728 tokens, +131%), freeing 4 checkpoints x 80 MB = 0.32 GB. Our config ctx=196608 is below 250880, so this changes no benchmark metric; it matters for context headroom and fit correctness, not for score at 196K.",
+      "evidence": [
+        "git show --stat a304072: docs/env.md, docs/troubleshooting.md, src/core/fit.cpp, src/core/fit.h, tools/g9-server.cpp (42 insertions, 9 deletions)",
+        "a304072 message / PR #5: 'before --ctx 250880, this branch --ctx 580608 (4 checkpoints, 0.3 GB). Loaded at --ctx 580608: 14.8 of 17.2 GB in use on each card'",
+        "git show bf79ba3:src/core/fit.cpp:88 p.per_slot = state * (1 + std::max(0, ckpt_per_slot)) + host_slot; PR #5 passes ckpt=0 when G9_RSPLIT/G9_TSPLIT is set and adds G9_CKPT_VRAM in ckpt_vram_per_slot()",
+        "run/engine/hg9/config.json: ctx=196608, env G9_RSPLIT=0,1 G9_KV_HOST=1, args --mtp auto; docs/spec.md:7 target is 196K context",
+        "Derived: 0.32 GB / (580608-250880) = 0.97 KB per token; at 196608 the pre-fix margin is 54272 tokens (~53 MB), so the config fits before the fix (baseline fit line should confirm)"
+      ],
+      "kind": "derived",
+      "confidence": 0.8,
+      "applies_to_gfx900": true,
+      "effect": "0% score change at ctx=196608; +330K tokens of context capacity after the cherry-pick; only worth merging if the context target rises past ~250K or g9-server refuses 196K."
+    },
+    {
+      "claim": "PR #5 should not be a standalone ticket on this pin: every ticket kind goes through the controller's A/B gate (forge/campaign.py gate(), lines 606-633), and acceptance needs score >= +0.5% (config.env:30 ACCEPT_GAIN=0.005; docs/spec.md:67). At ctx 196608 a304072 leaves decode and prefill unchanged. Cherry-pick it only folded into a ticket that has its own gain, or if the fit check actually fails on the rig.",
+      "evidence": [
+        "forge/campaign.py:578-633: gate() runs bench.ab(...) for every ticket and 'if not r[\"accept\"]: return settle(False, r[\"why\"])'",
+        "config.env:30 ACCEPT_GAIN=0.005 'a candidate must raise the score by 0.5 %'; config.env:31 ACCEPT_REGRESS=0.010",
+        "docs/spec.md:67 A/B gate: 'score at least +0.5 % and larger than its standard error; no metric down more than 1 %'",
+        "PR #5 body: 'with G9_RSPLIT or G9_TSPLIT, half the state is on the peer card, so CheckpointStore already keeps every checkpoint in host RAM'; only the fit count/allocation number and messages change, no kernel or runtime allocation on the split path"
+      ],
+      "kind": "derived",
+      "confidence": 0.9,
+      "applies_to_gfx900": true,
+      "effect": "Rules out a standalone gate ticket for a304072; preserves a gate cycle."
+    },
+    {
+      "claim": "Fork PR #6 (c923b63) is docs only: stock MI25 HBM2 state 3 is 945 MHz at 1000 mV; an overclocked 1100 MHz top state garbled replies and then died with HSA_STATUS_ERROR_ILLEGAL_INSTRUCTION. On this rig both cards already read state 3 = 945 MHz with VBIOS 113-D0513300-C104, pp_od_clk_voltage is absent, and clock changes are forbidden, so there is no action and no ticket.",
+      "evidence": [
+        "git show --stat c923b63: docs/troubleshooting.md +10, mi25-kit/README.md +39, docs only",
+        "issue #4 and PR #6 body: expected table '3: 945Mhz 1000mV'; restore 'echo \"m 3 945 1000\" > pp_od_clk_voltage; echo c > pp_od_clk_voltage'; note from brabsmit that 'm 3 1000 1100' sets 1000 MHz at 1100 mV, still above stock",
+        "Read-only host check 09:04Z: /sys/class/drm/card0/device/pp_dpm_mclk and card1 -> '3: 945Mhz *'; pp_od_clk_voltage: No such file or directory; results/host.json:18,31 vbios 113-D0513300-C104",
+        "Campaign limits: never change power caps, clocks, voltages, a VBIOS or a pp_table"
+      ],
+      "kind": "measured",
+      "confidence": 0.97,
+      "applies_to_gfx900": true,
+      "effect": "Does not apply to this rig's current stock cards; docs-only commit has 0% score gain."
+    },
+    {
+      "claim": "The fork's origin/main is not newer fork work: its tip aeb5fd9 (2026-12-15) is an ancestor of upstream-pin (v2.1.2-era upstream commits), and merge-base(origin/main, gfx900-mi25) is 9f68dec. Only the PR branches a304072/c923b63 are new fork work.",
+      "evidence": [
+        "git branch -a --contains origin/main -> upstream-pin, remotes/origin/main, remotes/upstream/main, remotes/upstream/HEAD",
+        "git merge-base origin/main bf79ba3 = 9f68dec6fdf7f49a3a35efa542072d2c33fc550c",
+        "git log -1 origin/main = aeb5fd9 2026-12-15 'README: the What's in 2.1.1 section goes, a line points to the releases and changelog; its unused image too'"
+      ],
+      "kind": "read in source",
+      "confidence": 0.95,
+      "applies_to_gfx900": true,
+      "effect": "Avoids confusing origin/main with a newer fork line; no commits to take from it."
+    },
+    {
+      "claim": "Upstream main moved exactly one commit since upstream-pin a6a15b8: 0c45b76 (2026-12-18 23:35:20Z), 33 lines in docs/clients.md and docs/troubleshooting.md only. It adds the Claude Code compaction window (CLAUDE_CODE_AUTO_COMPACT_WINDOW=140000), the sysctl vm.compaction_proactiveness=0 pause tip citing PR #38, and the G9_SYS_CHECKPOINT note for batches sharing a system prompt. No code change; no ticket. Also upstream-pin a6a15b8 is one README commit after tag v2.1.3 (9271139).",
+      "evidence": [
+        "git log --format='%h %ad %s' upstream-pin..upstream/main -> 0c45b76 2026-12-18 23:35:20 +0000 docs: Claude Code setup and its compaction window, shared system prompts in batches, regular short pauses",
+        "git show --stat 0c45b76: docs/clients.md | 24 +, docs/troubleshooting.md | 9 + (33 insertions)",
+        "git ls-remote upstream heads: main 0c45b7635ade02e03088dbf955135101c2ae10f9; tags tail shows v2.1.3 9271139c850cb317fe0cd27bfff472040d220f8b; run/engine/.git/FETCH_HEAD (08:59Z) holds 0c45b76",
+        "0c45b76 docs/troubleshooting.md: short pauses at a regular interval -> 'sudo sysctl vm.compaction_proactiveness=0 ... default is 20. The counter evicted_ms ... goes up at each pause ... (#38)'"
+      ],
+      "kind": "read in source",
+      "confidence": 0.99,
+      "applies_to_gfx900": true,
+      "effect": "No code gain; the sysctl tip is the only actionable item and is not reachable through the gate (see finding on HOST_KEYS)."
+    },
+    {
+      "claim": "Code gap found in the fork pin: Qwen35::mtp_upload stages prefill-chunk MTP embeddings through pinned host buffers only when split_ is set, which is the layer split; row split sets rs_ and leaves split_=0. Under G9_RSPLIT every Qwen4 prefill chunk >24 tokens therefore copies n x 2048 x 4 bytes (8 MiB at chunk 1024; 192 KiB for NMAX=24, above ROCclr's 64 KiB auto-registration threshold) with hipMemcpyAsync from pageable hrow_ (std::vector<float>). Upstream 2.1.3 fixed exactly this in c477177 (PR #38); urani-dev reported on 2026-12-18 that kcompactd0 caused AMDGPU queue stops of 0.4-0.6 s every 32.77 s and about 1.1-1.5% of decode time on a two-MI50 llama.cpp HIP box with the kernel default vm.compaction_proactiveness=20.",
+      "evidence": [
+        "bf79ba3 src/models/qwen3.8-27b/qwen35.hip:4272-4286: 'if (n <= NMAX || !split_) { hipMemcpyAsync(mtpe_.p, up_rows(rows, n), bytes, hipMemcpyHostToDevice, st_); return; }'; pinned mpin_ branch only after it; split_ is declared at qwen35.h:374, row split rs_ at qwen35.h:208",
+        "bf79ba3 src/models/qwen4-35b-a3b/qwen4_host.inc:674-750: pairs() calls q4_mtp(..., nullptr); q4_mtp line 749 fills hrow_.data() and line 750 calls mtp_upload(embd,n); qwen35.h:303 std::vector<float> hrow_; qwen35.h:110 NMAX=24",
+        "upstream-pin commit c4771778c68097d2fa63f06f805ed7a65054d095 (2026-12-16, 'Stage large Qwen4 MTP prefill uploads on one card'): adds src/core/upload.h (upload_pageable 32 KiB chunks + sync; pin_upload_pair) and changes mtp_upload to stage Qwen4 uploads; message: automatic HSA registrations 53 -> zero with two slots, 120.2 tok/s both runs",
+        "PR #38 comment urani-dev 2026-12-18T23:23:04Z: llama.cpp (HIP) Qwen4 on two MI50 16 GB, pauses 0.4-0.6 s at exact 32.77 s period, kcompactd0 with vm.compaction_proactiveness=20, counter evicted_ms, sysctl 0 gave 12 runs x 1500 tokens zero pauses (26 before), cost 1.1-1.5% of decode time",
+        "Host read 09:04Z: /proc/sys/vm/compaction_proactiveness = 20; GGUF metadata of Qwen4-35B-A3B UD-Q4_K_XL part 1: qwen4exp.embedding_length=2048, context_length=1048576",
+        "PR #38 body: 'Qwen4 now uses the split-prefill staging buffers for large single-card MTP uploads too. At 1,024 rows that costs 16 MiB per engine, or 32 MiB with the reader'"
+      ],
+      "kind": "read in source",
+      "confidence": 0.85,
+      "applies_to_gfx900": true,
+      "effect": "Removes pageable >64 KiB uploads that can leave USERPTR ranges and stall decode for 0.4-1.0 s during memory compaction; if the reported 1.1-1.5% decode loss applies here, weighted gain = 0.6 x 1.2% = +0.72% score. Not measured on this rig yet."
+    },
+    {
+      "claim": "The compaction workaround in 0c45b76/PR #38 cannot be expressed as a host ticket under the current controller: forge/engine.py:22 defines HOST_KEYS as (governor, thp, aspm, perf), config_errors rejects any other host key (line 104), and systemd/hg9-root has no sysctl verb. Agents may not edit forge/, so the sysctl needs an owner change or the code staging fix.",
+      "evidence": [
+        "forge/engine.py:22 HOST_KEYS = ('governor', 'thp', 'aspm', 'perf')  # host settings a ticket may try; forge/engine.py:104 rejects k not in HOST_KEYS",
+        "systemd/hg9-root verbs (grep -nE '^[a-z-]+\\)'): 18 power-cap, 24 perf, 27 runtime-pm, 30 governor, 35 thp, 38 aspm, 41 restore, 57 stop-unit, 61 kill-kfd, 64 kmsg, 65 install-docker, 68 install-units, 122 reboot, 125 uninstall",
+        "Host read: /proc/sys/vm/compaction_proactiveness = 20 (default 20 per 0c45b76 docs/troubleshooting.md)"
+      ],
+      "kind": "read in source",
+      "confidence": 0.95,
+      "applies_to_gfx900": true,
+      "effect": "Rules out a config/host ticket for vm.compaction_proactiveness; leaves measurement and the code fix as the only in-gate routes."
+    },
+    {
+      "claim": "ruby-gfx906 discussion 2 (read 2026-12-18 in the digest) gained one new comment: aberthondeleo, 2026-12-19T06:24:05Z, one MI50 32 GB at 150 W on v2.1.3 (9271139), native ROCm 7.10: Qwen4 UD-Q4_K_XL decode 132.6 tok/s, MTP 168.3, pp512 1752 (llama.cpp-gfx906 65.8 and 983); KLD decode 0.00007 (100% same top) and prefill 0.00073 (99.9%) PASS. At 150 W decode is higher than the 190 W reference (127.2) and prefill slightly lower (1752 vs 1786). Inkling KLD 0.0108 is just above the 0.01 bar, not a Qwen4 issue.",
+      "evidence": [
+        "GitHub API repos/G0ldd1/ruby-gfx906/discussions/2/comments: 5 comments; newest id 20537160 aberthondeleo 2026-12-19T06:24:05Z, body: Card AMD Instinct MI50 32 GB, Power cap 150 W, Ruby commit 9271139 (v2.1.3), Qwen4 decode 132.6 / MTP 168.3 / prefill 1752; KLD 0.00007 (100%) / 0.00073 (99.9%) PASS",
+        "Earlier comment id 20502609 AIndoria 2026-12-18T02:59:29Z: MI60 140 W Inkling decode 96.3, MI50 170 W Qwen4 decode 127.8 plain / 166.7 MTP 1, v2.1.3 (9271139); Inkling Pass 1 100.2, four passes 108.8 tok/s",
+        "Digest sources/digests/discussion-2.md (read 2026-12-18) summarizes glock2how and AIndoria but not the 2026-12-19 aberthondeleo comment"
+      ],
+      "kind": "reported by others",
+      "confidence": 0.97,
+      "applies_to_gfx900": false,
+      "effect": "Reference for MI50 at 150 W; no new code or MI25-specific result."
+    },
+    {
+      "claim": "The fork's own discussion 2 (vega-bench/ruby-gfx900) gained two comments after the pin. nateriveramusic (2026-12-18T15:41Z) on two flashed MI25s (WX 9100, ROCm 6.3.4, ctx 131072): one card GSQ IQ3_XXS built-in MTP depth 2 at 170 W -> 91.6/88.6/88.3 tok/s; two cards split, UD-Q4_K_XL host KV with the separate MTP head -> 201.0/184.0/173.3 tok/s; llama.cpp about 31 tok/s and mi-scream 108.3 tok/s on two cards. brabsmit (2026-12-19T01:48Z) confirms stock mclk 945/1000. These comments created issues #3/#4 and PRs #5/#6.",
+      "evidence": [
+        "GitHub API repos/vega-bench/ruby-gfx900/discussions/2/comments: id 20520043 nateriveramusic 2026-12-18T15:41:17Z (one card 91.6/88.6/88.3 at 170 W; two cards UD-Q4 201.0/184.0/173.3; two independent instances 90.2/87.0/86.8 and 92.8/89.3/89.0; llama.cpp ~31, mi-scream 108.3)",
+        "id 20532224 brabsmit 2026-12-19T01:48:34Z: 'Both of mine read 3: 945Mhz in pp_dpm_mclk and 3: 945Mhz 1000mV in OD_MCLK ... m 3 1000 1100 sets 1000 MHz at 1100 mV'; 'Tracking a way around that in #3'",
+        "The same thread's 2026-12-17 comments (brabsmit) give ruby-swap/mi25-fanctl hwmon 4 Hz sampling patches and peak junction figures for the 250 W box"
+      ],
+      "kind": "reported by others",
+      "confidence": 0.95,
+      "applies_to_gfx900": true,
+      "effect": "Independent two-MI25 result at 201/184/173 tok/s (config differs: host KV, separate head, unknown cap/cooling); shows spread vs the fork author's numbers and no code change."
+    },
+    {
+      "claim": "MI-Scream has no new commits since its pin 8c872e7 (2026-12-14): live refs are main 8c872e7, row-split d3361a3 (Dec 7) and row-split-ship 3a1a09e (Dec 8), both ancestors of main; no tags. Its only open issue #1 'Informational: Best Bios?' gained two comments (Dec 16-17): nateriveramusic reports 150 W prefill faults on two WX-9100-flashed MI25s, clean at 125 W with memory clock pinned 800 MHz on Qwen4 UD-Q4 at 131k, about 1050 tok/s prefill and mid-90s decode, and that WX 9100 firmware caps the card at 170 W.",
+      "evidence": [
+        "git -C run/ref/mi-scream ls-remote origin: HEAD/main 8c872e7ee600c9ad637900664a3be51144e54637, row-split d3361a3, row-split-ship 3a1a09e; git log 8c872e7..origin/row-split empty and ..origin/row-split-ship empty",
+        "GitHub API repos/ken2425pm/mi-scream/issues/1 comments: tyrvidarBUB 2026-12-16T05:31Z (170 W WX9100 BIOS link), nateriveramusic 2026-12-17T13:01Z (150 W prefill fault, 125 W + memclk 800 clean, ~1050 tok/s prefill, mid-90s decode, 170 W firmware cap)",
+        "Fork Reed-Schimmel/mi-scream last pushed 2026-12-08; no newer forks in the API"
+      ],
+      "kind": "reported by others",
+      "confidence": 0.95,
+      "applies_to_gfx900": true,
+      "effect": "No new code or kernel from MI-Scream; the issue comments are power/memory-clock anecdotes from 8 GB-straddling boxes, not applicable to this 150 W stock rig."
+    },
+    {
+      "claim": "Other gfx900 LLM work active in Dec 2026 is far slower or single-machine: tfagnart/inference-engine-gfx900 (commits Dec 17-19) is a single-model Qwen4 engine for RX Vega 56 8 GB using IQ3_XXS, with HIP only for routed experts (980 MiB) and a Q6_K head (398 MiB) and the rest on CPU; its README/VEGA.md report 5.77 -> 8.36 prefill and 5.06 -> 6.93 decode tok/s on a 185-token test with -DGFX900_HIP and 6 CPU threads. Niko1221/Strata #8616 (Dec 7-11, Vega 56 gfx900, Qwen4 UD-IQ3_XXS) reports 36.6/39.4 tok/s decode and 462.8/546.6 tok/s 4K/16K prefill on one 8 GB card with expert offload. No gfx900 work found that beats the fork on two MI25.",
+      "evidence": [
+        "Cloned tfagnart/inference-engine-gfx900 at c81ff0c (2026-12-19 07:46 +0100): README.md (French) targets Ryzen 5 5600X + RX Vega 56 8 GiB gfx900, Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS; VEGA.md text table HIP 118.81/142.18/163.08 prefill tok/s and 17.17/18.62/18.80 decode tot/s with llama.cpp at -ngl 16 (partial offload); README: 'cette parallélisation passe de 5,77 à 8,36 tokens/s en préremplissage et de 5,06 à 6,93 tokens/s en décodage'",
+        "GitHub search API issues repo:Niko1221/Strata gfx900: #8616/#9423 '[Benchmark] Vega 56 (gfx900) Qwen4-35B-A3B UD-IQ3_XXS native pack' (2026-12-07/11): short chat decode 36.6, agent decode 39.4, 4K prompt 462.8, 16K prompt 546.6 tok/s; #8383 (2026-12-06) field report 0.2.28 on Vega 56/64 with TheRock ROCm 7.14 gfx900 wheels",
+        "GitHub search API repo:Niko1221/Strata gfx900: #4982 Vega 64 Qwen3.8-Flash-Next IQ1_M build notes (2026-11-02); #8332 gfx803 via gfx906 compat (2026-12-19)"
+      ],
+      "kind": "reported by others",
+      "confidence": 0.9,
+      "applies_to_gfx900": true,
+      "effect": "Confirms no competing gfx900 engine near the fork's two-MI25 speed; no code to harvest for Qwen4 on two 16 GB cards."
+    },
+    {
+      "claim": "Vega 20 (gfx906) work in the same window is ideas-only for gfx900: awidor/VegaRT (pushed 2026-12-19, Rust+HIP dual MI50) reports suspending drafts at >=4 active decoders saved 28-30% on 4-8 mixed streams, GPU sampling cuts dense logit transfers from 140 MiB to 1 MiB, and hipGraph replay gave no consistent end-to-end advantage; milkorder/qwen4-35b-prefer-mi50 (2026-12-18, single MI50) reports 1263 vs 1038 tok/s pp512 over llama.cpp and 76.3 tok/s decode at 82k tokens with a parallel radix top-k; sixvolts/llamacpp-gfx906-furnace (head 6546e4ab, Dec 17) tunes gfx906 llama.cpp; hermesbradgharrison/gfx906-hub tracks 19 gfx906 repos on Dec 19.",
+      "evidence": [
+        "Cloned awidor/VegaRT at 37baf28 (2026-12-19 10:04 +0100): OPTIMIZATIONS.md says eight slots share the KV pool; 'Count active decoders ... suspend drafts saved 28-30% for four to eight mixed streams'; 'dense transfers fell from 328 to 6 MiB' in the sampling trial; 'Graph replay, extra copy streams and cooperative launches had no consistent end-to-end advantage'",
+        "Cloned milkorder/qwen4-35b-prefer-mi50 at 409867a (2026-12-18 22:51 -0800): README '76.3 tok/s decode at 82,446 tokens ... 1,263 tok/s prefill on a 180 W Vega 20 card ... Parallel GPU radix top-k (k_topk_radix, 23 VGPRs, 0 extra VRAM)'",
+        "github.com/hermesbradgharrison/gfx906-hub README (updated 2026-12-19): 19 tracked gfx906 repos including sixvolts/llamacpp-gfx906-furnace head 6546e4ab (2026-12-17)"
+      ],
+      "kind": "reported by others",
+      "confidence": 0.9,
+      "applies_to_gfx900": false,
+      "effect": "No direct gfx900 port identified; multi-slot drafting suspension is outside the single-user score."
+    },
+    {
+      "claim": "llama.cpp GCN/Vulkan prompt-processing work since 2026-10-19: PR #34197 closed 2026-12-14 adds a Vulkan n-first quantized matmul for AMD GCN (Radeon Pro VII: pp512 +10.3% IQ4_NL, +14.9% Q8_0, +10.3% Q4_0; pp2048 +9.7 to +14.3%); PR #34721 open 2026-12-14 adds 2x rows for q8_0 dequant mat-vec on GCN when n>1 (+37 to +82% at n>=4 on RX 580, untested on Vega); PR #35143 open 2026-12-18 tunes HIP GCN MMVQ (MI50 Q8_0/IQ4_XS N=6-8 median latency -44.85%/-43.83%, Q2_K generation +5.25%); #33207 open Dec 16 (SWAR IQ2/IQ3 signs, RX 9070 XT), #33646 open Dec 15 (ROCm nightly CI for gfx900/gfx906/gfx90c), #34117 open Dec 15 (Qwen4 embedded MTP silently discarded before b13077, ~56% decode).",
+      "evidence": [
+        "GitHub search API llama.cpp gfx900/gfx906/MI25 updated:>2026-10-19 returned these issues/PRs with dates and states; PR #34197 body (fetched via search API): Radeon Pro VII RADV Mesa 27.0.0-devel, pp512 858.89->955.58 IQ4_NL, 779.09->894.93 Q8_0, 873.51->963.68 Q4_0, 1129.40->1141.14 Qwen2.5 7B Q4_0; pp2048 808.10->893.51, 737.29->842.50, 823.05->903.24, 1064.98->1073.12",
+        "PR #34721 body: RX 580 q8_0 mat-vec 37-82% faster at n>=4, 'Only tested on Polaris (RX 580, RADV). Other GCN GPUs (e.g. gfx906) may behave differently'",
+        "PR #35143 body: MI50 gfx906 ROCm 7.2.4, Q8_0 median latency -44.85%, IQ4_XS -43.83% at N=6-8, Q2_K generation +5.25%, IQ4_XS control -0.65%, no case regressed >3% in both runs",
+        "Issues #33646 2026-12-15 'CI: rocm: Add nightly rocm release for gfx900, gfx906, gfx90c'; #34117 2026-12-15 Qwen4 embedded MTP drafter discarded before b13077 ~56% decode gain; #33207 2026-12-16 SWAR IQ2/IQ3"
+      ],
+      "kind": "reported by others",
+      "confidence": 0.9,
+      "applies_to_gfx900": false,
+      "effect": "Confirms multi-column GCN matmul gains exist on other engines; no direct cherry-pick into the HIP fork, and fork already has G9_MV_WIDE/G9_ROW_* work."
+    },
+    {
+      "claim": "Upstream's four open PRs opened 2026-12-18 give no score gain for one Qwen4 user on two MI25: #40 Inkling concurrent decode (four chats 138.4 -> 153.5 tok/s, +11%), #43 parser accepts whitespace before </tool_call> (the same conditional peek exists in the fork's vendored third_party/llama.cpp/common/chat-auto-parser-generator.cpp:273-276, but the bench prompts use no tools), #44 opt-in G9_THINK_ROOM thinking limit (bench thinking is off), #45 Flint model. PR #38 was merged by hand into v2.1.3 (upstream-pin).",
+      "evidence": [
+        "GitHub API G0ldd1/ruby-gfx906 issues: #40 open 2026-12-18T02:59Z 'Speed up Inkling decode across concurrent chats on gfx906' (two chats +3.5%, four chats 138.4->153.5); #43 open 2026-12-18T21:05Z parser fix; #44 open 21:05Z G9_THINK_ROOM; #45 open 21:05Z Flint",
+        "PR #43 body: 'The parser's close lookahead ... wanted </tool_call> right after the last argument ... fix makes the lookahead always accept the space: p.peek(p.space() + p.literal(per_call_end))'; fork bf79ba3 third_party/llama.cpp/common/chat-auto-parser-generator.cpp:273-276 uses p.peek(p.space() + ...) only when arguments.tolerate_intertag_whitespace",
+        "PR #40 body: only gfx906 Inkling changes; PR #38 comment G0ldd1 2026-12-17T11:48Z 'This is in 2.1.3 ... Closing this as merged by hand ... commits are on main with new ids'",
+        "bench/prompts/bench.json: code/prose/edit are single user messages with no tools; forge/bench.py:83 chat() sets temperature 0, enable_thinking false"
+      ],
+      "kind": "read in source",
+      "confidence": 0.9,
+      "applies_to_gfx900": true,
+      "effect": "None of these affect the 7 score metrics; #43 is a safe 1-line quality fix but cannot pass the +0.5% A/B gate alone."
+    },
+    {
+      "claim": "Upstream issue #24 (known issues and plans, updated 2026-12-18T19:41Z) adds two-card caveats that matter for row-split serving but not the single-user score: a turn after a long chat reads 1.6-4.4% slower (10-45 ms) because the ~160 MB state copy goes to host RAM on two cards; with G9_RSPLIT and several slots a 200-token prompt sent 0.6 s into an 8,900-token read waited 3.8 s (0.6 s on layer split); and G9_MTP_BUDGET (already in upstream-pin/2.1.3) gives +8.9% with three writers at depth 4 (222.5 -> 242.2 tok/s), +3.5% staggered, while one writer and main+3 agents tie.",
+      "evidence": [
+        "GitHub API issue G0ldd1/ruby-gfx906#24 updated 2026-12-18T19:41:21Z; body sections 'Two cards: a turn after a long chat reads a little slower than it could' (about 160 MB state to host RAM, 1.6 to 4.4% slower, 10 to 45 ms a turn) and 'Two cards, row split: a short prompt waits for a long one to be read' (200-token prompt 0.6 s into 8,900-token read waited 3.8 s; 0.6 s layer split)",
+        "Issue #24 comment G0ldd1 2026-12-17T11:46:36Z: G9_MTP_BUDGET at depth 4, three writers 222.5 -> 242.2 tok/s (+8.9%), staggered +3.5%, one writer and main chat with three agents tie; upstream-pin docs/env.md has the G9_MTP_BUDGET row",
+        "Issue #24 body limits: 'Tensor split is refused on Qwen4', row split and G9_CARDS described as meant for two 32 GB cards"
+      ],
+      "kind": "reported by others",
+      "confidence": 0.95,
+      "applies_to_gfx900": true,
+      "effect": "Multi-slot/soak caveats for the release server; the score is single-user so no ticket."
+    },
+    {
+      "claim": "This rig's read-only host state at 09:04Z: both MI25s at stock 945 MHz mclk state 3, VBIOS 113-D0513300-C104, 15.984 GiB visible VRAM each, PCIe widths 8 (GPU0, bdf 0000:06:00.0) and 16 (GPU1, bdf 0000:09:00.0), power cap 150 W (max 260 W), vm.compaction_proactiveness=20, kernel 7.0.0-48, native ROCm from the therock-gfx900 tree. Model files: Qwen4-35B-A3B UD-Q4_K_XL two shards plus mtp-Qwen4-35B-A3B-1207-Q8_0.gguf.",
+      "evidence": [
+        "results/host.json:10-33 cards: bdf 0000:06:00.0 path_width 8 power_cap_w 150, bdf 0000:09:00.0 path_width 16 power_cap_w 150, vram_gib 15.984, vbios 113-D0513300-C104, power_cap_max_w 260",
+        "results/host.json runtime: native, rocm /home/user/therock-gfx900/lib/python3.12/site-packages/_rocm_sdk_devel; uname Linux 7.0.0-48-generic",
+        "Command output 09:04Z: cat /proc/sys/vm/compaction_proactiveness -> 20; cat /sys/class/drm/card0,card1/device/pp_dpm_mclk -> '3: 945Mhz *' on both; vbios_version 113-D0513300-C104 on both",
+        "run/models.json: main sha256 df7f699... (24719106144 bytes), main2 419b938... (11520258240 bytes), mtp da9dd83... (915170816 bytes)"
+      ],
+      "kind": "measured",
+      "confidence": 0.99,
+      "applies_to_gfx900": true,
+      "effect": "Baseline context: the rig has the kernel default compaction setting and stock clocks; no host defect to fix."
+    }
+  ],
+  "tickets": [
+    {
+      "id": "R04-MTP-UP",
+      "title": "Stage Qwen4 MTP prefill uploads under row split (port upstream c477177)",
+      "kind": "code",
+      "lane": "infra",
+      "exact": true,
+      "expected_gain_pct": 0.7,
+      "confidence": 0.3,
+      "cost": "S",
+      "files": [
+        "src/core/upload.h",
+        "src/models/qwen3.8-27b/qwen35.hip",
+        "src/models/qwen3.8-27b/qwen35.h"
+      ],
+      "why": "Fork pin bf79ba3:4272-4286 stages large MTP embedding uploads through pinned host buffers only when split_ (the layer split). Row split sets rs_ and split_=0, so under G9_RSPLIT every Qwen4 prefill chunk >24 tokens (and every lookup/verify pass up to NMAX=24) calls hipMemcpyAsync from pageable hrow_ (std::vector<float>) with 8 MiB at chunk 1024 (or 192 KiB at 24 rows, above ROCclr's 64 KiB auto-registration threshold). Upstream 2.1.3 fixed exactly this in c477177 (PR #38): 53 automatic HSA registrations -> zero with two slots, same 120.2 tok/s on a 170 W MI50. urani-dev reported on 2026-12-18 (PR #38 comment) that on two MI50 16 GB with Qwen4, kcompactd0 caused KFD queue stops of 0.4-0.6 s every 32.77 s (evicted_ms grew), costing 1.1-1.5% of decode time, removed by vm.compaction_proactiveness=0. This rig runs the same default compaction_proactiveness=20 and cannot set the sysctl (forge HOST_KEYS/hg9-root have no sysctl verb), so the code fix is the in-gate route. Arithmetic: if 1.2% of decode time is recovered, weighted score gain = decode weight 0.60 x 1.2% = +0.72%. Confidence is 0.3 because the stalls were measured on llama.cpp, not on this fork; the fix is a no-op on speed if no evictions occur, in which case close as no_gain.",
+      "how": "1) Copy upstream-pin's src/core/upload.h (git show upstream-pin:src/core/upload.h): upload_pageable() (32 KiB chunks then hipStreamSynchronize) and pin_upload_pair() (frees pin 0 if pin 1 fails). 2) Edit Qwen35::mtp_upload in src/models/qwen3.8-27b/qwen35.hip (bf79ba3 lines 4272-4286). Today: 'if (n <= NMAX || !split_) { hipMemcpyAsync(mtpe_.p, up_rows(rows,n), bytes, H2D, st_); return; }' followed by the pinned-pair ping-pong. split_ is the layer split (qwen35.h:374), rs_ is the row split (qwen35.h:208). Replace the early direct-copy decision with: direct copy only when (c_.qwen4 ? bytes <= (64u<<10) : (n <= NMAX || !split_)); bytes = (size_t)n * c_.n_embd * 4. For Qwen4 that keeps n<=8 (<=64 KiB, e.g. normal MTP depth 1-6 decode) on the old path and stages n>8, covering prefill chunks (n=1024 -> 8 MiB) and NMAX=24 lookup/verify rows (192 KiB); non-Qwen4 layer-split behavior is unchanged. 3) In the staging branch, allocate on first use with pin_upload_pair(mpin_, (size_t)std::max(NMAX, pm_) * c_.n_embd * 4) and create+record mpev_[0..1] on st_ (same as today's loop, but use pin_upload_pair so a failed pair leaves mpi_=-1 and calls upload_pageable(mtpe_.p, rows, bytes, st_); never retry allocation every chunk). size at E=2048, pm_=1024 is 8 MiB x2 = 16 MiB pinned host, 0 VRAM. 4) Keep the existing ping-pong: mpi_ ^= 1; hipEventSynchronize(mpev_[mpi_]); memcpy(mpin_[mpi_], rows, bytes); hipMemcpyAsync(mtpe_.p, mpin_[mpi_], bytes, H2D, st_); hipEventRecord(mpev_[mpi_], st_). up_rows(rows,n) returns rows during prefill (gq_<0), which is the pageable hrow_. 5) Mirror upstream-pin's c477177 rather than inventing: it stages Qwen4 uploads for row split too; check that row split's active device/mtpe_ (G9_RS_MTP=1 default splits the 1207 Q8_0 head experts) receives identical bytes by running hg9 exact with G9_RS_MTP unset and 0. No new env switch; behavior and bytes are unchanged. Traps: do not stage tiny n<=8 decode copies (event sync overhead); do not leak a half-allocated pair on OOM; record events before the first synchronize; do not copy docs/env.md from upstream-pin (fork pin is older in other places).",
+      "accept": "hg9 build OK; hg9 exact reports bit-exact (same greedy replies on all bench prompts, with G9_RS_MTP default and 0); gate A/B score >= +0.5% and no metric down more than 1%. Compare server logs before/after: G9_SLOW_MS lines naming 'driver stopping the GPU queues' should disappear and evicted_ms must not grow during a server run. If A/B is flat, close as no_gain and keep the finding.",
+      "risks": "The 1.1-1.5% decode loss was measured on llama.cpp HIP two-MI50, not on this fork; the fork sets HSA_USERPTR_FOR_PAGED_MEM=0 and may already avoid the catches, giving ~0 gain and a rejected gate. Staging lookup/verify uploads of 9-24 rows adds a host memcpy + event sync per two chunks (about 0.1-0.2 MB, tens of microseconds) and could perturb edit/decode slightly; if so keep staging only for prefill (n > NMAX and bytes > 64 KiB). Pinned memory grows 16 MiB (host RAM, node0 has ~43 GB free; no VRAM change). If row split's MTP head has two per-card mtpe_ buffers and only one is refreshed, text tests catch it.",
+      "source": "R04: upstream-pin c477177 (PR #38) vs fork pin bf79ba3 qwen35.hip:4272; PR #38 comment urani-dev 2026-12-18T23:23Z; upstream 0c45b76 docs; host compaction_proactiveness=20. Note: upstream c477177 is inside upstream-pin, so R03 may propose the same port; merge/dedupe.",
+      "priority": 55
+    },
+    {
+      "id": "R04-COMPACT",
+      "title": "Measure KFD evicted_ms and compaction pauses during a release-config run",
+      "kind": "measure",
+      "lane": "host",
+      "exact": true,
+      "expected_gain_pct": 0.0,
+      "confidence": 0.6,
+      "cost": "S",
+      "why": "The rig runs the kernel default vm.compaction_proactiveness=20 (host read 09:04Z). urani-dev reported on 2026-12-18 (PR #38 comment, now cited in upstream docs 0c45b76) that on two MI50 16 GB with Qwen4, kcompactd0 triggered AMDGPU queue stops of 0.4-0.6 s every 32.77 s, costing 1.1-1.5% of decode time, and that /sys/class/kfd/kfd/proc/<pid>/stats_*/evicted_ms grew at each pause. The fork's g9-server logs steps over G9_SLOW_MS=250 ms including 'driver stopping the GPU queues' (docs/env.md:153). If this happens here it distorts every A/B arm at the 0.5% acceptance bar and justifies the R04-MTP-UP staging fix; if evicted_ms stays 0 it rules the sysctl workaround out for this rig. The sysctl itself cannot be a host ticket (forge/engine.py:22 HOST_KEYS lacks sysctl, systemd/hg9-root has no sysctl verb).",
+      "how": "Run one release-config workload under hg9 (e.g. hg9 profile on trunk, or hg9 gpu with a script starting g9-server from hg9/config.json and sending a pp8192 prompt followed by >=1000 greedy decode tokens). Record `cat /proc/sys/vm/compaction_proactiveness` before and after; find the g9-server pid and sample `/sys/class/kfd/kfd/proc/<pid>/stats_*/evicted_ms` every 1 s during the run; capture the server stderr and grep for G9_SLOW_MS lines (default 250 ms; docs/env.md:153) naming 'driver stopping the GPU queues', page faults or n-gram table; compute median and max inter-token gap from the stream timestamps or the request timings. Also scan existing baseline/gate server logs under run/logs for G9_SLOW_MS lines before spending GPU time. Report compaction_proactiveness, duration/workload, evicted_ms delta, count/timestamps of G9_SLOW_MS lines, median and max token gap, and whether a pause at ~32 s period appears.",
+      "accept": "Report in results/ with the raw command lines and output: compaction_proactiveness value, workload and duration, evicted_ms before/after (and whether any growth), number of G9_SLOW_MS queue-stop lines, median and max inter-token gap, and a yes/no conclusion whether sysctl or the staging fix is worth a gate. No engine change.",
+      "risks": "Costs a few minutes of GPU lease; if the probe needs root-only sysfs (kfd stats are world-readable usually) report the block instead of widening privileges. Do not write /proc/sys/vm/compaction_proactiveness from an agent (root helper has no such verb; agents must not use other root paths).",
+      "source": "R04: PR #38 comment urani-dev 2026-12-18T23:23Z; upstream 0c45b76 docs/troubleshooting.md; host /proc/sys/vm/compaction_proactiveness=20; fork docs/env.md:153 G9_SLOW_MS.",
+      "priority": 45
+    }
+  ],
+  "open_questions": [
+    "Does this fork on this rig actually show KFD evicted_ms growth or 0.4-0.6 s decode gaps at the default compaction_proactiveness=20? R04-COMPACT answers it.",
+    "If compaction pauses exist, can the controller owner add a sysctl host key (vm.compaction_proactiveness=0) to forge/engine.py HOST_KEYS and systemd/hg9-root? Agents may not edit forge; expected gain if 1.2% decode recovered is about +0.72% score.",
+    "Does the baseline's fit line confirm ctx=196608 fits under G9_RSPLIT=0,1 G9_KV_HOST=1 with the checkpoint reserve (PR #5 author's max was 250880)?",
+    "In fork row split, which device(s) own mtpe_ when G9_RS_MTP=1, and does upstream c477177's single staging path cover both cards? Implementer should verify with hg9 exact at G9_RS_MTP=1 and 0.",
+    "G9_MTP_BUDGET (upstream 2.1.3, +8.9% with three writers at depth 4) is multi-slot only; does the campaign care for the released multi-session server even though the score is single-user? R03 covers the port.",
+    "Upstream's unreleased whole-prompt tokenization fix (discussion 41, 38 of 74 Claude Code requests rewound, 500-800 tokens reread) and G9_THINK_ROOM (#44) affect agent use, not the score; worth a later release-quality ticket?",
+    "Why do reported two-MI25 numbers range from 98.4 tok/s (Wave 7, 170 W, ReBAR off, built-in KV) to 201 tok/s (UD-Q4 host KV separate head) and 127-170+ in the fork README? Baseline on this 150 W x8/x16 rig will set the true reference.",
+    "Will any GCN/Vulkan kernel change from llama.cpp PRs #34197/#34721/#35143 find its way into the fork's HIP kernels, or is the fork's mv9/v4 path already ahead on wave64?"
+  ]
+}

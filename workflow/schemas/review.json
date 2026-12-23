@@ -1,0 +1,35 @@
+{
+ "type": "object",
+ "required": ["reviewer", "verdict", "findings", "ticket_votes", "new_tickets"],
+ "properties": {
+  "reviewer": {"type": "string"},
+  "verdict": {"type": "string", "minLength": 60, "maxLength": 3000},
+  "findings": {
+   "type": "array", "minItems": 3, "maxItems": 40,
+   "items": {
+    "type": "object", "required": ["severity", "where", "problem", "fix", "evidence"],
+    "properties": {
+     "severity": {"type": "string", "enum": ["blocker", "major", "minor"]},
+     "where": {"type": "string", "maxLength": 200},
+     "problem": {"type": "string", "minLength": 20, "maxLength": 1500},
+     "fix": {"type": "string", "minLength": 10, "maxLength": 1500},
+     "evidence": {"type": "string", "minLength": 6, "maxLength": 900}
+    }
+   }
+  },
+  "ticket_votes": {
+   "type": "array", "maxItems": 80,
+   "items": {
+    "type": "object", "required": ["id", "priority", "gain_pct", "confidence", "note"],
+    "properties": {
+     "id": {"type": "string", "maxLength": 40},
+     "priority": {"type": "integer", "minimum": 0, "maximum": 100},
+     "gain_pct": {"type": "number"},
+     "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+     "note": {"type": "string", "maxLength": 1200}
+    }
+   }
+  },
+  "new_tickets": {"type": "array", "maxItems": 10, "items": {"$ticket": true}}
+ }
+}

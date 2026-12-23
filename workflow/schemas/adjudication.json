@@ -1,0 +1,24 @@
+{
+ "type": "object",
+ "required": ["summary", "decisions", "backlog"],
+ "properties": {
+  "summary": {"type": "string", "minLength": 100, "maxLength": 5000},
+  "decisions": {
+   "type": "array", "minItems": 5, "maxItems": 300,
+   "items": {
+    "type": "object", "required": ["title", "decision", "because", "overrules"],
+    "properties": {
+     "title": {"type": "string", "minLength": 6, "maxLength": 160},
+     "decision": {"type": "string", "minLength": 20, "maxLength": 1800},
+     "because": {"type": "string", "minLength": 20, "maxLength": 1800},
+     "overrules": {"type": "string", "maxLength": 900}
+    }
+   }
+  },
+  "backlog": {"type": "array", "minItems": 10, "maxItems": 300, "items": {
+    "type": "object", "required": ["id", "priority"],
+    "properties": {"id": {"type": "string", "maxLength": 40}, "priority": {"type": "integer", "minimum": 0, "maximum": 100}, "keep": {"type": "boolean"}, "note": {"type": "string", "maxLength": 1500}}
+  }},
+  "new_tickets": {"type": "array", "maxItems": 40, "items": {"$ticket": true}}
+ }
+}

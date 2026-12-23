@@ -1,0 +1,28 @@
+04:00.0 PCI bridge: Advanced Micro Devices, Inc. [AMD] Vega 10 PCIe Bridge (prog-if 00 [Normal decode])
+	Physical Slot: 15
+		LnkCap:	Port #2, Speed 8GT/s, Width x16, ASPM L1, Exit Latency L1 <64us
+		LnkSta:	Speed 8GT/s, Width x8 (downgraded)
+		UESta:	DLP- SDES- TLP- FCP- CmpltTO- CmpltAbrt- UnxCmplt- RxOF- MalfTLP-
+		CESta:	RxErr- BadTLP- BadDLLP- Rollover- Timeout- AdvNonFatalErr+ CorrIntErr- HeaderOF-
+		LaneErrStat: 0
+07:00.0 PCI bridge: Advanced Micro Devices, Inc. [AMD] Vega 10 PCIe Bridge (prog-if 00 [Normal decode])
+	Physical Slot: 1
+		LnkCap:	Port #0, Speed 8GT/s, Width x16, ASPM L1, Exit Latency L1 <64us
+		LnkSta:	Speed 8GT/s, Width x1 (downgraded)
+		UESta:	DLP- SDES- TLP- FCP- CmpltTO- CmpltAbrt- UnxCmplt- RxOF- MalfTLP-
+		CESta:	RxErr- BadTLP- BadDLLP- Rollover- Timeout- AdvNonFatalErr+ CorrIntErr- HeaderOF-
+		LaneErrStat: LaneErr at lane: 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
+00:03.0 PCI bridge: Intel Corporation Xeon E7 v3/Xeon E5 v3/Core i7 PCI Express Root Port 3 (rev 02) (prog-if 00 [Normal decode])
+		LnkCap:	Port #7, Speed 8GT/s, Width x16, ASPM not supported
+		LnkSta:	Speed 8GT/s, Width x1
+			Slot #1, PowerLimit 0W; Interlock- NoCompl-
+		UESta:	DLP- SDES- TLP- FCP- CmpltTO- CmpltAbrt- UnxCmplt- RxOF- MalfTLP-
+		CESta:	RxErr- BadTLP- BadDLLP- Rollover- Timeout- AdvNonFatalErr- CorrIntErr- HeaderOF-
+		LaneErrStat: 0
+00:02.2 PCI bridge: Intel Corporation Xeon E7 v3/Xeon E5 v3/Core i7 PCI Express Root Port 2 (rev 02) (prog-if 00 [Normal decode])
+		LnkCap:	Port #5, Speed 8GT/s, Width x8, ASPM not supported
+		LnkSta:	Speed 8GT/s, Width x8
+			Slot #15, PowerLimit 0W; Interlock- NoCompl-
+		UESta:	DLP- SDES- TLP- FCP- CmpltTO- CmpltAbrt- UnxCmplt- RxOF- MalfTLP-
+		CESta:	RxErr- BadTLP- BadDLLP- Rollover- Timeout- AdvNonFatalErr- CorrIntErr- HeaderOF-
+		LaneErrStat: 0

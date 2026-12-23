@@ -1,0 +1,701 @@
+{
+ "note": "Seed backlog, v1. Scouts, reviewers and the orchestrator add to it; the reviewers rank it. `early`: starts before the review ends, because it needs no design decision. Gains are guesses until the gate measures them.",
+ "tickets": [
+  {
+   "id": "CFG-01",
+   "title": "Home card on the x16 slot (G9_RSPLIT=1,0)",
+   "kind": "config",
+   "lane": "decode",
+   "exact": false,
+   "expected_gain_pct": 1.5,
+   "confidence": 0.4,
+   "cost": "S",
+   "why": "Rank 0 carries the asymmetric work (host KV, the MTP head). GPU0 sits on an x8 link with half the bandwidth of GPU1, so rank 0 may belong on GPU1.",
+   "how": "The controller writes the setting into hg9/config.json and runs the gate; no code and no agent.",
+   "accept": "The gate's own A/B: at least +0.5 % on the score, no metric down more than 1 %.",
+   "risks": "None beyond a wasted half hour of GPU time.",
+   "priority": 92,
+   "config_patch": {
+    "env": {
+     "G9_RSPLIT": "1,0"
+    }
+   }
+  },
+  {
+   "id": "CFG-02",
+   "title": "Copy engine for exchanges from 32 KiB (G9_RS_DMA=32)",
+   "kind": "config",
+   "lane": "decode",
+   "exact": true,
+   "expected_gain_pct": 0.8,
+   "confidence": 0.3,
+   "cost": "S",
+   "why": "Measured here: with the copy engine GPU1 moves 13.5 GB/s from the host, with kernels 6.5. The default hands over at 128 KiB.",
+   "how": "The controller writes the setting into hg9/config.json and runs the gate; no code and no agent.",
+   "accept": "The gate's own A/B: at least +0.5 % on the score, no metric down more than 1 %.",
+   "risks": "None beyond a wasted half hour of GPU time.",
+   "priority": 80,
+   "config_patch": {
+    "env": {
+     "G9_RS_DMA": "32"
+    }
+   }
+  },
+  {
+   "id": "CFG-03",
+   "title": "Copy engine for exchanges from 512 KiB only (G9_RS_DMA=512)",
+   "kind": "config",
+   "lane": "decode",
+   "exact": true,
+   "expected_gain_pct": 0.5,
+   "confidence": 0.2,
+   "cost": "S",
+   "why": "The other direction of CFG-02: the copy engine has a start-up cost, and the x8 card gains less from it.",
+   "how": "The controller writes the setting into hg9/config.json and runs the gate; no code and no agent.",
+   "accept": "The gate's own A/B: at least +0.5 % on the score, no metric down more than 1 %.",
+   "risks": "None beyond a wasted half hour of GPU time.",
+   "priority": 60,
+   "config_patch": {
+    "env": {
+     "G9_RS_DMA": "512"
+    }
+   }
+  },
+  {
+   "id": "CFG-04",
+   "title": "Cross-card sum in blocks of 128 floats (G9_TS_G=128)",
+   "kind": "config",
+   "lane": "decode",
+   "exact": true,
+   "expected_gain_pct": 0.6,
+   "confidence": 0.25,
+   "cost": "S",
+   "why": "Going from 2048 to 256 floats a block gave +1.7 % on the author's x16 machine, because PCIe round trips ran in parallel. On an x8 link the best block may be another.",
+   "how": "The controller writes the setting into hg9/config.json and runs the gate; no code and no agent.",
+   "accept": "The gate's own A/B: at least +0.5 % on the score, no metric down more than 1 %.",
+   "risks": "None beyond a wasted half hour of GPU time.",
+   "priority": 70,
+   "config_patch": {
+    "env": {
+     "G9_TS_G": "128"
+    }
+   }
+  },
+  {
+   "id": "CFG-05",
+   "title": "Cross-card sum in blocks of 512 floats (G9_TS_G=512)",
+   "kind": "config",
+   "lane": "decode",
+   "exact": true,
+   "expected_gain_pct": 0.4,
+   "confidence": 0.2,
+   "cost": "S",
+   "why": "The other direction of CFG-04: fewer blocks, fewer flags.",
+   "how": "The controller writes the setting into hg9/config.json and runs the gate; no code and no agent.",
+   "accept": "The gate's own A/B: at least +0.5 % on the score, no metric down more than 1 %.",
+   "risks": "None beyond a wasted half hour of GPU time.",
+   "priority": 55,
+   "config_patch": {
+    "env": {
+     "G9_TS_G": "512"
+    }
+   }
+  },
+  {
+   "id": "CFG-06",
+   "title": "Prefill chunks of 2048 tokens (G9_PCHUNK=2048)",
+   "kind": "config",
+   "lane": "decode",
+   "exact": false,
+   "expected_gain_pct": 4.0,
+   "confidence": 0.35,
+   "cost": "S",
+   "why": "Each chunk pays the launches, the exchange latencies and the host round trips once. Twice the chunk halves them for prompts over 1,024 tokens.",
+   "how": "The controller writes the setting into hg9/config.json and runs the gate; no code and no agent.",
+   "accept": "The gate's own A/B: at least +0.5 % on the score, no metric down more than 1 %.",
+   "risks": "More VRAM for chunk buffers: the server may refuse to load with the 196K context. The gate then rejects it.",
+   "priority": 88,
+   "config_patch": {
+    "env": {
+     "G9_PCHUNK": "2048"
+    }
+   }
+  },
+  {
+   "id": "CFG-07",
+   "title": "Busy-wait on completion signals (HSA_ENABLE_INTERRUPT=0)",
+   "kind": "config",
+   "lane": "decode",
+   "exact": true,
+   "expected_gain_pct": 1.0,
+   "confidence": 0.35,
+   "cost": "S",
+   "why": "Every round ends with a host wait. Polling a signal instead of sleeping on an interrupt saves tens of microseconds a wait, at the price of a busy core, and this server has cores to spare.",
+   "how": "The controller writes the setting into hg9/config.json and runs the gate; no code and no agent.",
+   "accept": "The gate's own A/B: at least +0.5 % on the score, no metric down more than 1 %.",
+   "risks": "None beyond a wasted half hour of GPU time.",
+   "priority": 85,
+   "config_patch": {
+    "env": {
+     "HSA_ENABLE_INTERRUPT": "0"
+    }
+   }
+  },
+  {
+   "id": "CFG-08",
+   "title": "Kernel arguments in device memory (HIP_FORCE_DEV_KERNARG=1)",
+   "kind": "config",
+   "lane": "decode",
+   "exact": true,
+   "expected_gain_pct": 1.5,
+   "confidence": 0.35,
+   "cost": "S",
+   "why": "About 390 launches a token with about 1.5 us between them, 0.6 of 8.9 ms. Arguments in VRAM spare each kernel a read over PCIe, and the x8 card most.",
+   "how": "The controller writes the setting into hg9/config.json and runs the gate; no code and no agent.",
+   "accept": "The gate's own A/B: at least +0.5 % on the score, no metric down more than 1 %.",
+   "risks": "Needs the 16 GB BAR. If the runtime ignores the variable, nothing changes and the ticket is rejected as no gain.",
+   "priority": 87,
+   "config_patch": {
+    "env": {
+     "HIP_FORCE_DEV_KERNARG": "1"
+    }
+   }
+  },
+  {
+   "id": "CFG-09",
+   "title": "Draft on below a joint chance of 0.5 (G9_MTP_PMIN=0.4)",
+   "kind": "config",
+   "lane": "decode",
+   "exact": true,
+   "expected_gain_pct": 0.7,
+   "confidence": 0.25,
+   "cost": "S",
+   "why": "The stop rule was tuned on cards with x16 links and 250 W. Where a check costs more next to a draft step, drafting longer pays.",
+   "how": "The controller writes the setting into hg9/config.json and runs the gate; no code and no agent.",
+   "accept": "The gate's own A/B: at least +0.5 % on the score, no metric down more than 1 %.",
+   "risks": "None beyond a wasted half hour of GPU time.",
+   "priority": 62,
+   "config_patch": {
+    "env": {
+     "G9_MTP_PMIN": "0.4"
+    }
+   }
+  },
+  {
+   "id": "CFG-10",
+   "title": "Stop drafting earlier (G9_MTP_PMIN=0.6)",
+   "kind": "config",
+   "lane": "decode",
+   "exact": true,
+   "expected_gain_pct": 0.5,
+   "confidence": 0.2,
+   "cost": "S",
+   "why": "The other direction of CFG-09.",
+   "how": "The controller writes the setting into hg9/config.json and runs the gate; no code and no agent.",
+   "accept": "The gate's own A/B: at least +0.5 % on the score, no metric down more than 1 %.",
+   "risks": "None beyond a wasted half hour of GPU time.",
+   "priority": 50,
+   "config_patch": {
+    "env": {
+     "G9_MTP_PMIN": "0.6"
+    }
+   }
+  },
+  {
+   "id": "CFG-11",
+   "title": "Draft head over 65,536 tokens (G9_SPEC_VOCAB=65536)",
+   "kind": "config",
+   "lane": "decode",
+   "exact": true,
+   "expected_gain_pct": 0.5,
+   "confidence": 0.3,
+   "cost": "S",
+   "why": "A draft step reads half the output head of the reduced vocabulary. On one card 65,536 and 98,304 were level; a capped card may prefer the smaller one.",
+   "how": "The controller writes the setting into hg9/config.json and runs the gate; no code and no agent.",
+   "accept": "The gate's own A/B: at least +0.5 % on the score, no metric down more than 1 %.",
+   "risks": "None beyond a wasted half hour of GPU time.",
+   "priority": 52,
+   "config_patch": {
+    "env": {
+     "G9_SPEC_VOCAB": "65536"
+    }
+   }
+  },
+  {
+   "id": "CFG-12",
+   "title": "Output head in two blocks a row group from 5 columns (G9_LM9_P2=5)",
+   "kind": "config",
+   "lane": "decode",
+   "exact": true,
+   "expected_gain_pct": 0.4,
+   "confidence": 0.25,
+   "cost": "S",
+   "why": "The default switches at 9 columns. MTP checks are 3 to 7 columns wide.",
+   "how": "The controller writes the setting into hg9/config.json and runs the gate; no code and no agent.",
+   "accept": "The gate's own A/B: at least +0.5 % on the score, no metric down more than 1 %.",
+   "risks": "None beyond a wasted half hour of GPU time.",
+   "priority": 48,
+   "config_patch": {
+    "env": {
+     "G9_LM9_P2": "5"
+    }
+   }
+  },
+  {
+   "id": "HOST-01",
+   "title": "CPU governor performance",
+   "kind": "host",
+   "lane": "host",
+   "exact": true,
+   "expected_gain_pct": 1.5,
+   "confidence": 0.5,
+   "cost": "S",
+   "why": "A decode token is about 390 launches from the host. A core that clocks down between them adds microseconds to each.",
+   "how": "The controller applies the setting through the root helper to the candidate's runs only, and keeps it if the gate accepts it. `hg9-root restore` brings the old value back.",
+   "accept": "The gate's own A/B: at least +0.5 % on the score, no metric down more than 1 %.",
+   "risks": "More idle power. Restored when the campaign's root helper is removed.",
+   "priority": 90,
+   "config_patch": {
+    "governor": "performance"
+   }
+  },
+  {
+   "id": "HOST-02",
+   "title": "PCIe link power management off (aspm performance)",
+   "kind": "host",
+   "lane": "host",
+   "exact": true,
+   "expected_gain_pct": 1.0,
+   "confidence": 0.35,
+   "cost": "S",
+   "why": "The exchanges are latency-bound: every wake-up of a sleeping link costs microseconds. MI-Scream recommends pcie_aspm=off.",
+   "how": "The controller applies the setting through the root helper to the candidate's runs only, and keeps it if the gate accepts it. `hg9-root restore` brings the old value back.",
+   "accept": "The gate's own A/B: at least +0.5 % on the score, no metric down more than 1 %.",
+   "risks": "More idle power. Restored when the campaign's root helper is removed.",
+   "priority": 82,
+   "config_patch": {
+    "aspm": "performance"
+   }
+  },
+  {
+   "id": "HOST-03",
+   "title": "Transparent huge pages always",
+   "kind": "host",
+   "lane": "host",
+   "exact": true,
+   "expected_gain_pct": 0.5,
+   "confidence": 0.25,
+   "cost": "S",
+   "why": "Host KV, the per-layer embeddings and the exchange buffers live in pinned host memory; larger pages mean fewer translations for the card.",
+   "how": "The controller applies the setting through the root helper to the candidate's runs only, and keeps it if the gate accepts it. `hg9-root restore` brings the old value back.",
+   "accept": "The gate's own A/B: at least +0.5 % on the score, no metric down more than 1 %.",
+   "risks": "Memory of other programs can grow a little. Restored when the campaign's root helper is removed.",
+   "priority": 58,
+   "config_patch": {
+    "thp": "always"
+   }
+  },
+  {
+   "id": "HOST-04",
+   "title": "Highest performance level while serving (perf high)",
+   "kind": "host",
+   "lane": "host",
+   "exact": true,
+   "expected_gain_pct": 0.8,
+   "confidence": 0.25,
+   "cost": "S",
+   "why": "Short kernels with gaps between them can keep the clock governor low. Under a power cap this can also cost prefill, so the gate has to say.",
+   "how": "The controller applies the setting through the root helper to the candidate's runs only, and keeps it if the gate accepts it. `hg9-root restore` brings the old value back.",
+   "accept": "The gate's own A/B: at least +0.5 % on the score, no metric down more than 1 %.",
+   "risks": "More idle power. Restored when the campaign's root helper is removed.",
+   "priority": 56,
+   "config_patch": {
+    "perf": "high"
+   }
+  },
+  {
+   "id": "DEC-01",
+   "title": "Both host threads spin between exchanges (port of G9_RS_BAL)",
+   "kind": "code",
+   "lane": "decode",
+   "exact": true,
+   "expected_gain_pct": 1.0,
+   "confidence": 0.5,
+   "cost": "S",
+   "why": "Upstream a1c5286 found both cards' kernels equally long (within 0.2 %) and the imbalance in the host's launch gaps, most often on the worker thread, which yielded while it waited.",
+   "how": "Read `git show a1c5286` in the engine repository (branch upstream-pin). Find the fork's worker-thread wait in qwen4_rsplit.inc / tsplit.inc and make it spin with `_mm_pause()`, with a switch G9_RS_BAL (default on). Pin the two host threads to different physical cores of NUMA node 0 if they are not pinned. Document the switch in docs/env.md.",
+   "accept": "The gate's own A/B: at least +0.5 % on the score, no metric down more than 1 %. Same greedy text.",
+   "risks": "A spinning thread on a core the other thread shares (SMT sibling) makes it worse: check the pinning.",
+   "priority": 89,
+   "early": true,
+   "files": [
+    "src/models/qwen4-35b-a3b/qwen4_rsplit.inc",
+    "src/models/qwen3.8-27b/tsplit.inc"
+   ]
+  },
+  {
+   "id": "DEC-02",
+   "title": "k_ffn under 32 KB of code, with no reload inside the weight stream",
+   "kind": "code",
+   "lane": "decode",
+   "exact": true,
+   "expected_gain_pct": 3.0,
+   "confidence": 0.45,
+   "cost": "M",
+   "why": "The FFN is 2.47 of 8.94 ms in plain decode and 5.66 of 14.37 ms at 5 columns. Compiled with clang 17 (not this rig's compiler) the largest k_ffn variant has about 36.7 KB of code, more than the 32 KB instruction cache. Upstream's k_ffn5 (f245ef0) gained +4.5 % plain and +3 to 4 % with MTP by moving row bases into SGPRs and unrolling less.",
+   "how": "1. `hg9 kstats` and `hg9 profile parts` on trunk; note VGPRs, spills, scratch and code size of every rs::k_ffn and k_ffm variant in use. 2. Read `git show upstream-pin:src/models/qwen4-35b-a3b/rs_ffn5.inc`. Do not copy it: the fork's k_ffn is newer (G9_RS_FFN_COL, G9_RS_ORD, G9_RS_SHH) and uses the emulated dot product. 3. Take the technique: `__builtin_amdgcn_readfirstlane` on the wave index and on each item's expert id where all lanes agree, so that row bases become scalar; unroll by 2 instead of 4; roll the column loop. 4. After each step compare `hg9 kstats` and `hg9 quick decode`. Keep the order of every floating-point operation.",
+   "accept": "The gate's own A/B: at least +0.5 % on the score, no metric down more than 1 %. `hg9 exact` passes at every width.",
+   "risks": "readfirstlane on a value that differs between lanes is silently wrong: prove each one from the code.",
+   "priority": 95,
+   "early": true,
+   "files": [
+    "src/models/qwen4-35b-a3b/qwen4_rsplit.inc"
+   ]
+  },
+  {
+   "id": "DEC-03",
+   "title": "One-column GDN head over all 64 compute units",
+   "kind": "code",
+   "lane": "decode",
+   "exact": true,
+   "expected_gain_pct": 2.5,
+   "confidence": 0.45,
+   "cost": "M",
+   "why": "For one column the GDN head runs as one block of 512 threads a head: 16 blocks a card on 64 compute units, each streaming its head's whole 128 x 128 state through one unit. GDN is the largest part of a plain token (about 2.5 of 8.94 ms, estimated). Upstream's k_rsg_head cut each head's 128 state columns over 4 blocks and gained 2 % on MI50.",
+   "how": "Read `git show upstream-pin:src/models/qwen4-35b-a3b/rs_gdn.inc` (k_rsg_head) with commits 9f2f84d and 53c6d11. Write the same split for the fork's one-column path in layer_gdn (src/models/qwen3.8-27b/qwen35.hip). Leave the join inside the kernel out: with G9_RS_KO=1 the partial outputs are summed after ssm_out. Keep the decode command graph working (per-step conv offsets go through the graph's parameters). Merge barriers where the values allow. Switch: G9_RS_GDN, default on when it wins.",
+   "accept": "The gate's own A/B: at least +0.5 % on the score, no metric down more than 1 %. `hg9 exact` passes.",
+   "risks": "The l2 norm and the gate are sums in a fixed order: the split must not change it.",
+   "priority": 93,
+   "early": true,
+   "files": [
+    "src/models/qwen3.8-27b/qwen35.hip",
+    "src/models/qwen3.8-27b/qwen35.h"
+   ]
+  },
+  {
+   "id": "DEC-04",
+   "title": "Exchange halves and flags straight into the peer card's memory",
+   "kind": "code",
+   "lane": "decode",
+   "exact": true,
+   "expected_gain_pct": 1.5,
+   "confidence": 0.4,
+   "cost": "M",
+   "why": "Exchanges go through uncached host memory: one side writes over PCIe and the other polls over PCIe. Upstream's G9_RS_P2P (95af337) puts rank B's buffers and flags into card A's VRAM, so A polls locally: +0.6 % plain, +1.3 % with MTP. HELIOS measured 3.0 to 3.2 GB/s between these cards, so peer access works here.",
+   "how": "Read `git show upstream-pin:src/models/qwen3.8-27b/rs_p2p.inc` and commit 95af337; port it to the fork's TsComm (tsplit.inc). Only pointers change. Test `hipDeviceCanAccessPeer` both ways and fall back with one log line. Try both directions: which card hosts the buffers matters because GPU0 is on x8. Keep bulk prefill exchanges on the host path: card to card is only 3 GB/s.",
+   "accept": "The gate's own A/B: at least +0.5 % on the score, no metric down more than 1 %. `hg9 exact` passes; ten server restarts without a hang.",
+   "risks": "A lost or reordered flag write hangs both cards. Keep a timeout in the poll loop that reports and falls back.",
+   "priority": 84,
+   "early": true,
+   "files": [
+    "src/models/qwen3.8-27b/tsplit.inc",
+    "src/models/qwen4-35b-a3b/qwen4_rsplit.inc"
+   ]
+  },
+  {
+   "id": "PF-01",
+   "title": "Prompt attention reads keys a cache line at a time (seed/pf-att)",
+   "kind": "code",
+   "lane": "prefill",
+   "exact": true,
+   "expected_gain_pct": 1.0,
+   "confidence": 0.5,
+   "cost": "S",
+   "why": "Upstream ac293c6: k_qs_e2 reads a key row 64 bytes at a time and k_qs_v2 handles two dimensions a lane with the next entry already in flight; same sums in the same order.",
+   "how": "Your branch starts from seed/pf-att: the upstream commit applied to the fork. It compiles for gfx900 (clang 17, no spills: 97 and 69 VGPRs) and has never run. Build it, run `hg9 exact` and `hg9 quick prefill`, fix what breaks, check the switch G9_PF_ATT and its line in docs/env.md.",
+   "accept": "The gate's own A/B: at least +0.5 % on the score, no metric down more than 1 %. `hg9 exact` passes.",
+   "risks": "The gain was measured upstream on cards with twice the cache-line throughput a clock.",
+   "priority": 86,
+   "early": true,
+   "seed_branch": "seed/pf-att",
+   "files": [
+    "src/models/qwen4-35b-a3b/qwen4_qsread.inc"
+   ]
+  },
+  {
+   "id": "PF-02",
+   "title": "Where a prompt chunk's time goes, against what the hardware can do",
+   "kind": "measure",
+   "lane": "prefill",
+   "exact": true,
+   "expected_gain_pct": 0,
+   "confidence": 0.9,
+   "cost": "S",
+   "why": "Prefill is the widest gap on this rig: the fork reports about 1,900 tok/s at 250 W, the FP16 ceiling is about 5,480. Nobody has a breakdown for this rig, where one card hangs on x8 and both are capped.",
+   "how": "Use `hg9 profile prefill`, `results/profile/PROFILE.md` and the source. For pp2048 give a table: each kernel (or rocBLAS call) with calls, total ms, FLOPs, achieved TFLOP/s against 16.41, bytes read and GB/s; each exchange with bytes, ms and GB/s; idle time of each card between kernels. Then rank the three largest losses and write at most four follow-up tickets with a number each.",
+   "accept": "The table accounts for at least 90 % of the wall time of a 2,048-token prefill on each card.",
+   "risks": "rocprofv3 slows launches a little; compare the sum with an untraced run.",
+   "priority": 94,
+   "early": true
+  },
+  {
+   "id": "DEC-05",
+   "title": "Hyper-connection mixers without spills",
+   "kind": "code",
+   "lane": "decode",
+   "exact": true,
+   "expected_gain_pct": 2.5,
+   "confidence": 0.45,
+   "cost": "M",
+   "why": "81 mixer calls a token, about 1.8 of 8.94 ms (estimated). MI-Scream's mixer went from 111 to 62 us when it stopped spilling at 320 threads a block. Compiled with clang 17 (not this rig's compiler), k_q4_hcdown_p<1,2> spills 140 VGPRs.",
+   "how": "Find which mixer kernels run at 1, 2, 3, 5 and 8 columns (`hg9 profile decode`, qwen4_mixn.inc). For each: VGPRs, spills, code size and GB/s against 398. Fit it into its registers: fewer threads a block (320), activations loaded before weights, scalar bases, a rolled column loop. Same order of sums.",
+   "accept": "The gate's own A/B: at least +0.5 % on the score, no metric down more than 1 %. `hg9 exact` passes.",
+   "risks": "Upstream's G9_RS_HC and G9_RS_HC_FN (splitting the mixers over the cards) were slower: do not split, fit.",
+   "priority": 90,
+   "files": [
+    "src/models/qwen4-35b-a3b/qwen4_mixn.inc"
+   ]
+  },
+  {
+   "id": "QNT-01",
+   "title": "Mixer weights in 12 or 8 bits, converted when the model loads",
+   "kind": "code",
+   "lane": "quant",
+   "exact": false,
+   "expected_gain_pct": 5.0,
+   "confidence": 0.4,
+   "cost": "M",
+   "why": "Both cards read every mixer weight on every pass: 0.364 GB a token, about 0.9 ms a card at the pure-read rate. They are stored as floats. ninfer-all stores them in 12 bits without loss in its model, or in 8 bits.",
+   "how": "1. Read the mixers' value range and type from the GGUF. 2. Try a lossless or near-lossless form first (shared exponent a row and 11-bit mantissas, or BF16 where no bit is lost), then Q8_0 blocks with the fork's mv9 kernel family. 3. Convert at load time, keep the GGUF as it is. Switch G9_HC_FMT. 4. Report the bytes a pass before and after and the KLD.",
+   "accept": "The gate, with its KLD limits (exact=false). If the lossless form wins, `hg9 exact` passes too.",
+   "risks": "The mixers steer four residual streams: errors add up over 81 calls. Watch the KLD first.",
+   "priority": 91,
+   "files": [
+    "src/models/qwen4-35b-a3b/qwen4_mixn.inc",
+    "src/models/qwen4-35b-a3b/qwen4_rsplit.inc"
+   ]
+  },
+  {
+   "id": "DEC-06",
+   "title": "Attention checks of 2 to 5 columns without spills",
+   "kind": "code",
+   "lane": "decode",
+   "exact": true,
+   "expected_gain_pct": 1.2,
+   "confidence": 0.4,
+   "cost": "M",
+   "why": "Compiled with clang 17 (not this rig's compiler), k_attn_split2<6,false,1,3> spills 401 VGPRs, <...,2> 189 and <...,5> 66 with 38.5 KB of code; k_qsa_score_b<4> spills 208. MTP checks are exactly these widths.",
+   "how": "Confirm with `hg9 kstats` (ROCm 6.3.4 may differ from clang 17). Cut live registers: keep per-column state in LDS, process heads or dimensions in two halves, roll the column loop, move bases to SGPRs. One kernel at a time, `hg9 quick decode` after each.",
+   "accept": "The gate's own A/B: at least +0.5 % on the score, no metric down more than 1 %. `hg9 exact` passes.",
+   "risks": "LDS use is already 20 to 50 KB a block in these kernels.",
+   "priority": 83,
+   "files": [
+    "src/models/qwen3.8-27b/qwen35.hip",
+    "src/models/qwen4-35b-a3b/qwen4_qsa.inc"
+   ]
+  },
+  {
+   "id": "DEC-07",
+   "title": "Fewer launches a pass",
+   "kind": "code",
+   "lane": "decode",
+   "exact": true,
+   "expected_gain_pct": 2.0,
+   "confidence": 0.35,
+   "cost": "L",
+   "why": "A plain token is about 390 launches with about 1.5 us between them: 0.6 ms in which neither card computes. Small neighbours (norms, the conv step, gate and commit kernels) can share a launch.",
+   "how": "From `hg9 profile decode` list kernels under 12 us with their neighbours. Fuse pairs that run back to back on the same data and have no exchange between them; a barrier inside a kernel is cheaper than a launch. Keep the command graph's shape (docs/dev/decode-graphs.md) and test with G9_GRAPH_CHECK=1.",
+   "accept": "The gate's own A/B: at least +0.5 % on the score, no metric down more than 1 %. `hg9 exact` passes; the launch count a pass goes down and is stated.",
+   "risks": "A fused kernel can outgrow the instruction cache: check `hg9 kstats`.",
+   "priority": 76,
+   "files": [
+    "src/models/qwen4-35b-a3b/qwen4_dec.inc",
+    "src/models/qwen4-35b-a3b/qwen4_graph.inc"
+   ]
+  },
+  {
+   "id": "DEC-08",
+   "title": "Fused GDN draft check (technique of k_rsg_ver2)",
+   "kind": "code",
+   "lane": "spec",
+   "exact": true,
+   "expected_gain_pct": 1.5,
+   "confidence": 0.35,
+   "cost": "M",
+   "why": "From 2 columns the GDN head runs as three launches over many blocks. Upstream's k_rsg_ver2 folds the first into the second: MTP prose +1.7 % on MI50.",
+   "how": "After DEC-03. Read b9953d8 and 9271139 (upstream-pin). Port for the row split only: on one card upstream's version gave columns that differ from decode(). Verify at widths 2 to 8 with `hg9 exact`.",
+   "accept": "The gate's own A/B: at least +0.5 % on the score, no metric down more than 1 %. `hg9 exact` passes at every width.",
+   "risks": "Upstream got this wrong once on one card; keep the old path there.",
+   "priority": 74,
+   "depends": [
+    "DEC-03"
+   ],
+   "files": [
+    "src/models/qwen3.8-27b/qwen35.hip"
+   ]
+  },
+  {
+   "id": "PF-03",
+   "title": "Large exchanges out and in at the same time",
+   "kind": "code",
+   "lane": "prefill",
+   "exact": true,
+   "expected_gain_pct": 3.0,
+   "confidence": 0.35,
+   "cost": "M",
+   "why": "A 1,024-token chunk sends about 9 MB a layer each way, first out and then in, on one stream. PCIe carries both directions at once. On GPU0's x8 link that is 1.3 ms a layer each way, about 10 % of a 2K prefill.",
+   "how": "Read `git show upstream-pin:src/models/qwen4-35b-a3b/rs_pf.inc` (a235e97): pieces, two streams, flags. Upstream switched it off on x16 cards; measure it here, where the link is the narrow part. Use the copy engine for both directions, with copies that wait on nothing (an SDMA copy waiting on another stream's event crawls on these cards).",
+   "accept": "The gate's own A/B: at least +0.5 % on the score, no metric down more than 1 %. `hg9 exact` passes.",
+   "risks": "Needs 16 MiB more VRAM a card.",
+   "priority": 85,
+   "files": [
+    "src/models/qwen3.8-27b/tsplit.inc",
+    "src/models/qwen4-35b-a3b/qwen4_rsplit.inc"
+   ]
+  },
+  {
+   "id": "PF-04",
+   "title": "FP16 matmul at 14 TFLOP/s or more for the shapes of this model",
+   "kind": "code",
+   "lane": "prefill",
+   "exact": false,
+   "expected_gain_pct": 8.0,
+   "confidence": 0.35,
+   "cost": "L",
+   "why": "A tuned FP16 matmul has reached 14.7 to 17.2 TFLOP/s on one MI25. If PF-02 shows the dense projections well under that, the matmul itself is the largest single gain left in prefill.",
+   "how": "After PF-02. Take the two shapes with the most time. Compare rocBLAS's kernel for each with a hand-written one built around v_pk_fma_f16: 16 x 16 or 32 x 16 register tiles, operands packed in LDS, K unrolled only as far as the code stays under 32 KB, one block a compute unit. Keep the accumulator in FP16 only where `G9_GEMM_KC` already does.",
+   "accept": "The gate, with its KLD limits. State TFLOP/s before and after for each shape.",
+   "risks": "FP16 accumulation over long K loses bits: the KLD gate on prefill logits decides.",
+   "priority": 87,
+   "depends": [
+    "PF-02"
+   ],
+   "files": [
+    "src/kernels/gemm.hip"
+   ]
+  },
+  {
+   "id": "PF-05",
+   "title": "Routed experts in prefill: one matmul an expert, rows grouped",
+   "kind": "code",
+   "lane": "prefill",
+   "exact": false,
+   "expected_gain_pct": 4.0,
+   "confidence": 0.3,
+   "cost": "L",
+   "why": "In a 1,024-token chunk each of the experts of a layer gets a handful of tokens. Today K-quant experts run as packed 16-bit item kernels. Unpacking an expert once and multiplying all its tokens in FP16 may beat it from some token count on.",
+   "how": "After PF-02. Measure the item kernel's time by tokens an expert. Find the crossover with the FP16 path. Choose per expert and chunk. Same gate for numerics.",
+   "accept": "The gate, with its KLD limits.",
+   "risks": "The unpacked expert needs VRAM for a moment; reuse the chunk buffers.",
+   "priority": 72,
+   "depends": [
+    "PF-02"
+   ],
+   "files": [
+    "src/kernels/mmqk_pk.inc",
+    "src/kernels/gemm.hip"
+   ]
+  },
+  {
+   "id": "SPEC-01",
+   "title": "The next draft starts on the device, not after a trip to the host",
+   "kind": "code",
+   "lane": "spec",
+   "exact": true,
+   "expected_gain_pct": 4.0,
+   "confidence": 0.35,
+   "cost": "L",
+   "why": "Every cycle the host waits for the check, reads the accepted count, then launches the drafts one by one, each with a host wait. ninfer-all starts drafting on the device from the verified token and waits once a round.",
+   "how": "Map one MTP cycle in tools/g9-server.cpp and mtp_head: host waits, copies, launches (G9_SRV_PROF). Let a kernel compute the accepted count and write the next token, position and hidden state for the draft head into device memory; queue the first draft steps before the host knows the result; the host reads everything once at the end of the round. Greedy first, sampled after.",
+   "accept": "The gate's own A/B: at least +0.5 % on the score, no metric down more than 1 %. Same greedy text; sampled output keeps its distribution (the accept rule is unchanged).",
+   "risks": "Speculative launches past a rejection must be harmless: state is committed only by the commit kernels.",
+   "priority": 88,
+   "files": [
+    "tools/g9-server.cpp",
+    "src/core/spec_ctl.h"
+   ]
+  },
+  {
+   "id": "SPEC-02",
+   "title": "Draft depth from the measured cost of a pass on this rig",
+   "kind": "code",
+   "lane": "spec",
+   "exact": true,
+   "expected_gain_pct": 1.5,
+   "confidence": 0.4,
+   "cost": "M",
+   "why": "SpecCtl chooses depth from acceptance alone (up at 0.85, down at 0.75). The right depth also depends on what a column costs, and that ratio differs here: capped clocks, one x8 link.",
+   "how": "Feed the controller a cost table in milliseconds by columns (from results/BASELINE.md, refreshed at start-up by timing a few passes) and the draft step's cost. Choose the depth with the highest expected tokens a millisecond from the running acceptance. Keep the output identical: it only picks drafts.",
+   "accept": "The gate's own A/B: at least +0.5 % on the score, no metric down more than 1 %. Same greedy text.",
+   "risks": "A noisy cost table makes the depth flap: smooth it.",
+   "priority": 73,
+   "files": [
+    "src/core/spec_ctl.h",
+    "tools/g9-server.cpp"
+   ]
+  },
+  {
+   "id": "SPEC-03",
+   "title": "Prompt lookup up to 31 drafts",
+   "kind": "code",
+   "lane": "spec",
+   "exact": true,
+   "expected_gain_pct": 0.8,
+   "confidence": 0.3,
+   "cost": "M",
+   "why": "A check of 24 columns costs 38 ms for 24 tokens; weights are read once whatever the width. ninfer-all grows a hitting lookup to 31 drafts. File edits are where this rig already feels fastest.",
+   "how": "Raise Qwen35::NMAX from 24 to 32 where buffers, kernels and graphs allow; grow the lookup only while it keeps hitting. Check VRAM at 196K context.",
+   "accept": "The gate's own A/B: at least +0.5 % on the score, no metric down more than 1 %. `hg9 exact` passes at widths 24 and 32.",
+   "risks": "NMAX sizes many buffers; the memory fit must still hold.",
+   "priority": 45,
+   "files": [
+    "tools/g9-server.cpp",
+    "src/core/spec_ctl.h"
+   ]
+  },
+  {
+   "id": "SPEC-04",
+   "title": "DFlash2 drafter beside the row split",
+   "kind": "code",
+   "lane": "spec",
+   "exact": true,
+   "expected_gain_pct": 3.0,
+   "confidence": 0.25,
+   "cost": "L",
+   "why": "Upstream drafts up to 7 tokens a pass with DFlash2 for code and edits. The fork refuses it together with G9_RSPLIT.",
+   "how": "Find why (docs/env.md, G9_DFLASH; the server's checks). The drafter can live on one card and read that card's copy of the hidden state. Find the published drafter GGUF for Qwen4-35B-A3B from upstream's documentation. Keep the switch that picks MTP or DFlash2 by recent speed.",
+   "accept": "The gate's own A/B: at least +0.5 % on the score, no metric down more than 1 %. Same greedy text.",
+   "risks": "VRAM: both cards hold 14.2 GiB already. Stop early if it cannot fit.",
+   "priority": 40,
+   "files": [
+    "tools/g9-server.cpp"
+   ]
+  },
+  {
+   "id": "QNT-02",
+   "title": "GDN projections in Q6_K, with a kernel that streams them",
+   "kind": "quant",
+   "lane": "quant",
+   "exact": false,
+   "expected_gain_pct": 4.0,
+   "confidence": 0.3,
+   "cost": "L",
+   "why": "The GDN projections are a third of the bytes of a token and sit at Q8_0. At Q6_K they shrink by 23 %, about 0.3 ms a pass on two cards, at every width. The output head shows that Q6_K can stream at 378 GB/s on gfx900.",
+   "how": "1. Make the file: `run/llama.cpp/build/bin/llama-quantize --allow-requantize --tensor-type ...` for the GDN projections only, everything else copied (use Unsloth's importance matrix if it is published in the model repository); `hg9 add-model gdn-q6 PATH`; set \"model\" in hg9/config.json. 2. Extend the Q6_K head kernel of mv_gfx900.hip to these shapes and to 1 to 8 columns. 3. Measure KLD before speed.",
+   "accept": "The gate for quantization: KLD, top-1 and 200 GSM8K items.",
+   "risks": "Quantizing twice costs accuracy. If the KLD step is over the limit, stop and report it.",
+   "priority": 70,
+   "files": [
+    "src/kernels/mv_gfx900.hip"
+   ]
+  },
+  {
+   "id": "INF-01",
+   "title": "The same engine built with the native ROCm 7.14 compiler",
+   "kind": "code",
+   "lane": "infra",
+   "exact": false,
+   "expected_gain_pct": 2.0,
+   "confidence": 0.3,
+   "cost": "M",
+   "why": "The container's compiler is ROCm 6.3.4. A TheRock build with HIP 7.14 and gfx900 rocBLAS is on this machine. A newer register allocator can remove spills, and a newer rocBLAS can change prefill.",
+   "how": "Look for the native ROCm (sources/digests/rig-facts.md, results/host.json). Compile the device side of qwen35.hip with its clang and compare `hg9 kstats`. If spills or code size improve, check which newer clang can be used inside the build image (mount it read-only) so the gate can build it, and make that reproducible in CMakeLists.txt or scripts/. Report no_gain if the kernels are no better.",
+   "accept": "The gate's own A/B: at least +0.5 % on the score, no metric down more than 1 %.",
+   "risks": "A runtime mismatch between the two ROCm versions: the gate runs the 6.3.4 runtime.",
+   "priority": 64,
+   "files": [
+    "CMakeLists.txt"
+   ]
+  }
+ ]
+}

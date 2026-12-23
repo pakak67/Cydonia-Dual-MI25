@@ -1,0 +1,35 @@
+g9: G9_RS_P2P: rank 0 (card 1) writes its halves and flags into card 0's VRAM (uncached, 19.3 MiB, long sums too)
+g9: G9_RS_P2P: rank 1 (card 0) writes its halves and flags into card 1's VRAM (uncached, 19.3 MiB, long sums too)
+g9: G9_RS_P2P=2: symmetric (can-access-peer 1->0 1, 0->1 1)
+g9: row split: half of the heads and of every expert's rows on card 1, half on card 0, the rest on both
+g9: tune /home/user/helios900/helios-g9/run/wt/recover-p2p/build/bin/../../tune/Qwen4-35B-A3B-UD-Q4_K_XL.tune: 2 entries
+weights: 555 matrices + 325 arrays, 12.31 GB on the device, 7.4 s
+qwen4: n-gram table /home/user/models/qwen4-udq4/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf, 11.52 GB (host mmap)
+qwen4: host KV off (context 512 fits the dense-exact range, or G9_QSA=0)
+g9: tune /home/user/helios900/helios-g9/run/wt/recover-p2p/build/bin/../../tune/Qwen4-35B-A3B-UD-Q4_K_XL.tune: 2 entries
+weights: 555 matrices + 325 arrays, 12.31 GB on the device, 7.8 s
+qwen4: n-gram table /home/user/models/qwen4-udq4/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf, 11.52 GB (host mmap)
+qwen4: host KV off (context 512 fits the dense-exact range, or G9_QSA=0)
+kld: /home/user/models/qwen4-udq4/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf vs /home/user/helios900/helios-g9/run/kld/Qwen4-35B-A3B-UD-Q4_K_XL-12.kldbase
+  n_ctx 512, 12 chunks (running 12), vocab 248320, add_bos 0, scored 255 per chunk (from position 256)
+  chunk 0: mean KLD 0.019552, same top 91.37%  (70.5 tok/s so far)
+  chunk 1: mean KLD 0.026522, same top 92.55%  (80.8 tok/s so far)
+  chunk 2: mean KLD 0.026930, same top 92.16%  (84.9 tok/s so far)
+  chunk 3: mean KLD 0.027962, same top 86.27%  (87.1 tok/s so far)
+  chunk 4: mean KLD 0.051770, same top 88.24%  (88.4 tok/s so far)
+  chunk 5: mean KLD 0.027509, same top 94.90%  (89.2 tok/s so far)
+  chunk 6: mean KLD 0.002807, same top 95.29%  (89.8 tok/s so far)
+  chunk 7: mean KLD 0.024035, same top 92.16%  (90.3 tok/s so far)
+  chunk 8: mean KLD 0.034596, same top 90.59%  (90.8 tok/s so far)
+  chunk 9: mean KLD 0.035551, same top 91.37%  (90.9 tok/s so far)
+  chunk 10: mean KLD 0.026578, same top 91.37%  (91.0 tok/s so far)
+  chunk 11: mean KLD 0.026487, same top 91.76%  (91.1 tok/s so far)
+qwen4 ple gather: 12238 calls 12238 tokens 256.001 ms (0.0209 ms a token; max call 0.796 ms)
+RESULT positions 3060
+  Mean KLD: 0.027525 +- 0.001111
+  Median KLD: 0.013157
+  99.0% KLD: 0.212401
+  Maximum KLD: 1.293046
+  Same top p: 91.503 %
+  PPL(ours) 8.5724  PPL(base) 8.6027  RMS dp 3.5739 %
+KLD GATE FAIL (mean <= 0.01, same top >= 95%)

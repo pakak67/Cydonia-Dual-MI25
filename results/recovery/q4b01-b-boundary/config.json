@@ -1,0 +1,17 @@
+{
+  "env": {
+    "G9_QSA_QG": "24",
+    "G9_KV_HOST": "1",
+    "G9_RSPLIT": "1,0",
+    "G9_Q4_GRAPH": "0",
+    "G9_HC_PF": "0"
+  },
+  "args": [
+    "--mtp",
+    "0"
+  ],
+  "ctx": 196608,
+  "model": "main",
+  "mtp": "mtp",
+  "note": "how the benches and the released server start the engine; a ticket that changes only this file is a configuration candidate"
+}

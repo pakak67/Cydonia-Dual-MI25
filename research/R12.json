@@ -1,0 +1,349 @@
+{
+ "scout": "R12",
+ "summary": "R12 runtime and host, gfx900 (two MI25). Premise correction: this rig runs native TheRock HIP 7.14.60850 (ROCclr 1b2a555677, libhsa-runtime64 1.21.0), not ROCm 6.3.4; run/runtime.json and results/host.json say native, docker is absent, and fresh probes report drv/rt 71460850. All numbers below are measured on 7.14; 6.3.4 semantics are cited from ROCR rocm-6.3.3 and CLR branch 6.3.3 e03e4f3 sources (their defaults match the tested paths).\nCosts: null launch enqueue 1.6-2.6us (320B args +0.5us); launch+streamSync 8.2-11.4us; empty stream sync 0.18us; GPU flag visible 5.15us; a 100-node graph replays in 162us (1.62us/kernel) with one 6.5-8.8us host enqueue vs 174-232us for 100 stream launches; 1-node graph costs ~27us fixed. Pinned copies: 1MiB H2D 158us (6.60GB/s), D2H 153us (6.80), 16MiB 2421us (6.93); pageable 1MiB 229/286us; tiny D2H after a kernel adds 2.5-4.3us via blit; after a 142us spin an in-stream copy adds 4.9/5.9/7.2/8.9/15.2/156.7us at 8/16/24/32/64KiB/1MiB, with no ~2ms SDMA stall reproduced on 7.14.\nVariables: HSA_ENABLE_INTERRUPT=0 (seed CFG-07) leaves engine pass times unchanged (8.97/12.88/15.16/19.15/23.46 vs 8.97/12.87/15.17/19.18/23.51ms), only -2.3us on microbench graph sync; expected score gain ~0.0%. HIP_FORCE_DEV_KERNARG (seed CFG-08) is provably a no-op on gfx900: CLR 6.3.4 fixes kernelArgImpl=HostKernelArgs=0 for pre-gfx908 PCIe and the flag only ANDs 0; logs print 'Using dev kernel arg wa = 0' and timing is identical -> CFG-08 should be dropped. AMD_DIRECT_DISPATCH is already true by default in 6.3.4 (hip_context.cpp kDirectDispatch=IS_LINUX) and 7.14. ROC_SYSTEM_SCOPE_SIGNAL=0 gives -2.8us microbench graph sync but hangs g9-vbench startup >120s (do not use). AMD_OPT_FLUSH=0 is up to +70% slower; HSA_ENABLE_SDMA=0 loses 25% large-copy bandwidth. Engine already sets GPU_FORCE_BLIT_COPY_SIZE=64 (blit is faster in-stream for 8-32KiB and tiny topk copies; vbench threshold 0/1/16 all within 0.5% noise) and HSA_USERPTR_FOR_PAGED_MEM=0. GPU_MAX_HW_QUEUES 1/2/8/16, ROC_AQL_QUEUE_SIZE 256/1024, GPU_NUM_COMPUTE_RINGS, GPU_CP_DMA_COPY_SIZE, ROC_CPU_WAIT_FOR_SIGNAL=1, HIP_HOST_COHERENT, ROC_USE_FGS_KERNARG, HSA_ENABLE_SDMA_HDP_FLUSH=0, SDMA knob arms and HSA_XNACK/MWAITX are neutral or inapplicable on gfx900. Thread placement: bench already runs under taskset node0 0-11,24-35; physical-only/two-core/SMT/node1 vbench all within +/-1% (widths 1,5,12); default ROCR runtime threads override affinity to 0-47, HSA_OVERRIDE_CPU_AFFINITY_DEBUG=0 confines them to node0 with no vbench gain. Kernel args: 320B adds 0.5us host enqueue but graph replay ignores arg size; grid/block of nop has no effect.\nNo new config_patch ticket is proposed: every untried runtime variable is neutral, negative or unsafe, and wait/copy/launch overhead is only ~0.1-0.3% of the 9-23ms GPU-bound passes. Also, results/profile/PROFILE.md's decode1 table is invalid: profiler.py:67 omits --ctx, g9-gen exits 'depth + prompt + n exceeds ctx 4096' (trace-decode1.log:18), and its 6.64ms is four model-load blit kernels, not decode.",
+ "findings": [
+  {
+   "claim": "The runtime actually used on this rig is native TheRock HIP 7.14.60850 (ROCclr 1b2a555677, libhsa-runtime64.so.1.21.0), not ROCm 6.3.4. run/runtime.json records native TheRock; results/host.json repeats it; forge/config.py names rocm/dev-ubuntu-24.04:6.3.4-complete but docker is absent (docker info: command not found) and /opt/rocm does not exist, so host.py's auto fallback selected the installed native ROCm. Fresh probes print drv=71460850 rt=71460850 and libamdhip64.so.7.",
+   "evidence": [
+    "run/runtime.json:1-4 {\"runtime\":\"native\",\"rocm\":\"/home/user/therock-gfx900/lib/python3.12/site-packages/_rocm_sdk_devel\"}",
+    "results/host.json:64-67 runtime native /home/user/therock-gfx900/lib/python3.12/site-packages/_rocm_sdk_devel",
+    "forge/config.py:26 RUN_IMAGE=rocm/dev-ubuntu-24.04:6.3.4-complete; forge/host.py:208-235 falls back to native when Docker is unusable",
+    "run/scratch/R12/new/out_base_a.txt:38-40 DEV ... drv=71460850 rt=71460850; MAPS libamdhip64=.../libamdhip64.so.7; libhsa-runtime64.so.1",
+    "run/scratch/R12/new/log_rt4_dd0.txt:17-18 ROCclr version: 1b2a555677; HIP Version: 7.14.60850, Direct Dispatch: 1",
+    "command: `docker info` -> bash: docker: command not found; `ls /opt/rocm` -> No such file or directory"
+   ],
+   "kind": "measured",
+   "confidence": 0.99,
+   "applies_to_gfx900": true,
+   "effect": "Every number in these findings is a 7.14.60850 measurement; ROCm 6.3.4 behaviour is cited from its sources, and no 6.3.4 runtime was ever loaded on this rig."
+  },
+  {
+   "claim": "Fresh launch costs (gfx900, TheRock 7.14): a null kernel enqueued on a nonblocking stream costs 1.62 us median (rt4, 24 base runs) to 2.57 us (rt2, concurrent host load); 320 B of kernel arguments adds 0.53 us (2.15 us), 1024 B about +0.6 us; launch+hipStreamSynchronize round trip is 8.2-11.4 us, launch+hipEventSynchronize 8.2 us, empty-queue event record+wait 7.0 us, idle stream sync 0.18 us, event sync already complete 0.19 us. A GPU __threadfence_system store becomes visible to a spinning host in 5.15 us.",
+   "evidence": [
+    "run/scratch/R12/new/out2i_base_1.txt:60-73 enq_args0 2.723us, enq_args320 2.471us (host jitter), enq_args1024 2.614us; launch_streamsync_nop_us 8.535; launch_evsync_nop_us 8.226; streamsync_idle_us 0.238; evsync_idle_rec_us 6.926; evsync_already_done_us 0.242",
+    "run/scratch/R12/new/r4_base_1_intr0.txt:1 enq0=1.621 enq320=2.078 lsync=11.405 evsync=10.926 evrec=1.304 ssync=0.237 g22=80.445 flag=6.339",
+    "run/scratch/R12/new/out2i_base_2.txt:60-64 enq_args0 2.519us, enq_args320 3.105us, enq_args1024 3.315us",
+    "run/scratch/R12/new/out2i_base_1.txt:142 gpu_flag_visible_us=5.124 (host spins on pinned int written by flag_kernel + __threadfence_system)"
+   ],
+   "kind": "measured",
+   "confidence": 0.95,
+   "applies_to_gfx900": true,
+   "effect": "Host enqueue varies 1.6-2.8us with machine load; the engine's 9-23 ms passes are GPU-bound, so shaving sub-microsecond host calls cannot move the score by itself."
+  },
+  {
+   "claim": "Graph replay trades a larger fixed cost for much cheaper per-kernel dispatch and host work. Fresh rt2: a 100-node nop graph enqueues in 6.5-8.8 us (one call) and launch+sync takes 161.7-162.7 us (1.62 us/kernel), whereas 100 plain nop launches plus one sync take 173.7 us when the host is fast and 224-232 us under host load; a 1-node graph launch+sync costs 27-28 us versus 8.7-9.6 us for one plain launch+sync. 22 nops replay in 51.2-52.1 us; a 22/100-node graph with 320 B (engine-like struct) or 1024 B arguments takes 49.1/49.3 us at 22 nodes (no extra replay cost), so graph replay is insensitive to kernarg size below ~1 KB.",
+   "evidence": [
+    "run/scratch/R12/new/out2i_base_1.txt:77-92 chain N=1 8.660us, N=22 47.703us, N=100 173.732us; graph N=1 27.013us, N=22 51.209us, N=100 161.735us, graph_enqueue_us=6.520; graph_a320_ng22_sync_us=49.063; graph_a1024_ng22_sync_us=49.313",
+    "run/scratch/R12/new/out2i_base_2.txt:77-89 chain N=100 231.813us, graph N=100 162.221us, graph_enqueue_us=8.615",
+    "run/scratch/R12/new/out2i_base_3.txt:77-89 chain N=100 224.130us, graph N=100 162.686us, graph_enqueue_us=8.776",
+    "docs/dev/decode-graphs.md:27-31 fork measurement on gfx900: 2.05us stream vs 1.50us graph gap, 390 kernels/pass, 1 column 9.07->8.94 ms",
+    "src/core/dgraph.h:49-75 DGraphs launch(key,s,record) and docs rule: first call records/instantiates, later calls hipGraphLaunch"
+   ],
+   "kind": "measured",
+   "confidence": 0.95,
+   "applies_to_gfx900": true,
+   "effect": "The Qwen4 row-split decode already captures each pass in a hipGraph by default (G9_Q4_GRAPH=1); the remaining GPU-side gap is ~1.6 us/kernel, which only fewer/fused kernels (DEC-07 etc.) or lighter kernels can lower."
+  },
+  {
+   "claim": "Pinned copy costs on gfx900 GPU0 (fresh rt2 medians): 1 MiB H2D 158.1 us = 6.60 GB/s, D2H 153.4 us = 6.80 GB/s, 16 MiB H2D 2421 us = 6.93 GB/s, 64 KiB H2D 15.6 us, back-to-back 1 MiB H2D 158.8 us = 6.60 GB/s. Pageable 1 MiB H2D 229 us (4.57 GB/s) and D2H 286 us (3.67 GB/s). D2D 4 KiB 12.0 us, 64 KiB 12.0 us, 1 MiB 16.5 us. Host/sync overhead dominates tiny copies: 4 B pinned H2D sync 16.1 us, 64 KiB 16.9 us at engine-like threshold.",
+   "evidence": [
+    "run/scratch/R12/new/out2i_base_1.txt:106-128 copy h2d 1048576 sync_us=158.909 gbs=6.599; copy d2h 1048576 sync_us=154.320 gbs=6.795; copy h2d 16777216 sync_us=2421.121 gbs=6.930; pageable h2d 1048576 sync_us=229.412 gbs=4.571; pageable d2h 1048576 sync_us=285.785 gbs=3.669",
+    "run/scratch/R12/new/out2i_base_1.txt:118-123 d2d 4096 sync_us=12.023; d2d 65536 sync_us=11.999; d2d 1048576 sync_us=16.531",
+    "run/scratch/R12/new/out_base_b.txt copy h2d 1048576 159.463us=6.576GB/s; copy d2h 1048576 154.343us=6.795GB/s; copy_b2b h2d 1048576 158.839us=6.598GB/s"
+   ],
+   "kind": "measured",
+   "confidence": 0.92,
+   "applies_to_gfx900": true,
+   "effect": "x8 GPU0 link ceiling ~6.9 GB/s; pageable copies are ~45% slower and are forbidden in the request path by the spec; pinned large copies already run at the link limit."
+  },
+  {
+   "claim": "Tiny and in-stream copies measured with the clock-warmed, interleaved rt3 benchmark: after a short write kernel, one tiny D2H copy+sync adds 4.35 us for 4 B, 2.54 us for 32-256 B and 3.01 us for 4 KiB using CLR's default blit path (threshold 16 KiB); with all-SDMA (threshold 0) the 32/256 B and 4 KiB deltas rise to 4.45/4.95 us, so the engine's blit path is better for its topk copies. On a 142-us spin kernel, a same-stream H2D copy adds 4.9 us (8 KiB), 5.9 us (16 KiB), 7.2 us (24 KiB), 8.9 us (32 KiB), 15.2 us (64 KiB blit) and 156.7 us (1 MiB SDMA); a copy on another stream overlaps the spin (delta 0.1 us at 32 KiB, 2.6 us at 64 KiB, 26 us at 1 MiB total). No ~2 ms SDMA stall was reproduced on this 7.14 rig.",
+   "evidence": [
+    "run/scratch/R12/new/out3_base.txt:23-26 tiny_d2h 4/32/256/4096 delta_us=4.345/2.544/2.544/3.012; :27 65536 delta=10.250",
+    "run/scratch/R12/new/out3_blit0.txt:24-26 tiny_d2h 32/256/4096 delta_us=4.617/4.449/4.946",
+    "run/scratch/R12/new/out3_blit64.txt:12-21 copy_h2d_after_spin 8/16/24/32/48/64KiB delta_same=4.796/5.944/7.241/8.926/12.047/15.238; 1MiB 156.750",
+    "run/scratch/R12/new/out3_base.txt:17,21 copy_h2d_after_spin 64KiB delta_same=14.339, 1MiB 156.217; delta_other=2.577/25.626",
+    "src/core/device.h:14-18 comment claims a busy-stream SDMA stall of ~2 ms for PLE rows at 3+ columns; not seen in rt3 on TheRock 7.14"
+   ],
+   "kind": "measured",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "Engine's 64 KiB blit threshold keeps tiny topk copies and 8-32 KiB PLE uploads on the faster in-stream path; 64 KiB copies are ~0.9 us faster via SDMA after a spin."
+  },
+  {
+   "claim": "HIP_FORCE_DEV_KERNARG cannot enable device kernel arguments on gfx900: CLR 6.3.4 setKernelArgImpl starts with HostKernelArgs (enum 0), sets DeviceKernelArgs only for isXgmi or for non-pre-GFX908 HDP paths, and gfx900 (gfxip 9.0.0, PCIe) is isPreGfx908=true so kernelArgImpl stays 0; the explicit flag only does `kernelArgImpl & (HIP_FORCE_DEV_KERNARG ? 0xF : 0x0)`, i.e. 0 for both 0 and 1. Fresh logs print 'Using dev kernel arg wa = 0'. Measurements: HIP_FORCE_DEV_KERNARG=1 or 0 vs unset gives identical rt2/rt4 launch timings and identical engine vbench widths (8.97/12.87/15.17/19.18/23.51 ms; deltas -0.26..+0.33% noise).",
+   "evidence": [
+    "run/scratch/R12/src/clr-e03e4f3b5d44a52318a85421b343a0c26fe6619a/rocclr/device/rocm/rocsettings.cpp:236-280 setKernelArgImpl; lines 245-262 isPreGfx908/HDP; lines 276-278 flag mask",
+    "run/scratch/R12/src/clr-e03e4f3b5d44a52318a85421b343a0c26fe6619a/rocclr/device/device.hpp:657-665 KernelArgImpl enum HostKernelArgs=0",
+    "https://github.com/ROCm/clr/blob/e03e4f3b5d44a52318a85421b343a0c26fe6619a/rocclr/device/rocm/rocsettings.cpp#L236-L281 and https://github.com/ROCm/clr/blob/e03e4f3b5d44a52318a85421b343a0c26fe6619a/rocclr/device/device.hpp#L657-L665",
+    "run/scratch/R12/new/log_rt4_dd0.txt:7,14 Using dev kernel arg wa = 0 (both cards)",
+    "run/scratch/R12/new/out_kernarg0.txt, out_kernarg1.txt identical launch_sync 8.274/8.300us, graph N=100 162.13/162.33us",
+    "run/scratch/R12/new/eng_kernarg1.txt:13-17 widths 9.00/12.88/15.17/19.13/23.53 ms vs eng_base.txt 8.97/12.87/15.17/19.18/23.51 ms",
+    "run/scratch/R12/new/out2i_base_2.txt:62 and out2i_kernarg1_2.txt:62 enq_args320 3.105 vs 3.063us (noise)"
+   ],
+   "kind": "read in source",
+   "confidence": 0.99,
+   "applies_to_gfx900": false,
+   "effect": "Seed CFG-08 (HIP_FORCE_DEV_KERNARG=1, expected +1.5%) is a no-op on gfx900 in both 6.3.4 and 7.14; drop it or gate it only to document the null result."
+  },
+  {
+   "claim": "HSA_ENABLE_INTERRUPT default true; 0 makes ROCR set g_use_interrupt_wait=false, which switches hsa_amd_signal_create to DefaultSignal(BusyWaitSignal), changes AQL queue_inactive/exception signals to DefaultSignal, and disables queue interrupt events. Under CLR's default DirectDispatch+ActiveWait, normal completion signals already use hsa_amd_signal_create(HSA_AMD_SIGNAL_AMD_GPU_ONLY) and WaitForSignal busy-spins with HSA_WAIT_STATE_ACTIVE, so the flag does not change the normal kernel wait path. Measured: engine vbench base vs HSA_ENABLE_INTERRUPT=0 is identical (8.97/12.87/15.17/19.18/23.51 vs 8.97/12.88/15.16/19.15/23.46 ms, deltas -0.21..+0.08%); rt4 shows a repeatable -2.3 us on a 22-node graph launch+sync (80.3->78.1 us) but no engine pass-time gain.",
+   "evidence": [
+    "https://github.com/ROCm/ROCR-Runtime/blob/637eaec61186cc1f73480d99095ac4a3b2597242/runtime/hsa-runtime/core/util/flag.h#L86-L87 HSA_ENABLE_INTERRUPT; runtime.cpp:2060 g_use_interrupt_wait=flag_.enable_interrupt()",
+    "https://github.com/ROCm/ROCR-Runtime/blob/637eaec61186cc1f73480d99095ac4a3b2597242/runtime/hsa-runtime/core/runtime/hsa_ext_amd.cpp#L523-L541 hsa_amd_signal_create DefaultSignal vs InterruptSignal; runtime/amd_aql_queue.cpp#L248-L270 and #L379-L385 queue signals",
+    "https://github.com/ROCm/clr/blob/e03e4f3b5d44a52318a85421b343a0c26fe6619a/rocclr/device/rocm/rocvirtual.cpp#L378-L395 CreateSignal uses hsa_amd_signal_create(AMD_GPU_ONLY) when interrupt=false; rocclr/device/rocm/rocvirtual.hpp#L49-L74 WaitForSignal HSA_WAIT_STATE_ACTIVE",
+    "run/scratch/R12/new/eng_intr0.txt:13-17 vs eng_base.txt:13-17 identical widths",
+    "run/scratch/R12/new/out2i_intr0_1.txt:1-3 vs out2i_base_1.txt threads 0-47 unchanged; microbench launch_sync 8.18-8.34 vs 8.39-8.79us",
+    "run/scratch/R12/new/r4_base_1_intr0.txt g22=80.445us vs r4_intr0_1.txt g22=78.123us (paired -2.3us in all 4 rounds)"
+   ],
+   "kind": "measured",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "Seed CFG-07 expects +1.0% from HSA_ENABLE_INTERRUPT=0; measured engine pass times are unchanged within noise, so its expected score gain is ~0.0% and it should be dropped or deprioritized."
+  },
+  {
+   "claim": "AMD_DIRECT_DISPATCH is already on by default on Linux in both stacks: CLR 6.3.4 flags.hpp defaults false but hip_context.cpp:44-49 computes kDirectDispatch=IS_LINUX (true) and overrides the default; it also sets SetActiveWait(true) at line 62. The 7.14 flags.hpp declares default IS_LINUX=true. On the actual TheRock 7.14 binary, setting AMD_DIRECT_DISPATCH=0 still logs 'Direct Dispatch: 1' and does not change timings (rt4 base vs dd0: enq0 1.624 vs 1.613us, lsync 11.421 vs 11.386us, graph22 80.32 vs 80.33us; all within noise).",
+   "evidence": [
+    "https://github.com/ROCm/clr/blob/e03e4f3b5d44a52318a85421b343a0c26fe6619a/hipamd/src/hip_context.cpp#L44-L62 kDirectDispatch=IS_LINUX, flag override, SetActiveWait(true)",
+    "https://github.com/ROCm/clr/blob/e03e4f3b5d44a52318a85421b343a0c26fe6619a/rocclr/utils/flags.hpp#L184-L185 AMD_DIRECT_DISPATCH; TheRock develop snapshot rocm714/flags.hpp:172 default IS_LINUX",
+    "run/scratch/R12/new/log_rt4_dd0.txt:18 HIP Version 7.14.60850, Direct Dispatch: 1 while AMD_DIRECT_DISPATCH=0 was set in run_final.sh:8",
+    "run/scratch/R12/new/r4_base_1_dd0.txt and r4_dd0_1.txt all metrics within noise; out_dd0.txt/out_dd1.txt 08:59 scratch also identical"
+   ],
+   "kind": "read in source",
+   "confidence": 0.95,
+   "applies_to_gfx900": true,
+   "effect": "No ticket: direct dispatch is already the default here (and in 6.3.4 on Linux); forcing it off would only add the command-queue thread."
+  },
+  {
+   "claim": "GPU_MAX_HW_QUEUES default is 4 hardware queues per priority per device; gfx900's engine uses one nonblocking stream per card (qwen35.hip:2423) and rank-1 work on a TsWorker thread (qwen35.hip:2701, tsplit.inc:363-410), plus an optional reader stream, so 4 is already ample. Fresh arms GPU_MAX_HW_QUEUES=1,2,8,16 give identical microbench launch/wait/copy timings (e.g. launch_sync 8.40/8.43/8.27/8.34us; copy 1MiB 157.9-158.2us). q16 works on this 7.14 runtime (log shows maximum per priority 16 in scratch log_q16.txt:38), unlike the rig-facts warning that may stem from an older stack; it still gives no gain.",
+   "evidence": [
+    "https://github.com/ROCm/clr/blob/e03e4f3b5d44a52318a85421b343a0c26fe6619a/rocclr/utils/flags.hpp#L152-L153 GPU_MAX_HW_QUEUES default 4; rocclr/device/rocm/rocdevice.cpp#L2862 queue pool cap",
+    "run/scratch/R12/new/log_rt4_dd0.txt:23 'maximum per priority is: 4' (CPU/default); run/scratch/R12/log_q16.txt:38 max 16 with env=16",
+    "run/scratch/R12/new/out_q1.txt, out_q2.txt, out_q8.txt, out_q16.txt vs out_base_a.txt: launch_streamsync_nop_us 8.40/8.43/8.27/8.34 vs 8.79; graph N=100 162.6/162.6/162.7/162.3 vs 163.0",
+    "src/models/qwen3.8-27b/qwen35.hip:2423 hipStreamCreateWithFlags(st_,hipStreamNonBlocking); :2701 worker; src/models/qwen3.8-27b/tsplit.inc:363-410 TsWorker"
+   ],
+   "kind": "measured",
+   "confidence": 0.85,
+   "applies_to_gfx900": true,
+   "effect": "Leave GPU_MAX_HW_QUEUES at its default 4; neither raising nor lowering it changes gfx900 timings."
+  },
+  {
+   "claim": "Queue-size/queue-path knobs do not help gfx900: ROC_AQL_QUEUE_SIZE default 16384 packets (flags.hpp:224, used at rocvirtual.cpp:1474) gives identical launch/wait/copy timings at 256 and 1024 (launch_sync 8.28/8.29 vs 8.39us; graph100 162.2/161.3 vs 162.4us). GPU_NUM_COMPUTE_RINGS (default 2) and GPU_CP_DMA_COPY_SIZE (default 1 KiB) are only consumed by the PAL backend (palsettings.cpp:133,404-405), not the ROC/HSA path this rig uses (log: rocdevice.cpp), and ring1/cpucopy arms are identical. DEBUG_HIP_DYNAMIC_QUEUES is absent from CLR 6.3.4 flags and in 7.14 is settable but 0/2 are identical to default 1.",
+   "evidence": [
+    "run/scratch/R12/new/out_aql256.txt:65,89 and out_aql1024.txt:65,89 vs out_base_a.txt:65,89: launch_streamsync_nop_us 8.28/8.29 vs 8.79; graph N=100 162.2/161.3 vs 163.0; copy h2d 1M out_base_a:113 159.6",
+    "https://github.com/ROCm/clr/blob/e03e4f3b5d44a52318a85421b343a0c26fe6619a/rocclr/device/rocm/rocvirtual.cpp#L1472-L1475 queue_size=ROC_AQL_QUEUE_SIZE; https://github.com/ROCm/clr/blob/e03e4f3b5d44a52318a85421b343a0c26fe6619a/rocclr/utils/flags.hpp#L224-L225",
+    "https://github.com/ROCm/clr/blob/e03e4f3b5d44a52318a85421b343a0c26fe6619a/rocclr/device/pal/palsettings.cpp#L133 GPU_CP_DMA_COPY_SIZE; #L404-L405 GPU_NUM_COMPUTE_RINGS (PAL only)",
+    "run/scratch/R12/new/out_ring1.txt, out_cpucopy.txt identical within noise; log_rt4_dd0.txt shows rocdevice.cpp ROC path and 16384-packet SWq",
+    "rocm714/flags.hpp:258 DEBUG_HIP_DYNAMIC_QUEUES default 1; rocm714/rocsettings.cpp:79,145; run/scratch/R12/new/out_dynq0.txt/out_dynq2.txt identical to base"
+   ],
+   "kind": "measured",
+   "confidence": 0.85,
+   "applies_to_gfx900": true,
+   "effect": "Keep ROC_AQL_QUEUE_SIZE at default 16384; GPU_NUM_COMPUTE_RINGS, GPU_CP_DMA_COPY_SIZE and DEBUG_HIP_DYNAMIC_QUEUES are not useful levers on this stack/gfx900."
+  },
+  {
+   "claim": "ROC_CPU_WAIT_FOR_SIGNAL defaults to false under default direct dispatch (CLR 6.3.4 rocsettings.cpp:87-89 sets it to !AMD_DIRECT_DISPATCH unless explicitly given; 7.14 sets it directly from the flag whose default is false). Setting it to 1 makes dependent external signals wait on the CPU thread instead of being added as GPU wait packets (rocvirtual.cpp:596-636). Measured: rt4 base vs =1 has no launch/wait gain (lsync 11.42 vs 11.42us, g22 80.3 vs 80.4us) and the single rt2 arm showed D2D copy+sync slower by ~2.5-3.4us (4KiB 14.33 vs 11.90us, 1MiB 19.97 vs 16.53us).",
+   "evidence": [
+    "https://github.com/ROCm/clr/blob/e03e4f3b5d44a52318a85421b343a0c26fe6619a/rocclr/device/rocm/rocsettings.cpp#L87-L90 cpu_wait_for_signal_/system_scope_signal_; rocclr/device/rocm/rocvirtual.cpp#L555-L636 WaitingSignal/CpuWaitForSignal",
+    "run/scratch/R12/new/out_cpuwait1.txt: d2d 4096 14.33us, d2d 1048576 19.97us vs out_base_a.txt 11.90/16.53us",
+    "run/scratch/R12/new/r4_base_1_cpuwait1.txt and r4_cpuwait1_1.txt lsync 11.4 vs 11.4us, g22 80.3 vs 80.4us",
+    "rocm714/rocsettings.cpp:68 cpu_wait_for_signal_ = ROC_CPU_WAIT_FOR_SIGNAL (default false in rocm714/flags.hpp)"
+   ],
+   "kind": "measured",
+   "confidence": 0.78,
+   "applies_to_gfx900": true,
+   "effect": "Leave ROC_CPU_WAIT_FOR_SIGNAL unset/false; forcing CPU waits gives no gain and can slow synchronous copy paths."
+  },
+  {
+   "claim": "ROC_SYSTEM_SCOPE_SIGNAL default true controls whether an interrupt-requested CLR signal uses hsa_signal_create (system-scope interrupt event) or hsa_amd_signal_create(HSA_AMD_SIGNAL_AMD_GPU_ONLY) (rocvirtual.cpp:384-391). rt4 alternating showed a consistent -2.8 us on 22-node graph launch+sync with =0 (80.3->77.5us, 4/4 paired rounds), but running g9-vbench with ROC_SYSTEM_SCOPE_SIGNAL=0 stalled after printing 'row split' and 'no tune table' for 120s and was killed by timeout, while the paired baseline run finished normally in ~20s (eng2_sysscope0.txt has only the two startup lines; base has all widths).",
+   "evidence": [
+    "https://github.com/ROCm/clr/blob/e03e4f3b5d44a52318a85421b343a0c26fe6619a/rocclr/device/rocm/rocvirtual.cpp#L378-L395 system_scope_signal_ chooses hsa_signal_create vs hsa_amd_signal_create(AMD_GPU_ONLY)",
+    "https://github.com/ROCm/ROCR-Runtime/blob/637eaec61186cc1f73480d99095ac4a3b2597242/runtime/hsa-runtime/core/runtime/hsa_ext_amd.cpp#L602-L603 hsa_amd_signal_async_handler requires InterruptSignal when g_use_interrupt_wait is true",
+    "run/scratch/R12/new/r4_base_1_sysscope0.txt g22=80.8us vs r4_sysscope0_1.txt 77.5us; same sign in rounds 2-4",
+    "run/scratch/R12/new/run_final.sh:12-15; eng2_base.txt complete at 21:30:17, eng2_sysscope0.txt 155 bytes at 21:30:18, timeout killed at 21:32:17",
+    "run/scratch/R12/new/eng2_sysscope0.txt:1-2 only 'g9: row split...' and 'g9: no tune table loaded' (no weights/width lines)"
+   ],
+   "kind": "measured",
+   "confidence": 0.88,
+   "applies_to_gfx900": true,
+   "effect": "Do not set ROC_SYSTEM_SCOPE_SIGNAL=0 on this rig: it can deadlock/stall engine startup despite a small microbench wait win; no ticket."
+  },
+  {
+   "claim": "AMD_OPT_FLUSH default 1 selects device-scope fence operations when possible (CLR flags.hpp:181-183; device.cpp:1104 fenceScopeAgent_=AMD_OPT_FLUSH). Setting AMD_OPT_FLUSH=0 forces system-scope fences and clearly regressed fresh microbenchmarks: launch_streamsync_nop 9.18 vs 8.79us, launch_evsync 9.11 vs 8.39us, 22-node graph 74.82 vs 52.12us (+43%), 100-node graph 276.51 vs 162.22us (+70%), spin+copy and tiny copies slower too.",
+   "evidence": [
+    "run/scratch/R12/src/clr-e03e4f3b5d44a52318a85421b343a0c26fe6619a/rocclr/utils/flags.hpp:181-183 AMD_OPT_FLUSH default 1",
+    "run/scratch/R12/src/clr-e03e4f3b5d44a52318a85421b343a0c26fe6619a/rocclr/device/device.cpp:1104 fenceScopeAgent_ = AMD_OPT_FLUSH",
+    "run/scratch/R12/new/out_optflush0.txt vs out_base_b.txt: launch_streamsync_nop_us 9.18 vs 8.39; graph N=22 74.82 vs 51.95; graph N=100 276.51 vs 162.40; evsync 9.11 vs 8.23; kern_then_d2h 4 total 22.66 vs 20.22"
+   ],
+   "kind": "measured",
+   "confidence": 0.95,
+   "applies_to_gfx900": true,
+   "effect": "Keep AMD_OPT_FLUSH at its default 1; setting 0 multiplies launch/fence costs and has no upside."
+  },
+  {
+   "claim": "HIP_HOST_COHERENT is a no-op for the engine's allocations: default 0, and ihipHostMalloc already sets CL_MEM_SVM_ATOMICS whenever flags==0 (hipHostMallocDefault), so setting HIP_HOST_COHERENT=1 changes nothing for flags=0; it only affects calls that pass hipHostMallocMapped/NumaUser/Ncoherent combinations. Fresh coherent1 arm matches base for launch/wait/copy timings (enq_args0 2.65 vs 2.61us, launch_sync 8.25 vs 8.39us, copy 1M 157.9 vs 159.5us).",
+   "evidence": [
+    "https://github.com/ROCm/clr/blob/e03e4f3b5d44a52318a85421b343a0c26fe6619a/rocclr/utils/flags.hpp#L178-L180 HIP_HOST_COHERENT; hipamd/src/hip_memory.cpp#L400-L412 flags==0 or HIP_HOST_COHERENT adds CL_MEM_SVM_ATOMICS",
+    "run/scratch/R12/new/out_coherent1.txt vs out_base_b.txt: enq_args0 2.65 vs 2.61us; launch_streamsync_nop_us 8.25 vs 8.39us; graph N=100 162.75 vs 162.40us",
+    "src/core/device.h and run/engine grep show engine hipHostMalloc calls use hipHostMallocDefault (flags 0)"
+   ],
+   "kind": "read in source",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "No ticket; HIP_HOST_COHERENT cannot improve the engine's hipHostMallocDefault mappings."
+  },
+  {
+   "claim": "HSA_ENABLE_SDMA defaults to enabled on gfx900 (ROCR amd_gpu_agent.cpp uses SDMA user queues for major!=8 and not 10.1.3). Setting HSA_ENABLE_SDMA=0 forces shader-blit kernels for all copies: fresh 1 MiB H2D sync rises from 158.1us (6.60 GB/s) to 209.1us (5.01 GB/s), after-spin 1 MiB copy delta from 156.2 to 205.9us, 64 KiB after-spin delta from 14.3 to 19.0us; only tiny 4-16 KiB standalone syncs get ~1-2us faster, which rt3 shows disappear in kernel-adjacent use. No gain; default SDMA is correct.",
+   "evidence": [
+    "https://github.com/ROCm/ROCR-Runtime/blob/637eaec61186cc1f73480d99095ac4a3b2597242/runtime/hsa-runtime/core/runtime/amd_gpu_agent.cpp#L812-L820 HSA_ENABLE_SDMA override and gfx8/10.1.3 guard; util/flag.h#L89-L90",
+    "run/scratch/R12/new/out_sdmaoff.txt:113-115 vs out_base_b.txt: copy h2d 1048576 209.14 vs 159.46us; copy h2d 16777216 =5.0GB/s vs 6.9GB/s; copy h2d 16384 15.68 vs 17.17us; d2d 4096 9.76 vs 11.90us",
+    "run/scratch/R12/new/out3_sdmaoff.txt:17,21 spin_copy 64KiB delta_same=19.041, 1MiB 205.931 vs out3_base.txt:17,21 14.339/156.217"
+   ],
+   "kind": "measured",
+   "confidence": 0.92,
+   "applies_to_gfx900": true,
+   "effect": "Leave HSA_ENABLE_SDMA at default enabled; disabling SDMA loses ~25% of large-copy bandwidth and slows in-stream copies."
+  },
+  {
+   "claim": "GPU_FORCE_BLIT_COPY_SIZE: CLR default is 16 KiB (flags.hpp:189; threshold=flag*KiB at rocsettings.cpp:66, used in rocblit.cpp:1670,1807,2218; device.cpp:1111-1113 resets only the OpenCL default to 0); the engine sets it to 64 KiB before the first HIP call in src/core/device.h:18 (user value wins). Standalone copy sync improves with lower threshold for 4-16 KiB (threshold 1 KiB routes them to SDMA: 4 KiB 8.19us vs 14.69us at threshold 16; 16 KiB 9.80 vs 17.20us), but in-stream after a spin the blit kernel is faster at 8-32 KiB (8 KiB 4.88 vs 7.40us; 24 KiB 7.24 vs 8.71us; 32 KiB 8.93 vs 9.33us) and SDMA faster at 64 KiB (14.34 vs 15.24us); tiny D2H after a kernel is 2.5-3.0us with blit vs 4.45-4.95us with SDMA. Engine vbench base(64) 8.97/12.87/15.17/19.18/23.51ms vs threshold 0/1/16 9.01/8.99/8.97, 12.90/12.93/12.92, 15.21/15.22/15.18, 19.27/19.17/19.11, 23.44/23.47/23.43ms: all within noise.",
+   "evidence": [
+    "https://github.com/ROCm/clr/blob/e03e4f3b5d44a52318a85421b343a0c26fe6619a/rocclr/utils/flags.hpp#L189-L190; rocclr/device/rocm/rocsettings.cpp#L66; rocclr/device/rocm/rocblit.cpp#L1669-L1672,#L1806-L1809,#L2217-L2225; rocclr/device/device.cpp#L1111-L1113",
+    "src/core/device.h:15-18 setenv GPU_FORCE_BLIT_COPY_SIZE=64; commit 1749b3b 'Small host-device copies as shader blits'",
+    "run/scratch/R12/new/out3_base.txt vs out3_blit1.txt vs out3_blit64.txt: copy sync/after-spin/tiny deltas listed above",
+    "run/scratch/R12/new/eng_base.txt:13-17; eng_blit0.txt:13-17; eng_blit1.txt:13-17; eng_blit16.txt:13-17 all widths within +/-0.3% noise"
+   ],
+   "kind": "measured",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "Keep the engine's 64 KiB default; lowering/raising GPU_FORCE_BLIT_COPY_SIZE has no measurable engine pass-time gain and can slow in-stream PLE/tiny copies."
+  },
+  {
+   "claim": "HSA_ENABLE_SDMA_HDP_FLUSH defaults to true; on gfx900+ PCIe ROCR inserts an HDP flush SDMA packet before each SDMA copy (hdp_flush_support_ true for major>=9 non-XGMI; packet built at amd_blit_sdma.cpp:1080-1085; enabled at 327-333 and 380-388). Fresh interleaved rt3 with =0 shows no gain: same-stream after-spin delta at 32 KiB 10.05 vs 9.33us, 64 KiB 14.87 vs 14.34us, 128 KiB 24.05 vs 23.90us, 1 MiB 157.19 vs 156.22us; rt2 1 MiB H2D 158.47 vs 158.09us. Removing a safety flush for no speedup is not worth a ticket.",
+   "evidence": [
+    "https://github.com/ROCm/ROCR-Runtime/blob/637eaec61186cc1f73480d99095ac4a3b2597242/runtime/hsa-runtime/core/runtime/hsa-runtime/core/util/flag.h#L174-L175 HSA_ENABLE_SDMA_HDP_FLUSH default true",
+    "https://github.com/ROCm/ROCR-Runtime/blob/637eaec61186cc1f73480d99095ac4a3b2597242/runtime/hsa-runtime/core/runtime/amd_blit_sdma.cpp#L168-L175 hdp_flush_support_ on gfx900+; #L327-L333,#L380-L388 packet added; #L1080-L1085 BuildHdpFlushCommand",
+    "run/scratch/R12/new/out3_hdp0.txt:15,17,19,21 vs out3_base.txt:15,17,19,21: delta_same 10.053/14.870/24.048/157.194 vs 9.332/14.339/23.899/156.217us",
+    "run/scratch/R12/new/out_hdp0.txt and out_usessh0.txt copy h2d 1048576 158.30/157.15us vs out_base_b 159.46us (within run noise)"
+   ],
+   "kind": "measured",
+   "confidence": 0.85,
+   "applies_to_gfx900": true,
+   "effect": "Leave HSA_ENABLE_SDMA_HDP_FLUSH at default true; =0 has no measurable gain and weakens ordering."
+  },
+  {
+   "claim": "Other SDMA knobs are either inapplicable to gfx900 or neutral: HSA_SDMA_WAIT_IDLE=1 only makes SDMA submissions spin until the engine drains before ringing the doorbell (flag.h:114-115; amd_blit_sdma.cpp:674-685) and measures identical; HSA_FORCE_SDMA_SIZE default 1 MiB only redirects same-GPU D2D copies below that size (flag.h:198-199; amd_gpu_agent.cpp:2340-2352) and =0 leaves d2d timings unchanged (4K 11.84 vs 11.90us, 1M 16.55 vs 16.53us); HSA_ENABLE_SDMA_COPY_SIZE_OVERRIDE sets gfx900's 0x3fffff-byte packet cap (amd_gpu_agent.cpp:733-743) and =0 is identical at <=1 MiB; HSA_ENABLE_SDMA_RECOMMENDED_ENG only enables for major==9 minor>=4 (amd_gpu_agent.cpp:980-986), so gfx900 minor=0 is excluded; HSA_ENABLE_SDMA_GANG (flag.h:95-98; amd_gpu_agent.cpp:1028-1033) and HSA_ENABLE_PEER_SDMA (amd_gpu_agent.cpp:1130,2354) affect peered/GPU-GPU paths the row split does not use, and both arms are identical.",
+   "evidence": [
+    "https://github.com/ROCm/ROCR-Runtime/blob/637eaec61186cc1f73480d99095ac4a3b2597242/runtime/hsa-runtime/core/runtime/hsa-runtime/core/util/flag.h#L92-L106,#L114-L115,#L198-L199",
+    "https://github.com/ROCm/ROCR-Runtime/blob/637eaec61186cc1f73480d99095ac4a3b2597242/runtime/hsa-runtime/core/runtime/amd_gpu_agent.cpp#L733-L763 copy_size_override; #L812-L820 enable_sdma; #L980-L986 rec eng minor>=4; #L1028-L1033 gang; #L1130,#L2354 peer sdma; #L2340-L2352 force_sdma_size",
+    "https://github.com/ROCm/ROCR-Runtime/blob/637eaec61186cc1f73480d99095ac4a3b2597242/runtime/hsa-runtime/core/runtime/amd_blit_sdma.cpp#L674-L685 sdma_wait_idle",
+    "run/scratch/R12/new/out_sdmaidle.txt, out_force_sdma0.txt, out_copyov0.txt, out_sdmagang0.txt, out_receng0.txt, out_peerdma0.txt vs out_base_a.txt: all launch/graph/copy timings within host/run noise"
+   ],
+   "kind": "read in source",
+   "confidence": 0.85,
+   "applies_to_gfx900": true,
+   "effect": "No tickets; leave these unset (defaults). Only recommended_eng is explicitly gfx90a+/gfx94x-only and does not apply to gfx900."
+  },
+  {
+   "claim": "HSA runtime thread placement: with default HSA_OVERRIDE_CPU_AFFINITY_DEBUG (true), ROCR creates new runtime threads with affinity to ALL configured CPUs (os_linux.cpp:129-154 uses CPU_SET_S for every configured core), overriding the process's taskset. Fresh rt2 thread probes show the main thread on cpus 0-11,24-35 (the bench taskset) while the two runtime threads have cpus 0-47 (out_base_a.txt:41-44); setting HSA_OVERRIDE_CPU_AFFINITY_DEBUG=0 confines all three threads to 0-11,24-35 (out_affdbg0.txt:41-44). AMD_CPU_AFFINITY=1 only calls CLR setPreferredNumaNode for the calling thread on hipSetDevice (os_posix.cpp:327-338, guarded by ROCCLR_SUPPORT_NUMA_POLICY) and leaves the runtime threads at 0-47. Engine vbench with HSA_OVERRIDE_CPU_AFFINITY_DEBUG=0 is neutral vs base (9.01/12.87/15.17/19.20/23.49 vs 8.97/12.87/15.17/19.18/23.51 ms; deltas -0.09..+0.45% noise).",
+   "evidence": [
+    "https://github.com/ROCm/ROCR-Runtime/blob/637eaec61186cc1f73480d99095ac4a3b2597242/runtime/hsa-runtime/core/runtime/hsa-runtime/core/util/flag.h#L248-L249 override_cpu_affinity true; runtime/hsa-runtime/core/util/lnx/os_linux.cpp#L125-L155 all CPUs affinity",
+    "https://github.com/ROCm/clr/blob/e03e4f3b5d44a52318a85421b343a0c26fe6619a/rocclr/utils/flags.hpp#L218-L219 AMD_CPU_AFFINITY; rocclr/os/os_posix.cpp#L327-L338 setPreferredNumaNode",
+    "run/scratch/R12/new/out_base_a.txt:41-44 THREADS main 0-11,24-35, runtime tids 368572/368573 0-47",
+    "run/scratch/R12/new/out_affdbg0.txt:41-44 all three threads 0-11,24-35; out_affine1.txt:41-44 runtime tids still 0-47",
+    "run/scratch/R12/new/eng_affdbg0.txt:13-17 vs eng_base.txt:13-17 widths 9.01/12.87/15.17/19.20/23.49 vs 8.97/12.87/15.17/19.18/23.51 ms"
+   ],
+   "kind": "measured",
+   "confidence": 0.85,
+   "applies_to_gfx900": true,
+   "effect": "HSA_OVERRIDE_CPU_AFFINITY_DEBUG=0 enforces the panel's node-0 rule for the two runtime threads and is harmless, but measured no vbench gain; not worth a gate ticket unless strict node-0 affinity is required."
+  },
+  {
+   "claim": "Host thread placement of the two decoder threads is not a score lever at these widths. hg9 runs vbench/server under taskset -c 0-11,24-35 (node-0 cpulist from forge/gpu.py:118-134; trace logs line 1); both GPUs are node 0. The row split fans rank 1 to a TsWorker thread with 2 ms yield spin then cv wait (tsplit.inc:363-410; qwen35.hip:2331-2351,2701) and rank 0 runs on the main thread, with no explicit pinning. Fresh g9-vbench under nested tasksets: physical only 0-11 8.97/15.13/23.49 ms; two physical cores 0,1 8.95/15.16/23.53; SMT pair 0,24 8.88/15.12/23.41; node1 12-23,36-47 8.97/15.11/23.54 ms, all within +/-1% of the node0-all baseline 8.97/15.17/23.51 (widths 1,5,12). The server's host-side PLE gather/host KV still follow the panel's node-0 rule (54.5 GB/s local vs 17.4 GB/s QPI, rig-facts.md).",
+   "evidence": [
+    "forge/gpu.py:118-134 bench_cpus=cpulist(node0); forge/bench.py:137,83 pass arm.config cpus or default",
+    "run/engine/src/models/qwen3.8-27b/qwen35.hip:2331-2351 ts_run posts rank1 to worker; :2701 TsWorker; src/models/qwen3.8-27b/tsplit.inc:363-410 worker loop",
+    "run/scratch/R12/new/engts_phys.txt, engts_two.txt, engts_smt.txt, engts_node1.txt:13-17 widths vs eng_base.txt",
+    "run/profile/7e7ba3f0af2f/trace-decode1.log:1 taskset -c 0-11,24-35; results/host.json cards numa 0; sources/digests/rig-facts.md Host: local 54.5 vs QPI 17.4 GB/s"
+   ],
+   "kind": "measured",
+   "confidence": 0.8,
+   "applies_to_gfx900": true,
+   "effect": "Keep the default node-0 taskset; no cpus config ticket (physical-only/two-core/SMT variants are noise, and moving to node1 would hurt server host reads)."
+  },
+  {
+   "claim": "HSA_USERPTR_FOR_PAGED_MEM is not in the ROCR 6.3.3 source tree we checked (no string in runtime/hsa-runtime or libhsakmt), but it is present in the installed 7.14 libhsa-runtime64.so.1.21.0. The engine already sets it to 0 before runtime init in src/core/device.h:33-37 when >=1.5 GiB of pinned pool is free (docs/env.md:154 explains 0 pins runtime host buffers so Linux cannot move/evict them and halt GPU queues for 10 ms-seconds). It is a correctness/latency-robustness default, not a per-launch/copy speed knob.",
+   "evidence": [
+    "src/core/device.h:33-37 g9_userptr_default sets HSA_USERPTR_FOR_PAGED_MEM=0 when g9_pinned_room()>=1536 MiB; run/engine/docs/env.md:154",
+    "strings /home/user/therock-gfx900/lib/python3.12/site-packages/_rocm_sdk_devel/lib/libhsa-runtime64.so.1.21.0 | grep HSA_USERPTR -> HSA_USERPTR_FOR_PAGED_MEM; grep in run/scratch/R12/rocr-6.3.3 finds no occurrence",
+    "run/scratch/R12/rocr-6.3.3 runtime/hsa-runtime/core/util/flag.h:75-263 list of 6.3.3 env vars excludes HSA_USERPTR_FOR_PAGED_MEM"
+   ],
+   "kind": "read in source",
+   "confidence": 0.85,
+   "applies_to_gfx900": true,
+   "effect": "Keep the engine's existing default; no ticket."
+  },
+  {
+   "claim": "HSA_XNACK=1 and HSA_ENABLE_MWAITX=1 give no gain: the binary is gfx900:xnack- (out_base_a.txt:38) and HSA_XNACK=1 changes nothing in rt2 (launch_sync 8.34 vs 8.39us, graph100 162.15 vs 162.40us, copies equal); HSA_ENABLE_MWAITX=1 is disabled at runtime because this Xeon E5-2678 v3 has no mwaitx CPU flag (flag.h:341-345, host.json CPU Flags has no mwaitx), and the arm is identical (launch_sync 8.38 vs 8.39us, graph100 163.07 vs 162.40us).",
+   "evidence": [
+    "https://github.com/ROCm/ROCR-Runtime/blob/637eaec61186cc1f73480d99095ac4a3b2597242/runtime/hsa-runtime/core/runtime/hsa-runtime/core/util/flag.h#L204-L207 HSA_XNACK; #L233-L234 HSA_ENABLE_MWAITX; #L341-L345 check_mwaitx disables if unsupported",
+    "run/scratch/R12/new/out_x1.txt vs out_base_b.txt: launch_streamsync_nop_us 8.34 vs 8.39; graph N=100 162.15 vs 162.40; copy h2d 1M 157.97 vs 159.46",
+    "run/scratch/R12/new/out_mwaitx.txt vs out_base_b.txt: launch_streamsync_nop_us 8.38 vs 8.39; graph N=100 163.07 vs 162.40",
+    "run/scratch/R12/new/out_base_a.txt:38 arch=gfx900:xnack-; results/host.json CPU flags list ends 'md_clear flush_l1d' and has no mwaitx"
+   ],
+   "kind": "measured",
+   "confidence": 0.85,
+   "applies_to_gfx900": false,
+   "effect": "Leave both unset; neither addresses gfx900's launch/wait/copy costs."
+  },
+  {
+   "claim": "Kernel parameters affect launch cost only mildly: a 320 B by-value argument struct adds ~0.5 us to host enqueue over a 0-arg kernel (rt4 base 1.624->2.154us; rt2 2.57->3.11us), 1024 B ~+0.6-0.8us, but graph replay is insensitive to 320/1024 B arguments (22-node graphs 49.1/49.3us; 100-node 162.4us same as 0-arg). Grid/block size of a nop does not change launch+sync (<<<1,64>>> 8.79us vs <<<64,256>>> 8.74us). The fork already keeps per-token values in device globals/DStep so kernels avoid a pointer arg whose dependent load costs 0.5-0.7us/launch (docs/dev/decode-graphs.md:55-59; src/core/dgraph.h:19-27).",
+   "evidence": [
+    "run/scratch/R12/new/r4_base_1_intr0.txt enq0=1.621 enq320=2.078; out2i_base_1.txt:60-64 enq_args0 2.723us, enq_args320 2.471us, enq_args1024 2.614us",
+    "run/scratch/R12/new/out_base_a.txt launch_streamsync_nop_us=8.788; launch_streamsync_64x256_us=8.736; out2i_base_1.txt graph_a320_ng22 49.063us, graph_a1024_ng22 49.313us",
+    "docs/dev/decode-graphs.md:55-59 pointer argument dependent load costs 0.5-0.7us/launch; src/core/dgraph.h:19-27 DInt/DStep device-global mechanism already used",
+    "run/scratch/R12/new/out_base_a.txt:89-92 graph N=100 162.954us, graph_a320_ng22 49.927us, graph_a1024_ng22 50.028us"
+   ],
+   "kind": "measured",
+   "confidence": 0.85,
+   "applies_to_gfx900": true,
+   "effect": "No ticket: shrinking engine kernargs would save <0.5 us per plain launch (<0.1% of a 9-23 ms pass) and graph replay already removes the host copy."
+  },
+  {
+   "claim": "The engine's host/runtime interaction points are few and already near the measured floor: the Qwen4 row-split pass is graph-captured per card by default (qwen4_graph.inc:1-25,164-230; dgraph.hip:61-65; commit 143172f measured 1 col 9.07->8.94ms, 2 col 10.51->10.32ms, 4-12 <1%, 16 nothing), and each token/cycle still pays topk_rows: two k_topk launches + two tiny D2H hipMemcpyAsync (4 bytes per row at 1 column) + hipStreamSynchronize on both ranks (qwen35.hip:4241-4269), plus hipEventSynchronize(pin_ev_) for each PLE upload (qwen4_host.inc:311-320,460-465). Working the arithmetic with the microbench costs: two blit D2H copies ~5-8us and one launch+sync ~8-11us per topk_rows; a plain token is ~9ms, an MTP cycle maybe several topk_rows (~20-30us total of an 8-10ms cycle) -> all runtime-wait/copy overhead is ~0.1-0.3% of the score. Fresh engine vbench base is 8.97ms at width1 (baseline doc 9.04ms).",
+   "evidence": [
+    "src/models/qwen4-35b-a3b/qwen4_graph.inc:1-25,164-230 graph key/capture; src/core/dgraph.hip:61-65 hipGraphLaunch; commit 143172f log message measured widths",
+    "src/models/qwen3.8-27b/qwen35.hip:4241-4269 topk_rows/topk_enqueue two D2H copies + hipStreamSynchronize; src/models/qwen4-35b-a3b/qwen4_host.inc:311-320,460-465 q4_stage hipEventSynchronize(pin_ev_)",
+    "run/scratch/R12/new/eng_base.txt:13-17 widths 1,3,5,8,12 = 8.97/12.87/15.17/19.18/23.51ms; results/BASELINE.md 9.04ms",
+    "run/scratch/R12/new/out3_base.txt tiny_d2h 4/32/256/4096 delta 4.345/2.544/2.544/3.012us; out2i_base_1 launch_streamsync 8.535us",
+    "git -C run/engine log -1 --oneline 143172f; docs/dev/decode-graphs.md:27-31 390 kernels/pass"
+   ],
+   "kind": "derived",
+   "confidence": 0.8,
+   "applies_to_gfx900": true,
+   "effect": "Runtime knobs cannot buy the 0.5% gate threshold here; cutting host sync/copy or kernel launch counts needs code changes (DEC-07 fewer launches, SPEC-01 device-side next token), not environment variables."
+  },
+  {
+   "claim": "The profile report's decode table is invalid: forge/profiler.py:67 invokes g9-gen with -f kld-text.txt -n 64 but no --ctx, g9-gen defaults n_ctx=4096 (g9-gen.cpp:64), the 34 KB prompt exceeds that, and g9-gen exits 1 with 'depth + prompt + n exceeds ctx 4096' (g9-gen.cpp:348; trace-decode1.log:18) before any decode. The only kernels in the trace are four CLR blit kernels from model loading (__amd_rocclr_copyBuffer 287 calls / __amd_rocclr_fillBufferAligned 293 calls, total 6.64ms in results/profile/profile.json decode1), so PROFILE.md's 'Decode without drafts, by kernel' is not a decode breakdown (it also only lists 4 rows). The prefill2048 table is separate and valid.",
+   "evidence": [
+    "run/profile/7e7ba3f0af2f/trace-decode1.log:1 command line; :18 'depth + prompt + n exceeds ctx 4096'",
+    "forge/profiler.py:67-72 runs g9-gen with -f kld-text.txt -n 64 and aggregates whatever kernel trace rows exist; tools/g9-gen.cpp:64 default n_ctx=4096, :348 error check",
+    "results/profile/profile.json decode1 has total_ms 6.64 and only 4 kernels: __amd_rocclr_copyBuffer 287 calls, __amd_rocclr_fillBufferAligned 293 calls per card",
+    "results/profile/PROFILE.md:70-78 labels that table 'Decode without drafts, by kernel (includes the prompt)'"
+   ],
+   "kind": "read in source",
+   "confidence": 0.99,
+   "applies_to_gfx900": true,
+   "effect": "Do not use the decode1 kernel breakdown; fix the profiler command (e.g. --ctx 16384 or a shorter prompt) before attributing decode time to kernels or host gaps."
+  }
+ ],
+ "tickets": [],
+ "open_questions": [
+  "The task asks about ROCm 6.3.4, but this rig runs native TheRock HIP 7.14.60850 (docker absent, no /opt/rocm). If the campaign later installs the 6.3.4 container, re-measure launch/wait/copy; source defaults for AMD_DIRECT_DISPATCH, GPU_FORCE_BLIT_COPY_SIZE, GPU_MAX_HW_QUEUES and HIP_FORCE_DEV_KERNARG are the same, but the binary paths may differ.",
+  "Why does TheRock 7.14 still log Direct Dispatch: 1 when AMD_DIRECT_DISPATCH=0 is set (and show identical timings)? The exact TheRock commit 1b2a555677 CLR source is not in the local snapshot; fetch it to confirm whether the flag is ignored at init.",
+  "HSA_USERPTR_FOR_PAGED_MEM is absent from ROCR tag rocm-6.3.3 source but present in the 7.14 libhsa-runtime64; find its 7.14/develop source line and confirm whether it also exists in the actual 6.3.4 ROCR package.",
+  "Why did ROC_SYSTEM_SCOPE_SIGNAL=0 stall g9-vbench startup (>120s) while rt4 completed? Likely hsa_amd_signal_async_handler requires InterruptSignal when g_use_interrupt_wait is true; verify with a debug trace before ever considering it.",
+  "Commit 1749b3b says SDMA copies stall a busy stream ~2 ms on PLE rows; rt3 measured only 4.9-15.2us for 8-64 KiB in-stream copies on 7.14, with SDMA slightly faster at 64 KiB. Check whether that stall was 6.3.4-specific or an interaction with q4_stage's hipEventSynchronize(double-buffer) path.",
+  "results/profile/PROFILE.md decode1 is from a failed g9-gen run (prompt exceeds ctx 4096); fix profiler.py:67 (add --ctx 16384 or a shorter prompt) and rerun so decode kernel/host-gap attribution exists for DEC-02/03/05/06/07.",
+  "HSA_MAX_QUEUES, ROC_ACTIVE_WAIT_TIMEOUT and HIP_LAUNCH_BLOCKING/AMD_SERIALIZE_KERNEL were read in source but not benchmarked; the first two default to unlimited/no timeout and the latter two serialize by design, so no gain is expected."
+ ]
+}

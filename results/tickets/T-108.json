@@ -1,0 +1,107 @@
+{
+ "ticket": {
+  "id": "T-108",
+  "title": "MTP prefill: compute only the last pair's outputs, keep K/V and indexer rows",
+  "kind": "code",
+  "lane": "prefill",
+  "exact": false,
+  "expected_gain_pct": 2.0,
+  "files": [
+   "src/models/qwen4-35b-a3b/qwen4_host.inc",
+   "src/models/qwen3.8-27b/qwen35.hip",
+   "src/models/qwen3.8-27b/tsplit.inc"
+  ],
+  "why": "The scored server runs --mtp-file mtp-Qwen4-35B-A3B-1207-Q8_0.gguf + --mtp auto (forge/bench.py:60-68, hg9/config.json), and g9-server:766 passes mtp_d_>0 to prefill, so every pp512/pp2048/pp8192 chunk calls q4_prefill pairs() over P=1024 pairs (qwen4_host.inc:679-684,730). q4_mtp:742-793 computes full blk40 (eh_proj 68.7 GFLOP/card mirrored, mixers 17.3, qkv 19.3, dense core 8.6/17.2, out 8.6, MoE Q8_0 via emulated int8 k_mmq ~33, router/shared) over all 1024 pairs on both cards, yet copies only the last row to mtph_ and passes want_logits=false. Extra exchanges are 56 MiB each way/chunk (ts_h 32 MiB fp32 all-reduce, final whole R 16 MiB, MTP sums 8 MiB). Estimated extra ~160 GFLOP/card/chunk (~5.2% of chunk compute) +56 MiB each way (14% of 394 MiB; 8.5 ms at link/25-35 ms at kernel rates) + MTP attention S/P traffic; skipping earlier-token QK/PV/out/MoE/hc_ffn saves ~60-90 GFLOP and ~56 MiB, about 15-35 ms/chunk =3-6% prefill ->0.4*4~1.6%, expected 2.0%. Separately q4_mtp:758-760 calls eh_proj 4 times and re-dequantizes its 8.92 MB Q8_0 weight 4x; one call with nt=4096 removes 3/4 of that dequant.",
+  "how": "In qwen4_host.inc q4_mtp add a fast path for n>NMAX and want_logits==false (called only from q4_prefill pairs): (a) keep q4_record_pool_positions(pos0,n), qsa_index(il,n,pos0) and k_attn_prep for all n positions so MTP KV and indexer caches are complete; (b) replace the 4-call eh_proj loop (758-760) by one mv call with nt=NC=n*hc=4096 (same W [K=4096,N=2048], hres_ has NB*HW=4096*E floats) and keep hc_pre hc_attn for all n (needed to feed K/V projections); (c) run k/v projections only for all n (skip q rows; local N=512 for k+v, or run full qkv only if simpler), and write K/V via a k_attn_prep variant with q skipped; (d) for the last token only run q/gate projection, one-query attention (k_attn_split<8> for GQA 8 or q4_attn-like dense one query over nk<=lim), out_attn, hc_ffn mixer, layer_moe on 1 token (hits q4_moe_rs k_ffn<Q8_0,Q8_0>), hc_post, copy hl to mtph_; (e) avoid the 32 MiB ts_h all-reduce and the trunk final whole R (qwen4_hcpf.inc:118): both cards can get the last one/two residual rows by copying them from the owning rank (64 KB) since q4_body_pf already has own-token R; (f) keep a G9_MTP_PF_LAST=0 fallback and the old path for the QSA/dense edge cases. If this is too large, do steps (d)-(e) first (skip earlier hidden rows' QK/PV/out/hc_ffn/MoE while still running qkv prep for all tokens) which already removes ~45 GFLOP and the 56 MiB exchanges.",
+  "accept": "Server pp512/pp2048/pp8192 with MTP on improves >=1% in hg9 ab/quick prefill; KLD and greedy replies pass the gate (exact=false because last-query attention sum order may differ); MTP draft acceptance does not collapse; G9_MTP_PF_LAST=0 reproduces trunk.",
+  "risks": "MTP hidden/draft logits can shift slightly and change draft acceptance; must keep MTP KV and indexer rows for all prompt positions or later drafting/QSA breaks; last token's attention kernel must match dense semantics up to lim; needs careful testing at chunk boundaries pbase=0 and 1024.",
+  "review_note": "MTP prefill compute last pair only, keep K/V/indexer rows; non-exact until T-163 parity; overlaps dropped T-114; use scored chunks 722/936; after T-125/T-163; expected ~0.4-0.6%."
+ },
+ "result": {
+  "status": "blocked",
+  "summary": "BLOCKED by /var/lib/study/HALT: root-owned 49 B file still reads '2026-12-20T05:11:53Z 0000:09:00.0 mem unreadable' at 2026-12-21T02:12Z (mtime 2026-12-20 05:11:53). docs/directive.md v2 rules 9/10/29/37/39 forbid every GPU job under HALT; forge/gpu.py:398-408 resets lease t0 while HALT exists, so hg9 gpu/quick/exact/ab/profile cannot acquire and would wait forever. run/gpu.want still holds 'gate DEC-01', no run/gpu.lease.json, last run/gpu-hours.jsonl entry 2026-12-20T05:11:54Z gate CFG-06 (184.3 s). No GPU command was run and nothing was measured; no gain, KLD, exactness, draft-acceptance or kstats number is claimed.\n\nCPU-only work committed on t/T-108 at 4688653 (parent fb5aa18; clean worktree): q4_mtp gains a last-pair-only MTP prefill path behind G9_MTP_PF_LAST (default 1; 0 = old path), only for the release layout (row split + comm_, !split_, f16 KV, !img_pos_, !dfl_, qsa_on_ && idx_on_ && kvh_ && !qsa_dense_, rs_ko/rs_fcol/rs_mtp; all other configs keep the old path) and n>NMAX, want_logits==false.\n- All n pairs keep eh_proj, hc_pre(hc_attn_), q4_record_pool_positions, qsa_index (raw ik_ + pooled ip_ rows for all n), the k/v projections (mvm of two matrices only; local N=256+256=512 on row split instead of q/k/v N=4608) and the MTP K/V cache rows via new kernel k_attn_prep_kv (qwen35.hip:1363-1370: attn_prep_body with n_head=0, same K/V norm+rope+f16 math; dense rows at pos0.. or host-KV ring modulo qsa_W_ in two launches on wrap, as q4_attn's prep).\n- eh_proj's old loop step ehc=(n<=NMAX?mv_cols_:mnb_)=1024 did 4 calls at n=1024; the fast path calls mv(eh_proj, cat_, 2E, hres_, NC) once (NC=n*hc=2888/3744 for scored 722/936 chunks; capped at 8192 columns).\n- Only the last pair runs q/gate projection (mv nt=1 into qg_), attention, out_attn(il,1), hc_pre(hc_ffn_,1,true,t_), layer_moe(il,1) (q4_moe_rs k_ffn<Q8_0,Q8_0>), hc_post(1) and mtph_ copy; its R row and hc_attn inject are copied to row 0 (D2D) to reuse the 1-token path. Dense chunks (pos0+n<=lim) run q-only k_attn_prep<nh,1> + k_attn_split<8> + attn_combine + out_attn(il,1) over n_kv=pos0+n keys. QSA chunks (pos0+n>lim, so last_pos>=lim) copy last xn_/k/v rows to row 0 and call existing q4_attn(il,p4_last,1,last_pos) (prep, indexer q, score, top-K, ring+host-KV selection, out_attn(il,1)); indexer rows were already written for all n.\n- pairs() passes h_local=true (hcat_ local to each rank, identical after q4_body_pf whole()); fast path skips ts_h's 32 MiB fp32 broadcast. mtp wrapper/old path still call ts_h when h_local false (e.g. feed_pairs wide calls).\n- Saved: ~17 GFLOP/card q/gate projection, earlier pairs' attention/out/hc_ffn/MoE (~50-70 GFLOP), 8 MiB out_attn all-reduce (now 8 KiB fp32 sum) and 32 MiB ts_h broadcast; kept eh_proj ~68.7 and hc_attn for all pairs. q4_body_pf's 16 MiB whole-R exchange is NOT removed: with mirrored eh_proj/hc_attn over all pairs, each card's local kv head needs K/V rows for every pair, so both cards need all n h rows; a 64 KB last-row copy only suffices with token-parallel pair prep (T-126/T-127), which exchanges xn_ (4 MiB each way) plus boundary rows. Recorded as follow-up T-108T.\n\nhg9 build: BUILD OK in 106 s (CPU only; build-hg9.log). docs/env.md:149 documents G9_MTP_PF_LAST with the no-measurement caveat. Not run due HALT: hg9 quick prefill/decode, hg9 exact, hg9 ab, kstats, T-163 parity, GPU race tests. Risk: non-exact numerical differences in last-token attention (k_attn_split vs gemm attn; q4_attn(1) uses k_qsa_score vs prompt k_qs_score), q/out matvecs vs fp16 GEMM, and 1-token hc_ffn/MoE vs batched, so draft acceptance and KV/indexer parity are untested.",
+  "exact": false,
+  "evidence": [
+   "date -u = Mon Dec 21 02:12:07 UTC 2026; cat /var/lib/study/HALT = '2026-12-20T05:11:53Z 0000:09:00.0 mem unreadable'; stat -c '%y %U %s' = '2026-12-20 05:11:53.470176076 +0000 root 49'. run/STATUS.txt 2026-12-21T02:11:08+00:00 WARNING gpu_halt; run/gpu.want='gate DEC-01'; run/gpu.lease.json absent; tail -1 run/gpu-hours.jsonl = {label gate CFG-06, 2026-12-20T05:11:54+00:00, s 184.3}.",
+   "docs/directive.md rules 9/10/29/37/39: no GPU job starts while HALT exists, only the owner clears HALT; forge/gpu.py:398-408 sets `if HALT.exists(): t0 = now()` in Lease.__enter__ so wait_s never expires under HALT. No hg9 gpu/quick/exact/ab/profile/kstats command was started.",
+   "Commit on branch t/T-108: `4688653 T-108: MTP prefill computes the last pair's outputs, keeps K/V and indexer rows`, parent fb5aa18; `git show --stat`: docs/env.md +1, src/models/qwen3.8-27b/qwen35.h 1/1, src/models/qwen3.8-27b/qwen35.hip +11, src/models/qwen4-35b-a3b/qwen4_host.inc +92/-3 (105 insertions, 4 deletions); git status clean after commit.",
+   "CPU build: `hg9 build` in worktree /home/user/helios900/helios-g9/run/wt/T-108 -> `BUILD OK in 106 s (full log: .../build-hg9.log)`; build-hg9.log ends `[188/192] Linking HIP static library libg9text.a ... [192/192] Linking HIP executable bin/g9-gen`; only pre-existing gemm.hip deprecated amdgpu_num_vgpr warnings (lines 90/93/97/100).",
+   "src/models/qwen4-35b-a3b/qwen4_host.inc:16-23 defines q4_mtp_pf_last() reading G9_MTP_PF_LAST (default on); :688-694 pairs() calls q4_mtp(..., nullptr, true); :750 signature adds bool h_local default false; :764-767 fast condition; :768-769 context check and ts_h skip when fast && h_local.",
+   "src/models/qwen4-35b-a3b/qwen4_host.inc:770-775 one eh_proj mv call over NC (ehc=min(NC,8192)); :776-788 hc_pre(hc_attn_), record pool positions, attn_mv9, qsa_index, two-matrix mvm k+v; :790-801 new k_attn_prep_kv dense/host-KV ring (two segments on wrap) K/V rows for all n.",
+   "src/models/qwen4-35b-a3b/qwen4_host.inc:804-829 last-pair q/gate mv, dense q-only k_attn_prep + k_attn_split<8> + attn_combine + out_attn(il,1), or sel branch copies last xn_/k/v rows to row 0 and calls q4_attn(il,p4l,1,last_pos). :831-840 moves last R row (HW*4=32 KiB) and hc_attn inject (hc*4=16 B) to row 0, runs hc_pre(hc_ffn_,1,true,t_), layer_moe(il,1), hc_post(1), copies mtph_, resets q8_src_.",
+   "src/models/qwen3.8-27b/qwen35.hip:1359-1370 new __global__ k_attn_prep_kv (grid (n_head_kv,nt), 256 threads, same shared-memory size (hd+8)*4) calls attn_prep_body(kin,kin,vin,kn,kn,dummy,dummy,kc,vc,0,n_head_kv,...): isq = b < 0 false, so only the identical K/V norm+imrope+f16-cache path runs per kv head and token, with kin/kc offsets tk*n_head_kv*hd/rb.",
+   "src/models/qwen3.8-27b/qwen35.h:414 q4_mtp declaration adds `bool h_local = false`; qwen35.hip:4132 wrapper call stays default false so decode/draft/feed_pairs wide calls keep ts_h.",
+   "docs/env.md:149 adds G9_MTP_PF_LAST default 1, describes the fast path and states GPU A/B not run because /var/lib/study/HALT blocks every GPU lease (2026-12-21), expected ~0.4-0.6 % score.",
+   "Why whole-R stays: qwen4_hcpf.inc:118 does `if (mtp_on_) { whole(); memcpy(hbuf_, hres_, nt*HW*4); }` (whole() at :108 exchanges nh*HW floats = n*HW/2 = 16 MiB each way at n=1024); mirrored eh_proj/hc_attn_ over all n pairs need all n h rows on both cards so each rank can compute its own kv head's K/V rows for all positions. Avoiding it needs token-parallel pair prep (exchange xn_ n/2*E = 4 MiB each way plus boundary rows), not a 64 KB copy.",
+   "No measurement exists: no hg9 quick/ab output, no KLD run, no draft acceptance, no T-163 parity table, no kernel resource stats for k_attn_prep_kv were produced this session because every GPU path requires a lease blocked by HALT. expected_gain_pct 0.5 is the ticket/review-note estimate, not a this-rig number."
+  ],
+  "switch": "G9_MTP_PF_LAST",
+  "expected_gain_pct": 0.5,
+  "lessons": [
+   "Under HALT both hg9 quick/exact/ab and hg9 gpu are forbidden (directive 9/10/29/37/39) and forge/gpu.py:398-408 makes gpu lease wait forever; only hg9 build / CPU inspection are possible. Checked at 02:12 UTC, HALT unchanged since 2026-12-20T05:11:53Z.",
+   "In q4_prefill's pairs() the MTP hcat_ is already per-rank local and identical after q4_body_pf's whole() (qwen4_hcpf.inc:108-119); passing h_local lets q4_mtp skip ts_h's 32 MiB fp32 broadcast without needing T-125's pointer tag scheme. feed_pairs wide calls still pass rank0's S.hb so they keep ts_h.",
+   "The last-pair downstream (hc_pre(hc_ffn_,1,true,t_), layer_moe(il,1), hc_post(1)) is exactly q4_mtp's existing n=1 decode path: moving last token's hres_ row and hc_attn inject to row 0 reuses it (q4_moe_rs -> k_ffn<Q8_0,Q8_0>); the only non-exact differences are q/out matvecs vs fp16 GEMM, dense one-query k_attn_split<8> (or QSA q4_attn(1,last_pos)) vs batch attention, and 1-token hc/moe.",
+   "QSA chunk fast path: sel = qsa_on_ && pos0+n>lim is false exactly when the whole chunk is dense (pos0+n<=lim); when sel is true the last position pos0+n-1 is always >=lim, so s0=0 in q4_attn(il,p4,1,last_pos) and the existing single-query selection path works unchanged (host KV identity/cache rings included).",
+   "q4_mtp's old eh_proj loop step is mnb_ = NB = max(NMAX,BMAX,pm_) = 1024 at release, not NC=n*hc, so n=1024 did 4 dequant+GEMM calls; one call at NC=4096 grows Gemm::xh_/oh_ by ~33 MiB/card (30.7+15.3 MiB fp16 vs 8.4+4.2), within free VRAM but worth accounting in T-136.",
+   "Dropping q4_body_pf's 16 MiB whole-R exchange (ticket step e) cannot be done by copying last 1-2 rows alone: K/V rows for all prompt positions are needed on both cards for each card's local kv head and the mirrored eh_proj/hc_attn runs over all n pairs. The real lever is token-parallel pair prep (T-126/T-127 style): own-half R, own-half eh_proj/hc_attn, exchange full xn_ (4 MiB each way) plus boundary/last R+inject rows, halving eh_proj+hc_attn per card too.",
+   "src/models/qwen3.8-27b/qwen35.hip is ISO-8859/CRLF (2 non-UTF8 bytes); apply_patch rejects it as invalid UTF-8. Byte-preserving python edits kept CRLF; git diff --check flags CRLF added lines just as it does for commit fb5aa18.",
+   "hg9 kstats' cached trunk comparison file run/profile/kstats-fb5aa18e6e6f-qwen35.json is only 3 bytes '{}' (the bare llvm-readelf tool failure noted in spec), so kstats was not rerun; the new kernel reuses the existing attn_prep_body code and built cleanly in the full hip build."
+  ],
+  "follow_ups": [
+   {
+    "id": "T-108G",
+    "title": "Gate T-108 MTP last-pair prefill path after HALT clears, with T-163 MTP parity and draft-acceptance checks",
+    "kind": "code",
+    "lane": "prefill",
+    "exact": false,
+    "expected_gain_pct": 0.5,
+    "confidence": 0.35,
+    "cost": "M",
+    "files": [
+     "src/models/qwen4-35b-a3b/qwen4_host.inc",
+     "src/models/qwen3.8-27b/qwen35.h",
+     "src/models/qwen3.8-27b/qwen35.hip",
+     "docs/env.md"
+    ],
+    "why": "t/T-108 commit 4688653 is built (hg9 build OK 106 s) but completely unmeasured because /var/lib/study/HALT is still latched at 2026-12-21T02:12Z. The ticket expected >=1% prefill (review note 0.4-0.6% score) from skipping q/gate projection, earlier-pair attention/out/hc_ffn/MoE/hc_post, the 8 MiB MTP out sum and the 32 MiB ts_h broadcast, and merging eh_proj's 4 dequant calls into 1. Its correctness/numerical parity on MTP K/V/indexer rows, draft acceptance and greedy text is untested.",
+    "how": "After HALT clears, T-140/T-141 health checks pass and the owner approves row-split GPU tests (T-174 open): in /home/user/helios900/helios-g9/run/wt/T-108 (branch t/T-108, commit 4688653; or fresh checkout), `hg9 build` then (1) `hg9 quick prefill` and `hg9 quick decode` (MTP on release env G9_RSPLIT=1,0 G9_KV_HOST=1) with G9_MTP_PF_LAST default 1 vs `hg9 gpu -e G9_MTP_PF_LAST=0 -- ...` control to confirm the fast path is what changes timing; (2) `hg9 exact` (widths 1..24 are MTP-off so unaffected; greedy code/prose/edit texts must match trunk); (3) `hg9 ab` full pair for pp512/pp2048/pp8192 and decode code/prose/edit; (4) run the T-163R `g9-vbench --mtp-check` probe (branches t/T-163 5c8297f) on both G9_MTP_PF_LAST=1 and 0, reporting logits/mtp_h deltas and greedy equality for P=64/722/936/2166, and verify server draft acceptance per cycle does not collapse vs the 0 control (sampled temp 0.7/top_p 0.9 text equal); (5) KLD decode/prefill (`hg9 kld`/gate). If parity or draft acceptance fails, compare last-token attention branch separately: dense k_attn_split<8> vs old gemm_->attn and q4_attn(il,p4,1,last_pos) vs batched q4_attn; if only a small logit shift with unchanged acceptance/KLD, keep G9_MTP_PF_LAST on after gate, otherwise report no_gain or split the switch.",
+    "accept": "Report: pp512/pp2048/pp8192 prefill tok/s and code/prose/edit decode tok/s for G9_MTP_PF_LAST=1 vs 0 in hg9 ab/quick (score change, SE); hg9 exact exit 0; KLD pass within gate limits; T-163R parity table for q4_mtp pairs (max logit/h deltas, bit_equal, greedy_equal) and server draft acceptance per cycle for 1 vs 0; confirm chunk-boundary P=722/936 and pbase=0/1444/225? (multi-chunk) K/V + indexer rows match the old path.",
+    "risks": "Non-exact last-token attention/out_attn/hc_ffn/MoE arithmetic can shift MTP drafts and acceptance even though trunk greedy text should stay equal; row-split card-09 crash (T-174) remains unresolved and no row-split GPU test runs without owner approval; q4_attn(il,p4,1,last_pos) uses k_qsa_score<4> instead of prompt k_qs_score for selection and dense attention uses k_attn_split<8> instead of gemm attention; host-KV overflow >49,152 tokens uses kvh_get/k_kvh_prep on the last-token path and is untested; if a bug appears set G9_MTP_PF_LAST=0 to fall back to the old full pass.",
+    "depends": [
+     "T-140",
+     "T-141",
+     "T-163"
+    ],
+    "seed_branch": "t/T-108",
+    "priority": 60
+   },
+   {
+    "id": "T-108T",
+    "title": "Token-parallel MTP pair prep: drop q4_body_pf whole-R exchange and halve eh_proj/hc_attn (T-126/T-127 overlap)",
+    "kind": "code",
+    "lane": "prefill",
+    "exact": false,
+    "expected_gain_pct": 0.4,
+    "confidence": 0.35,
+    "cost": "L",
+    "files": [
+     "src/models/qwen4-35b-a3b/qwen4_host.inc",
+     "src/models/qwen4-35b-a3b/qwen4_hcpf.inc",
+     "src/models/qwen3.8-27b/qwen35.h",
+     "src/models/qwen3.8-27b/qwen35.hip",
+     "src/models/qwen3.8-27b/tsplit.inc"
+    ],
+    "why": "After T-108 the MTP prefill still pays q4_body_pf's 16 MiB whole-R exchange each way (qwen4_hcpf.inc:108 whole() before hbuf_ copy) and mirrored eh_proj (~68.7 GFLOP/card) + hc_attn (~8.6) over all n pairs on both cards. T-108's ticket step (e) suggested copying only last rows (64 KB), but with mirrored eh_proj/hc_attn each card needs all prompt h rows to compute its own kv head's K/V rows for every position; the correct token-parallel split needs the card's own n/2-token R (after flat final mixer, before whole()) and an exchange of full xn_ (n/2 * E floats = 4 MiB each way at n=1024), plus boundary/last rows, halving eh_proj+hc_attn and removing the whole() 16 MiB exchange.",
+    "how": "Build on t/T-108 commit 4688653 (after it is measured/gated) and coordinate with T-126/T-127 (same qwen4_hcpf.inc whole() path). In q4_body_pf (qwen4_hcpf.inc:108), when the T-108 fast path will run (row split, mtp_on, nt>NMAX, q4_prefill text, qsa_on_/kvh_/idx_on_, !img_pos_/!dfl_/!split_) skip whole() and copy only own token range hres_+a*HW -> hbuf_+a*HW (nh*HW floats D2D local); exchange boundary rows via comm_->xch (pieces of 1024 floats: card0 sends hbuf_[n0-1] (8 pieces) to card1, card1 sends hbuf_[P-1] (8 pieces, next hpend_) and last-token pair input/R+inject to card0; 2-3 rows = 96 KB, use 8-16 piece xch in existing TsComm::dbuf or a small bounded kernel with wall_clock deadline per T-161). In q4_prefill pairs(), for fast chunks build compact own-half hcat_ (nh rows: for j in [a,a+nh), h_{j-1} from own hbuf_/hpend_ plus the two boundary rows) and pass token range a/nh to q4_mtp; in q4_mtp fast path run k_mtp_cat/eh_proj/hc_attn only over own tokens (eh_proj nt=nh*hc, out hres_+a*HW), exchange own xn_ rows (a..a+nh-1) to other card's matching global rows via comm_->xch (n/2*E floats = 4 MiB each way; note xch does not move own rows, so copy own rows/use a staging buffer: hgate_ is large enough), then run indexer.k_proj, qsa_index, k/v mvm, k_attn_prep_kv over all n as now; for the last token, its R_last/inject_last and xn_ row must be identical on both cards (copy R_last 32 KiB + inject 16 B from owner card1 to card0, or recompute last pair's eh_proj/hc_attn identically from a copied h_{P-2} pair row). Keep old path/whole() for non-fast chunks and G9_MTP_PF_LAST=0; add G9_MTP_PF_TP env switch or fold under G9_MTP_PF_LAST validated separately.",
+    "accept": "CPU build and GPU gate after HALT/T-174 approval: hg9 quick prefill/ab improvement over T-108 alone (measure both switches on/off); hg9 exact greedy texts equal; T-163R parity of q4_mtp pairs/KV/indexer rows; verify no rank divergence/hang in the new bounded boundary exchange and that both cards' kv head K/V rows for all positions and last-token hidden match the non-token-parallel fast path within the T-163 logit tolerance; compare VRAM (+0 MiB) and draft acceptance.",
+    "risks": "High implementation risk without GPU testing: cross-card boundary synchronization and xch of xn_ can deadlock/misorder if ranks disagree; xch metadata seq3/seq coupling with q4_body_pf's mix xch must be symmetric; last-token R/inject and q/K/V row equality across cards must hold or attention/MoE partial sums diverge; overlaps T-126 (token-parallel MTP pairs) and T-127 (token-parallel PLE) - coordinate/merge rather than double count; row-split card-09 crash (T-174) still applies to any new exchange path.",
+    "depends": [
+     "T-108",
+     "T-161"
+    ],
+    "seed_branch": "t/T-108",
+    "priority": 30
+   }
+  ]
+ }
+}

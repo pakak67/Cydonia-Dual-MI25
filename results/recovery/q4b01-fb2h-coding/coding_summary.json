@@ -1,0 +1,14 @@
+{
+  "greedy": {
+    "mean_tok_s": 183.89,
+    "median_ttft_s": 0.214
+  },
+  "sampled_topk20": {
+    "mean_tok_s": 185.48,
+    "median_ttft_s": 0.197
+  },
+  "sampled_fullvocab": {
+    "mean_tok_s": 114.55,
+    "median_ttft_s": 0.207
+  }
+}

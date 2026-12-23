@@ -1,0 +1,1197 @@
+{
+ "R11#0": {
+  "ref": "R11#0",
+  "verdict": "confirmed",
+  "note": "Confirmed: run/runtime.json runtime=native, rocm=/home/user/therock-gfx900/.../_rocm_sdk_devel; .info/version 7.14.0; hg9 doctor WARN docker not usable; which docker empty; no podman/docker.sock; clang++ --version AMD clang 23.0.0git (52226beb...+PATCHED:440716f8...); CMakeCache CMAKE_HIP_COMPILER=that clang++; all R11 .co cmds use it. Host gcc/g++ exist but no second HIP/ROCm compiler; config.env names rocm/dev-ubuntu-24.04:6.3.4-complete, unusable without docker. Doctor currently also FAILs study halt (unrelated)."
+ },
+ "R12#24": {
+  "ref": "R12#24",
+  "verdict": "overstated",
+  "note": "Core confirmed: forge/profiler.py:69 runs g9-gen -f kld-text.txt -n64 ... with no --ctx; g9-gen.cpp:64 n_ctx=4096, :348 exits 1 'depth + prompt + n exceeds ctx 4096' (trace-decode1.log:18); kld-text.txt 34,068B; profile.json decode1 total6.64ms, 4 rows; prefill2048 is separate and valid. Corrections: fillBufferAligned is 293 calls on Agent3 but 188 on Agent2 (not 293/card); copyBuffer 287 each; PROFILE.md title is line67, table lines71-76 (not70-78); invocation line69, loop line67."
+ },
+ "R06#0": {
+  "ref": "R06#0",
+  "verdict": "overstated",
+  "note": "Core confirmed: native HIP clang defines __HIP_DEVICE_COMPILE__, not __CUDA_ARCH__, so p100_compat.h:23-56 vmad/xmad blocks are skipped and return fnx_dp4a_c; FNX_DP4A_FORMS=1 (:17) makes kernels.cu:73-80 dp4a_x map F=0/1/2 to C form (no __dp4a); dense.cuh:49-52 masks inert; build.sh:15-19 -x hip --offload-arch=gfx900 no __CUDA_ARCH__. Corrections: README.md:68 and docs/gfx900-profiling.md:273 claim gfx900 DP4A, but 'gfx900 has no dot4' is docs/gfx900-profiling.md:467, not447 (447 is ref_hc.py); no engine kernel comment found claiming gfx900 DP4A."
+ },
+ "R03#16": {
+  "ref": "R03#16",
+  "verdict": "overstated",
+  "note": "Core confirmed: upstream-pin 2886c23 and fork 49eea37 have same title/body and same +7/-2 diff in qwen4_host.inc (ehc=n<=NMAX?mv_cols_:mnb_; loop r+=ehc; current fork lines758-760); 49eea37 is ancestor of trunk; commit body records dual MI25 UD-Q4_K_XL 12-07 head draft step1.18->0.98ms, MTP auto151.9->154.3tok/s, check-n0/51 &0/2777, api-test58/58, KLD0.026472 unchanged. Corrections: metadata not identical (fork adds Co-Authored-By Claude5.5, author email/committer differ, CommitDate Dec15 vs Dec14, AuthorDate Dec14 16:24:40 same); '7-line diff' is 7 additions/2 deletions."
+ },
+ "R04#15": {
+  "ref": "R04#15",
+  "verdict": "overstated",
+  "note": "Verified issue #24 updated 2026-12-18T19:41:21Z and body: 2,048-token turn after24K chat 1.6-4.4% slower (10-45ms, ~160MB state to host RAM on two cards); G9_RSPLIT several slots 200-token prompt 0.6s into 8,900-token read waited3.8s vs0.6s layer split; tensor split refused on Qwen4. Comment G0ldd1 2026-12-17T11:46:36Z: depth4 three writers222.5->242.2tok/s(+8.9%), staggered+3.5%, one writer/main+3 agents tie. Error: that comment and upstream-pin docs/env.md:159 say G9_MTP_BUDGET is for three/four writers ON ONE CARD and stays off on any two-card split; not a two-card/row-split caveat."
+ },
+ "R07#4": {
+  "ref": "R07#4",
+  "verdict": "confirmed",
+  "note": "Confirmed: CFG-11 sets G9_SPEC_VOCAB=65536 (workflow/backlog.json); spec_ctl.h:56 vfix=max(0,fixed_vocab), :57 vcut only if vfix==0&&adapt, :63 draft_vocab returns vfix first; g9-server.cpp:841 init(mtp_d_,qwen4&&spec_on,draft_vocab); mtp_head.cpp:118-121 priority --draft-vocab > G9_MTP_VOCAB > head ruby.mtp.draft_vocab. Parsed 12-07 head GGUF (915,170,816B): ruby.mtp.draft_vocab=65536, depth3, gap4; release config passes --mtp-file so vfix=65536, vcut=0, G9_SPEC_VOCAB no-op; G9_MTP_VOCAB overrides."
+ },
+ "R11#3": {
+  "ref": "R11#3",
+  "verdict": "confirmed",
+  "note": "Confirmed: LLVM AMDGPUUsage.md:6775/:6779 .sgpr/.vgpr_spill_count are numbers of spill stores; :6738 .private_segment_fixed_size = fixed private bytes/work-item. Disassembled run/scratch/R11/co/qwen35_base.co: k_attn_split2<6,false,1,5> meta vspill81/scratch256 has 81 buffer_store+88 buffer_load all via flat-scratch s[44:47]; k_qsa_topk_r<16> vspill2/scratch8 has 2 store+1 load via s[96:99] and sspill57=57 v_writelane_b32; k_ffn<Q5K,Q6K> 39=39, k_ffm<Q5K,Q5K,3> 77=77 (vspill6/scratch24), k_gdn_pf_pre3<128,8> 227=227. Checked all 266 functions: flat-scratch stores equal vspill; 4 funcs with global-only buffer_store have vspill0."
+ },
+ "R11#14": {
+  "ref": "R11#14",
+  "verdict": "wrong",
+  "note": "Wrong numbers: 44 of83 changed and rc0 13.0s confirmed; k_mv9<20,2> 78/0/23284 ->84/116/1280scratch/12432 and <17,2> 75/0/20756 ->84/91/1280/11688 match. But claimed third kernel is mislabeled: k_mv9<21,1> is 80/0/43008/24588 ->120/0/1024/43008/10152; the cited 79/0/23060 ->120/0/1024/10140 belongs to k_mv9<20,1>. Also code is roughly halved for wide kernels T>=10 (e.g.<12,2>14992->6948,<21,1>24588->10152), while small widths T<=9 shrink only 3-23% (e.g.<4,2>6816->6636,<8,2>10904->10484), not 'halves small widths'. Compile stats only, no GPU timing."
+ },
+ "R13#1": {
+  "ref": "R13#1",
+  "verdict": "overstated",
+  "note": "Substance confirmed: reran run/scratch/R13/ab_demo.py -> exact 'early-cut: False early stop: clearly slower pairs 1' and 'r0-negative: False score -0.05 % is under the +0.5 % line pairs 2'. bench.py:206 cuts at rnd0 after a1,b1 if log score<-0.012 (=-1.19%) or min metric log<-0.06 (=-5.82%); bench.py:212 breaks on mean(s)<0 after round0 (2 pairs), skipping round1; spec.md:67 promises second round for close result; ACCEPT_GAIN=0.005. Citation/number corrections: break is line212 not211; thresholds are -1.19% and -5.82%, not -1.2%/-6%."
+ },
+ "R13#12": {
+  "ref": "R13#12",
+  "verdict": "overstated",
+  "note": "Substance confirmed: directive.md:40/config.env:30-31 set ACCEPT_GAIN=0.005, ACCEPT_REGRESS=0.010 (+0.5%, no metric down >1%); spec.md:67 allows 3% at score >=5%; bench.py:219 allow=regress if mean<0.05 else 3*regress (threshold exp0.05-1=+5.13%, 3*log1.01=2.94% metric drop); release.py:127 max_rounds=1, :129 checks only r['score_pct']>-0.5 (no by_metric floor, ignores r['accept']), so 0.4% slower or large cumulative metric drop passes AB part. Corrections: allow is line219 not218; max_rounds=1 gives 1-2 pairs (early cut at pair0 yields1), not always2."
+ },
+ "R14#19": {
+  "ref": "R14#19",
+  "verdict": "wrong",
+  "note": "Wrong: baseline-0-vbench.log:4-19 records widths8.99/11.09/12.84/15.11/19.22/23.53ms (width1=111.2tok/s by1/0.00899),12.90GB weights/card,11.52GB host PLE,VRAM4096+12288,PLE gather0.0158ms/tok. But check-widths.log:14-23 and37-46 check only the 10 CHECK_WIDTHS 1,2,3,4,5,6,8,12,16,24, not every width1..24. baseline-0-server.log:1-2 is a failed options-before-model invocation, but :3-49 show a working server session (load,warmup,requests); baseline-1/2-server logs also load/serve, baseline.json has server metrics. So 'server arm needs a clean rerun' is unsupported; current bench.py:62-64 MODEL-first and g9-server.cpp:2437 routing are as stated."
+ },
+ "R02#7": {
+  "ref": "R02#7",
+  "verdict": "confirmed",
+  "note": "Confirmed: 40 layers x4 exchanges (2 mixer xch + attn/GDN output sum + FFN output sum) each 512*2048 fp16=2MiB each way per card =8.39MB/layer each way; output_hc xch =161 exchanges/chunk, 322MiB each way. Half object q4_hcpf.inc:73-77 sets spt/spo; sums go xch spt branch; q4_mtp ts_h n=1024*HW=8,388,608 floats=32MiB fp32 each way; MTP block out/MoE sums 2*4MiB fp16=8MiB; PLE-boundary whole unconditional + final whole when mtp_on =16MiB each: 322+16+16+32+8=394MiB with MTP, 322+16=338MiB without. xch/spt use k_ts_xch, long sums k_ts_suml; lblk default16,256 threads, TSL_PC1024 floats, TSL_FLOATS2^21. G9_RS_DMA only in TsComm::join (qwen4_rsplit.inc:1123-1150), unused in default prefill (xch/sum only)."
+ },
+ "R01#3": {
+  "ref": "R01#3",
+  "verdict": "wrong",
+  "note": "Wrong barrier detail; weight math verified: 80 layer mixers run k_hcw<1><<<60,512>>> (hc_pre:157-161 run_w(1,0,HcCs{}), no swap); final output_hc_ uses k_q4_hcf<3><<<48,256>>> since output_hc_down N=256 ->n_rg=4. Per-mixer weights: down_inject 5 row groups x557,056B=2,785,280B + up2,228,224B=5,013,504B; 80x +final4,456,448B=405,536,768B (405.5MB/card/pass; 1.019ms at398GB/s; digest1.8ms estimate). Error: k_q4_hcf uses ONE grid barrier on g9_hcf_arrive[48] (qwen4_dec.inc:268,407-424), not 3 barriers and not g9_hcfn_arrive. g_q4_yf condition qwen4_host.inc:578 as stated."
+ },
+ "R02#4": {
+  "ref": "R02#4",
+  "verdict": "confirmed",
+  "note": "Confirmed: row-split local config n_head8,n_head_kv1 => q/k/v N=2*8*256=4096 +256+256=4608, K2048 Q8_0, mvm->one rocBLAS fp16 GEMM 2*4608*2048*1024=19.33GFLOP; indexer.k_proj BF16 [2048,128] mirrored full 0.537GFLOP (q_proj skipped since q4_attn false at pbase+nt<=2051); k_attn_prep local KV 1x256 f16; Gemm::attn G=8 rows=8192 hd256 nk1024/2048 gives QK and PV 4.295/8.590GFLOP each fp32-accum; out_attn K2048,N2048 Q8_0 8.59GFLOP + rs_h16 sum fp16. Per layer/card 28.46+8.59/17.18GFLOP; x10=284.6+85.9/171.8; S33.6/67.1MB f32, P16.8/33.6MB f16; wasted causal work 50%/25%."
+ },
+ "R04#14": {
+  "ref": "R04#14",
+  "verdict": "confirmed",
+  "note": "Confirmed via GitHub API: open PRs #40 (created 2026-12-18T02:59Z, Inkling four-chat 138.4->153.5tok/s +11.0%), #43 (21:05Z parser always accepts space before </tool_call>; fork vendored chat-auto-parser-generator.cpp:271-277 has conditional peek only for tolerate_intertag_whitespace, bench prompts have no tools), #44 (21:05Z opt-in G9_THINK_ROOM, bench chat sets enable_thinking false), #45 (21:05Z Flint model). PR #38 is closed, merged_at=null; G0ldd1 comment 2026-12-17T11:48Z says merged by hand into v2.1.3, and c477177 is on upstream-pin. None affect Qwen4 single-user score."
+ },
+ "R06#2": {
+  "ref": "R06#2",
+  "verdict": "confirmed",
+  "note": "Confirmed: run/ref/mi-scream/README.md:53-62 reports float-ssp k_hc 61.8us, serial exact FP64 chain 127.6us and decode 79.65 vs 90.83tok/s, lane-parallel exact 66.4us/92.5tok/s; docs/scream-qwen4-gfx900.md matches (serial table 142.6us, 61.9us at :540, FP64 1/16 rate :725); hc.cuh:223-242 is one warp/row with 5-step double shuffle. Exact kernel remains slower (66.4 vs61.8us; decode92.5 vs90.83 within reported 86.9-99.4 noise). Fork HC kernels have fixed reduction order and bit-identical gates (qwen4_dec.inc:276-280; qwen4_mixn.inc:1-2,169-170; env.md:81), so no speed case for porting. Minor: 61.8 is README:53, just outside cited 54-62."
+ },
+ "R08#8": {
+  "ref": "R08#8",
+  "verdict": "overstated",
+  "note": "Core holds: Qwen4 mixer decode kernels consume Q8_0 v4 layout for Wd/Wu; up K=hc_rank=256, Q6_K block=210B=53 dwords vs current 4 superblocks x17=68 words (qwen4_host.inc:68-70; q6k_blk_r:133-165; fm_q6:649-690; lm_dec/lm_dot mv_gfx900.hip:304-324; repack Q4K<Q6_K> W=105,G=2). Errors: k_hcw/k_hcx use hcw_dot (packed16), not q8v4_dot; k_q4_hcf active gfx900 Wu load is :414 and dot :382 (:304/:392 compiled out when G9_HCF_ROLL); range/line refs off (k_hcfn ends288, k_hcw621, k_hcx895, k_q4_hcf490, hcdown/up260, hcdown_p/up_p642; k_hcx Wu manual load746-758, 785-796 are Wd); q6k_blk_r uses g9_sdot4, not packed16."
+ },
+ "R09#8": {
+  "ref": "R09#8",
+  "verdict": "confirmed",
+  "note": "Confirmed: tsplit.inc:13 TS_NB=8; :23-25 float4 copy/add; :335-336 g=G9_TS_G>=64?atoi:256, nb=max(1,min(8,ceil(m/g))). m=2048,g=128 ->ceil16 capped8 = default g256 nb8 exact no-op; g512 ->nb4; g1024->nb2. pcie_r09.out:13-16,25-26: nb8 warm5.216us, nb4 5.474, nb2 5.625, nb1 8.146, extra nb16 5.247, nb32 4.956; pcie_r09b.out: default cold7.222, G9_TS_G=1024 5.900. Engine caps at TS_NB=8 so nb16/32 unselectable. For n=2048 (512 float4) only blocks0-1 copy/add; blocks2-7 execute fences/sync/flag only (claim omits fences)."
+ },
+ "R10#9": {
+  "ref": "R10#9",
+  "verdict": "confirmed",
+  "note": "Confirmed: gpu_r10_rerun.out:65-66 fresh single 260x512x8192 f16 0.479ms/4.56TF/s and 260x1024 0.719ms/6.07TF/s; :72-74 chunked x8 1.455ms/1.50TF/s f16, 1.316ms/1.66 f32, and 260x1024 f16 0.907ms/4.81; :20 hk0 0.316ms at nt512, :32 hk0 0.516ms/8.46TF/s at nt1024. Arithmetic 2*260*512*8192=2.181GFLOP ->4.55/1.50/1.66TF/s; 2*260*1024*8192=4.362GFLOP ->4.81/6.07/8.45. bench_gemm.out:17-18,24-27 older 0.491/0.722,1.453/0.919 match. env.md:108 G9_GEMM_HK default1; gemm.hip:1449-1451 uses k_gemm_hk for N<=1024, so HK=0 cannot win."
+ },
+ "R11#15": {
+  "ref": "R11#15",
+  "verdict": "wrong",
+  "note": "Totals verified: run/scratch/R11/co/gemm_base.kstats.json has 104 kernels, 972,260B code, 7 >32KB (all k_mmq/k_mmq3 61,028-63,704B), max128 VGPR; gemm_i8_default false on gfx900 (gemm.hip:1415-1431); k_gemm_hk 85/0/7,324B. Wrong: only 3 of 7 spill: k_mmq<2,true,false> vspill7/scratch32B, k_mmq3<true> 5/24B, k_mmq<1,true,false> 15/64B; other4 have0, so '5-7 spills each' false. mmqk names/entries swapped: k_mmqk_lp6<16,4>=94VGPR/0vspill/26sspill/12,124B; k_mmqk_lp<Q5_K,16,4>=95/0/22/11,664B; k_mmqk_lp<Q4_K,16,4>=77/0/23/10,744B."
+ },
+ "R13#7": {
+  "ref": "R13#7",
+  "verdict": "overstated",
+  "note": "Core right: forge/bench.py:21 CHECK_WIDTHS='1,2,3,4,5,6,8,12,16,24', omitting7,9,10,11,13,14,15,17-23 (width16 IS checked); campaign.py:616/release.py:118 ignore later width failures if baseline_widths[0] false (currently true); NMAX=24, G9_VERIFY_N=24, G9_HC_X/G9_LM9_P2 thresholds9, G9_MV_WIDE 5-8cols. Errors: check uses P=64,N=48, but commit(a=n/2) on odd iters means 48-70 columns per width, not only48 (check-widths.log: w1 48,w2 63,w3 70,w5 66,w8 62,w12/16/24 60); G9_MV_WIDE is 5-8 columns in one launch (2-bit types split 4+4 at8), not simply threshold8."
+ },
+ "R14#15": {
+  "ref": "R14#15",
+  "verdict": "overstated",
+  "note": "All metadata/facts verified: main24,719,106,144B (911 tensors, arch qwen4exp), file2 11,520,258,240B (IQ4_NL [128,160003584]), MTP915,170,816B 30 tensors sha256 da9dd83a...; block_count41 =>40 trunk+blk.40 MTP; recurrent_layers 30 true/10 false (GDN includes layer0; attention 3,7,...39); 16/2/256 heads, 256 experts top8, indexer4x128 top2048 pool4, PLE ngram3 heads8 dim128 =>16 rows/tok. No PQ2_0/T2/PTQ1_0, Mistral/Flash/DeepSeek/GLM/Edge0, Avalon host-plan h_*, staging derivation, HELIOS stage-boundary paths; DFlash2 opt-in only; RT errata lines match. Error: tensor type list omits F16: blk.1.ple_conv1d.weight is F16 [4,8192] (65,536B)."
+ },
+ "R10#7": {
+  "ref": "R10#7",
+  "verdict": "confirmed",
+  "note": "Confirmed: gpu_r10_rerun.out:20,24,40-41,44-45 (N260,K8192,nt512): kc1024 0.316ms 6.89TF/s, kc512 0.375 5.81, kc2048 0.380 5.74, kc256 0.252 8.65 without sum and 0.293 7.45 with; nt1024 kc1024 0.516/0.500 with sum 8.73 vs kc256 0.541/0.603 7.24; bench_hk.out:10 kc4096 0.560 3.90; env.md:107 default1024. TF/s arithmetic exact. Caveat: kc256+sum beats default at nt512 (0.293 vs0.317, ~7%) but loses at nt1024 (0.603 vs0.500), so no single KC fixes both shapes."
+ },
+ "R06#10": {
+  "ref": "R06#10",
+  "verdict": "confirmed",
+  "note": "Confirmed: run/ref/mi-scream/hip-gfx900/README-gfx900.md:15-18 prefill37s->8.4s from GPU-kernel staging; prefill.cu:756-790 FNX_STAGE_COPY modes sdma/kick/kernel/batch default batch6; docs/scream-qwen4-gfx900.md:205-209,302 only missing experts staged, Qwen4 0/10240 in RAM so moot. Fork device.h:15-18+commit1749b3b sets GPU_FORCE_BLIT_COPY_SIZE=64 for >16KB SDMA ~2ms stall; qwen4_rsplit.inc:1123-1150 G9_RS_DMA default128KiB (copy engine at >=128KiB, kernels below, same stream); commit ca08cd4 kernel host-write third link rate; env.md:201. Minor: 'larger exchanges' means >=128KiB."
+ },
+ "R01#13": {
+  "ref": "R01#13",
+  "verdict": "overstated",
+  "note": "nt=1 part confirmed: 40 k_ts_sum (30 GDN out_gdn+10 attn out_attn; ts_sum no-op rs_) x8 blocks=320 flags +40 k_ffm x32 even blocks=1280 flags =1600 system-scope flags, 80 exchanges; rank0 R xch sends3*8192*4=98,304B receives2*8192*4=65,536B. Width5 errors: hc_own false at il0 and before layer_moe(39) (qwen4_host.inc:569,595), so 39 sum_own+1 whole k_ts_sum and 38 own k_ffm+2 whole(81,920B); rank0 traffic 6,846,720B ->~0.98ms x8/~0.50ms x16, not6.7MB/0.96/0.48. Rates are rig-facts.md:11, not results/host.json (only path_width); current config after CFG-01 is G9_RSPLIT=1,0, baseline logs0,1."
+ },
+ "R03#11": {
+  "ref": "R03#11",
+  "verdict": "overstated",
+  "note": "Substance confirmed: upstream 3d710af/f7b5136 add k_rshc_f (n_rg*12 blocks) and k_rshc_fn (60 blocks) with ordered loads, LDS counters instead of s_barrier, deadlines; upstream qwen4_dec.inc:45-55 direct __builtin_amdgcn_sdot4; fork38-58 g9_sdot4; e72765e leaves G9_RS_HC/G9_RS_HC_FN opt-in (rs_hc.inc:489-490) as slower; fork G9_HCF_XF qwen4_dec.inc:276-282,407-415; commit1fdca6f 14.4->10.0us, no-draft91.6/91.7->95.7/95.9tok/s; bc08083; host:116-129. Errors: upstream up weights are issued before/at start and stream during barrier (rs_hc.inc:92-99,141-146,319-324), not 'arrive after barrier'; bc08083 gains +3.9 to +9.3%, not4-8%."
+ },
+ "R07#1": {
+  "ref": "R07#1",
+  "verdict": "confirmed",
+  "note": "Confirmed exact to run/scratch/R07/spec_arith_r07.out:39-54: E=sum p^k, tps=1000E/(T_lin(d+1)+0.98d); p=.60 d*=1 (2cols,141.6), .75 d*=3 (4cols,168.0), .85 d*=4 (5cols,202.8), .95 d*=11 (12cols,278.1); robust quadratic d*=2 at.60(142.8), d*=9 at.95(276.3); upper-step d*=1/4/4/11 at.60/.75/.85/.95, p=.75 d4 166.8(-0.7%). Caveat: T table is fork author's 250W MI25 measurements, not this 150W rig (results/BASELINE did not exist at09:26; now exists with wider widths)."
+ },
+ "R08#9": {
+  "ref": "R08#9",
+  "verdict": "overstated",
+  "note": "Core arithmetic holds: shared weights 40 layers x3 matrices x512x2048=125,829,120 weights; Q8_0=133,693,440B (0.13369GB), Q6_K=103,219,200B saves30,474,240B; compute/read split across two cards gives15.24MB/card ->0.038ms/pass at398GB/s (0.93% of token bytes); Q5_K saves47,185,920B ->~0.059ms. q4_moe_rs ok() shared accepts only Q8_0 (:1160-1164). Correction: fused q4_moe is not Q8_0-only: qwen4_host.inc:823-826 accepts Q5_K shared and qwen4_dec.inc:744,773-779,842-847 templates TS already handle Q5_K (blk.40 MTP); only Q6_K is rejected and needs q4_moe TS branches. Shared tensors are mirrored full on both cards, only per-card decode reads split. Unsloth Q6_K shared only at UD-IQ3_S (KLD .0664); Q8_0 at UD-Q4/5/6."
+ },
+ "R09#3": {
+  "ref": "R09#3",
+  "verdict": "confirmed",
+  "note": "Confirmed: pcie_bench.out:7-16 card0 kernel write/read 5.11/6.33GB/s, card1 6.24/12.19; copy-engine H2D/D2H card0 6.92/7.12, card1 13.81/14.21; pcie_r09.out:13,21 8KiB nb8 steady5.216us, host flag ping-pong1.74us. Exact floors: x8 kernel 8192/5.11e9+8192/6.33e9=2.897us (claim truncates2.89), x16 1.985(1.98), x8 copy2.334(2.33), x16 1.170(1.17); 5.216-2.897=2.32us above x8 kernel floor. Rounding only."
+ },
+ "R11#2": {
+  "ref": "R11#2",
+  "verdict": "confirmed",
+  "note": "Exact match run/scratch/R11/co/exp/q_base.kstats.json (266 kernels, c++filt): k_attn_split2<6,false,1,3> 219VGPR/0spill/22,516B vs digest clang17 256/401/30,424; <6,false,1,2>203/0/15,636 vs256/189/20,108; k_qsa_score_b<4>143/0/7,044 vs256/208/11,136; <6,false,1,5>256/81/256scratch/37,576 vs256/66/38,516; k_q4_hcdown_p<1,2>128/138/348/23,068 vs128/140/14,552. q_base built native clang23 rc0 78.2s; fork flag match. Digest lines58-66."
+ },
+ "R12#18": {
+  "ref": "R12#18",
+  "verdict": "confirmed",
+  "note": "Confirmed: ROCR flag.h:248-249 HSA_OVERRIDE_CPU_AFFINITY_DEBUG defaults true; os_linux.cpp:129-155 CPU_SET_S every configured CPU, so main thread 0-11,24-35 (taskset) while runtime tids 0-47 (out_base_a.txt:41-44); HSA_OVERRIDE_CPU_AFFINITY_DEBUG=0 confines all three 0-11,24-35 (out_affdbg0:41-44); AMD_CPU_AFFINITY=1 leaves runtime at0-47 (out_affine1:41-44); CLR flags.hpp:218-219/os_posix.cpp:327-338 only setPreferredNumaNode for caller under ROCCLR_SUPPORT_NUMA_POLICY. Engine widths affdbg0/base 9.01/12.87/15.17/19.20/23.49 vs8.97/12.87/15.17/19.18/23.51ms, deltas +0.45/0/0/+0.10/-0.09% noise."
+ },
+ "R01#6": {
+  "ref": "R01#6",
+  "verdict": "overstated",
+  "note": "Verified for nt=5: 6 launches/layer/card: qkvz mv9<5,2> 13,369,344B; pre(16,5) 80blk; scan_c<128,256,8,true>(16,8) 128blk reads1,048,576B S save=false; post(16,5) 80blk; out_gdn mv9<5,1>(32,1) 4,456,448B; rs_ksum sum_own nb=min(8,24)=8; rank0 sends2*2048*4=16KB receives3*2048*4=24KB. ~30x17.83MB weights+30x1MiB state. Error: hc_own_ turns true only at il>=ple_layer=1 (qwen4_host.inc:552,569; GGUF ple.layers=[1]), so layer0 (GDN) runs whole k_ts_sum, not sum_own; 29/30 layers use sum_own."
+ },
+ "R01#10": {
+  "ref": "R01#10",
+  "verdict": "wrong",
+  "note": "Wrong equation addend; rest verified: k_ffm<Q4_K,Q5_K,3><<<64,512>>> (RS_G64,BT512), NS=ceil(5/3)=2, shared chunk1,671,168B read twice, 64 blocks flags/layer, hc_own rank0 sends16KB/receives24KB=40KB/layer=1.6MB/pass. Per-card gate+up per expert is 2*294,912=589,824B, not589,816; 24x(589,824+360,448)+2x(1,114,112+557,056)+1,052,672=27,201,536B/layer; x40=1,088,061,440B=1,088MB (nt=1 413,040,640B=413MB); shared chunk duplication66.8MB (NS2 vs1), NS3 at widths7-8 costs133.7MB."
+ },
+ "R03#12": {
+  "ref": "R03#12",
+  "verdict": "confirmed",
+  "note": "Confirmed: upstream-pin rs_mtp.inc:21-24 rs_mtp_on default ON, :1-11,38-42,55-72 tag hbuf_/mtph_/k_rs_mtp_h skip k_ts_sum; G9_RS_MTP_MOE default OFF after e72765e (:12-19,25-27). Fork lacks part1: q4_mtp:752 ts_h(n*HW); ts_h qwen35.hip:2359-2366 copies/zeros+comm_->sum; mtp():4127-4128 untagged; upstream hcat_ pairs untagged (upstream qwen4_host.inc:443-447). Pairs inside fork prefill ts_run (qwen35.hip:3742, qwen4_host.inc:679-684,730) exchange P*HW floats=P*32KiB each way; hbuf whole/mirrored (q4_hcpf.inc:117-118,qwen4_host.inc:611). Fork already cuts Q8_0 MTP head experts/attn_output default ON (tsplit.inc:429-444), so part2 unneeded. Caveat: runtime default G9_RS_FFM=1 uses k_ffm, not comment's k_ffn+rs_ksum."
+ },
+ "R07#10": {
+  "ref": "R07#10",
+  "verdict": "overstated",
+  "note": "Section3(b) exact: no-head optimum w*=3/4/6/11 ->163.2/212.3/267.6/412.6tok/s; w23 ->65.6/104.9/171.4/371.7(-60/-51/-36/-10%); width11 ->483.1/509.9/538.6. Errors: 514.5(p=.98)/563.8(p=.99) are best widths w=19/20, not width23; actual w=23 gives504.2/562.5/629.9 at p=.98/.99/1.0. Measured rlong474.1->494.0(+4.20%) implies p~.986 (script p=.98 +3.09%, p=.99 +5.02%), not ~.98. Engine caps LKFIRST7/NMAX24 verified g9-server.cpp:916,926,930; commits0be2596/10427ff confirmed."
+ },
+ "R09#14": {
+  "ref": "R09#14",
+  "verdict": "wrong",
+  "note": "Wrong shape: ple_value.weight is BF16 [2048,2048] 8,388,608B, not [2048,8192]; only blk.1.ple_key.weight is BF16 [2048,8192] 33,554,432B. Verified core: whole() xch at q4_hcpf.inc:94,99 (unconditional at PLE layer) and :117-118 (end only mtp_on_); nh*HW=512*8192=4,194,304 floats=16MiB each way, 2 launches of TSL_FLOATS=2^21, 4096 flags; measured xch fp32 8MiB each way1.343ms=6.25GB/s =>2.69ms/whole; HN=9 rows=9*8192*4=288KiB; token-split would halve both projection token work and 8MiB pemb H2D."
+ },
+ "R01#2": {
+  "ref": "R01#2",
+  "verdict": "wrong",
+  "note": "Wrong launch split; total402 is right: PLE at il=1 in-graph launches only k_ple_gate+k_ple_conv=2 (ple_in is outside at qwen4_host.inc:623; pend nullptr so hc_post skipped there), layer0 outside has10 launches including hc_post at :601, plus k_q4g_bcast1 and ple_in1 =12 outside. In-graph=29*9+10*12+2+1(R xch)+1(k_q4g_copy)+3(final mixer)+2(lm)=390, matching docs/dev/decode-graphs.md 'about390 kernels'. Claim's 391/11 wrong; graph gap 390*1.50us=0.585ms; note 14.37ms width5 is author's 250W table, this rig baseline width5~15.19ms."
+ },
+ "R03#14": {
+  "ref": "R03#14",
+  "verdict": "confirmed",
+  "note": "Confirmed: upstream-pin c477177 adds upload.h (32KiB chunk upload_pageable below ROCclr64KiB threshold, pin_upload_pair) and reuses split staging ring in mtp_upload for one-card Qwen4 large prefill uploads; commit text: 120.2tok/s both runs at170W MI50, HSA registrations53->0 with two slots, seven logprob probes preserved. Fork qwen35.hip:4272-4287 still uses one pageable hipMemcpyAsync when n<=NMAX or !split_; row split rs_=true leaves split_=0 (qwen35.hip:2382-2420), so takes it; q4_mtp qwen4_host.inc:750 mtp_upload(embd,n) with n=P up to1024 => up to8MiB>64KiB per chunk. No ticket yet; check G9_SLOW_MS/rocprof."
+ },
+ "R03#2": {
+  "ref": "R03#2",
+  "verdict": "wrong",
+  "note": "Wrong restriction line refs: upstream-pin rs_gdn.inc has rs_gdn_ver at :484 and rs_gdn_ver2 at :766; line778 is the join condition, not a row-split guard. Otherwise verified: 8ccbd1a/b9953d8 add fused verify (b9953d8 MTP4 prose+1.7%, same text), 9271139 row-split-only after check-n 27/29 Qwen4 max2.9, 28/29 27B1.18; :573 direct __builtin_amdgcn_sdot4; fork layer_gdn_n G9_GDN_COLS branch runs pre/scan_c/post at qwen35.hip:3631/3635/3642. Note current release config is G9_RSPLIT=1,0 (CFG-01), still row split rs_=true."
+ },
+ "R06#11": {
+  "ref": "R06#11",
+  "verdict": "wrong",
+  "note": "Wrong supporting assertion: MI-Scream prefill kernels do not use DP4A; prefill.cu:119-290 k_hcb_* are scalar FP32, p100_iq_gemm.cuh is explicitly FP16 activations/FP32 sums (half2 __hfma2), and grep finds no __dp4a/fnx_dp4a in prefill.cu/p100_moe.cu/p100_iq_gemm.cuh (DP4A fallback applies only decode dense.cuh/hc.cuh). Verified caps/numbers: README:14 4K prefill1,162tok/s@125W; README:69 1,521@150W (prose, not summary table); fork0e6b139 pp4096 1,803/pp8192 1,742@250W; 0ba9018 fp16 GEMMs; b51577b mmqk_pk. Caps differ, so neither equal-cap no-win nor win evidenced; source-level no-win is unsupported."
+ },
+ "R11#1": {
+  "ref": "R11#1",
+  "verdict": "confirmed",
+  "note": "Verified: forge/profiler.py:96 default readelf='llvm-readelf'; :98/:108 pass [readelf,...] to subprocess and ignore rc/stderr; forge/cli.py:354-355 runs under PATH=$ROCM_PATH/llvm/bin:$PATH and calls kstats(Path(out)) with no readelf arg. Direct run: PATH llvm-readelf rc=1 'could not find path component of main program: llvm-readelf'; absolute path rc=0 'AMD LLVM version 23.0.0git'. kstats with absolute path gives 266/104/83 kernels for qwen35/gemm/mv_gfx900 .co. run/scratch/R11/kwt_kstats.log shows '0 kernels, 0 listed', real 1m9.069s; kstats.co 3,869,872 B. Silent because stderr/rc ignored."
+ },
+ "R14#1": {
+  "ref": "R14#1",
+  "verdict": "confirmed",
+  "note": "HELIOS table values confirmed (adjudication.md:50-71; architecture-spec.md:62-88): 2 MI25/gfx900, 64 CUs, both node0, BDF 06:00.0 x8 / 09:00.0 x16, VRAM 15.984 GiB, RAM 121.5 GiB, node0 plan cap 51.7746 GiB, TTM 60.7498 GiB, NVMe 1.66/1.47/0.16 GB/s, HBM read 379.6-413.3 (mean398.15), quant-dot47.8-53.9@12phys, peer copy3.0-3.2. host.json confirms cards/bdfs/numa/cus/path_width 8/16/vram/RAM (130459271168 B vs table130459283456 B, 12288 B diff) and baseline log:2-4 row split 12.90 GB/card. Caveat: TTM/NVMe/HBM/CPU/peer-copy and endpoint16 are HELIOS measurements/RT-28, not host.json fields."
+ },
+ "R14#2": {
+  "ref": "R14#2",
+  "verdict": "confirmed",
+  "note": "Confirmed: qwen35.hip:2382-2418 parses G9_RSPLIT/G9_TSPLIT with sscanf and validates ordinals against hipGetDeviceCount; no current_link_width/numa_node/runpm read in src (only /sys/class/drm mem_info_gtt in device.h:27). RT-28 (red-team-errata:351-366) endpoint16/root-port 0000:00:02.2 x8; RT-13 (:91-93) and architecture-spec:63-66,200 require BDF/path-width binding/refusal. host.json hip0 06:00.0 x8, hip1 09:00.0 x16. Baseline log:1 taskset 0-11,24-35 node0. Note config is now G9_RSPLIT=1,0 after CFG-01 merge e02a9b2 (was 0,1): rank0 now card1 x16, still ordinal and unchecked."
+ },
+ "R03#18": {
+  "ref": "R03#18",
+  "verdict": "confirmed",
+  "note": "Code defaults confirmed on upstream-pin: RS_BAL off (qwen35.hip:2682 env&&atoi) vs env.md:187=1; RS_P2P on (rs_p2p.inc:18 if(e&&!atoi(e))return) vs :191=0; RS_PF off (rs_pf.inc:63) vs :192=1; RS_OUT/FOLD/HC/HC_FN/FFN3 off (rs_out.inc:163, rs_fold.inc:114, rs_hc.inc:489-490, qwen4_rsplit.inc:736); MTP on (rs_mtp.inc:22), MTP_MOE off (:26); GDN on (rs_gdn.inc:266); FFN5 on (:747); PF_ATT on (qwen4_qsa.inc:694); PF_MMQ on (gemm.hip:1418, only literal 0 off). Caveats: env.md omits OUT/FOLD/HC/HC_FN/FFN3/MTP/MTP_MOE/GDN; file comments contradict code (rs_hc.inc:1,237; rs_ffn3.inc:1; rs_mtp.inc:12; rs_gdn.inc:1)."
+ },
+ "R05#0": {
+  "ref": "R05#0",
+  "verdict": "confirmed",
+  "note": "Confirmed for the chained lone-request MTP path: qwen4_exp_core.cpp:3822-3841 look_up on host; 3904-3907 rows lookup; 4228/4239 draft skips looked_up; 4331 packed verify; 4453-4456 speculative_accept_coupled_drafts; 4464 run D2H,4469 record,4472 follow,4476 sync; executor.cpp:12495 take_follow waits follow_done,12508-12509 checks position/sampler,12517-12524 floor,12528 returns; commit on side.stream 12909-12911 waits follow_fork 12915, join 12987-12988. Caveats: chain only when all==1&&drafting==1&&!adapts (4468), else wait_for_stream; follow_result also has D2H (executor:12301); qsa_indexer_advance:12923 stays rank.stream."
+ },
+ "R07#18": {
+  "ref": "R07#18",
+  "verdict": "confirmed",
+  "note": "Applicability caveat confirmed: during scout results had only host.json/ceilings.json (R07 events; BASELINE.md written 10:06:41, scout out 09:32:56), pass-cost table is from 250 W both-x16 (ruby-gfx900.md:5,27), current host.json cards are power_cap_w=150 and path_width 8/16, rig-facts.md:43 MI-Scream 150->125 W decode -1.7%. Current baseline T(c)=9.04/11.13/12.86/15.19/19.29/23.71 ms differs from 250W table (8.94/10.32/12.30/14.37/18.20/22.28), so absolute tok/s and per-0.1-ms gains must be recomputed here; ratios may carry."
+ },
+ "R11#5": {
+  "ref": "R11#5",
+  "verdict": "confirmed",
+  "note": "Verified from run/scratch/R11/co/exp/q_base.kstats.json and qwen35_base: 266 kernels, total code 3,298,660 B, vspill 992, sspill 980, 38 kernels with spills, 12 >32KB: k_q4_gu_g<...,8> four variants 89,992/91,588/138,708/140,264 B; k_hc_up_h<12,8> 51,048; k_attn_split2<6,true,1,5> 45,376; <6,false,1,5> 37,576; rs::k_ffn four 33,184/34,144/34,600/35,568; k_attn_split2<6,true,1,4> 32,852. AMDGPUUsage.md:6779 defines vgpr_spill_count as spill stores. qwen4_rsplit.inc:81-132 comment confirms 0.25us cold icache line and unrolled Q6_K k_ffn 47KB."
+ },
+ "R11#16": {
+  "ref": "R11#16",
+  "verdict": "overstated",
+  "note": "Dominance confirmed: baseline build 08:59:33-09:26:30 (nohup.log:116; log mtime 09:26:30, 192/192); later ninja log shows mv.hip.o 25.9 min of 26.5 min, qwen35.hip.o 90s, gemm 28.6s. But 'no ccache on this host' is now stale: run/ccache-tool/ccache was installed 21:22 and run/ccache is 60K with entries (build.ninja LAUNCHER=ccache); which ccache still finds none. Timings: mv_O0 279.4s, mv_O1 finished 20m50.5s (still running at 654s true), q_base 78.2s, q35_unroll 81.2s, gemm 22.637s, qwen35_base 69.96s; cited co/exp/mv_base.done 14.8s is absent; existing mv_base2.done says 16.9s."
+ },
+ "R13#2": {
+  "ref": "R13#2",
+  "verdict": "confirmed",
+  "note": "Confirmed: forge/bench.py:166-167 (measure stores texts only if rep==0) over 5 prompts (2 code,2 prose,1 edit; reps=3); ab:205 texts=(a1,b1),209-210 run b2/a2 but discard their texts,205 overwrites texts each round,224 compares only texts[0] vs texts[1]. Recomputed run/scratch/R13/ab_demo.py: 'texts b2/a2 differ ignored: accept True pairs 2 texts_equal True'. Prompts are code 268/274 chars, prose 225/181, edit 3031, max_tokens 480/420/1100; Server.chat hardcodes temperature=0 (bench.py:112); no long/sampled comparison. docs/qwen4-long-context.md:3 QSA starts past 2051 tokens."
+ },
+ "R13#14": {
+  "ref": "R13#14",
+  "verdict": "overstated",
+  "note": "Core confirmed: verification.md:42,49 claims run-to-run greedy nondeterminism; verify_official_sdks.py:563 embeds f'[run {idx}]' in the prompt and loop 717-720 calls fn(i), i=1..3; sdk_verify.json cold_code_greedy unique_shas has 3 hashes for differently tagged prompts, so no same-prompt nondeterminism proof and no basis to disable texts_stable. 0/2732 is g9-gen --check-n (verification.md:80-83; w9-gates.txt:10-15), not gate_widths. Correction: forge/bench.py:21 CHECK_WIDTHS has 10 widths, actual columns from check-widths.log:14-23 are 48 at width1 and 60-70 for widths2-24 (63,70,63,66,63,62,60,60,60; total 615), not '48 columns/width'."
+ },
+ "R10#5": {
+  "ref": "R10#5",
+  "verdict": "confirmed",
+  "note": "Verified r10_analysis.txt:5,15,49-51: pp2048 k_gemm_hk 6.49 TF/s, 54.414 ms/card/run, 162 calls, 353.3 GFLOP = 3.73% of 1459.0 ms (2048/1403.711). gpu_r10_rerun.out: hk0 N=260 nt512 kc1024 0.316 ms=6.89 TF/s (+sum 0.317 ms); N=1024 nt512 10.40 TF/s. Notes: vgpr85 sgpr42 LDS10240, 0 spills, code7424 B. Disasm: range 0x20b4..0x3214 is 624 insts with 384 v_pk_fma_f16 (61.5%), 80 ds_read2_b32, 38 s_waitcnt, 2 barriers, 7 global loads; r10_analysis's 685 inst/56.1% to 0x3338 includes the loop exit block."
+ },
+ "R09#7": {
+  "ref": "R09#7",
+  "verdict": "confirmed",
+  "note": "Confirmed: G9_RS_DMA appears only at qwen4_rsplit.inc:1133 in TsComm::join (and docs/env.md:201); default128 KiB, CFG-02/03 set 32/512 only (backlog). join executes from qwen35.hip:3109,3129,3141,3169 only when !rs_kcut (G9_RS_KO=0), 3365 only !fcol (G9_RS_FFN_COL=0), 3582 after !fcol return; rsplit27 ffn_dense_rs non-MoE. Defaults tsplit.inc:418-435: rs_ko=true for MoE, rs_fcol=true for Qwen4 MoE, rs_mtp=true; with G9_RS_KO=1/G9_RS_FFN_COL=1/hcpf no join runs; profile.json has no k_rs_join. CFG-02/03 cannot change default server; dropping is sound."
+ },
+ "R01#11": {
+  "ref": "R01#11",
+  "verdict": "confirmed",
+  "note": "Confirmed: ple_key BF16 [2048,8192]=33,554,432 B and ple_value [2048,2048]=8,388,608 B sum 41,943,040 B; rs_slice (tsplit.inc:436-451) and ts_slice (495-517) have no ple_* case so both cards hold/read whole. nt=1 ple_mv9 false (qwen35.hip:2962-2966 nt<3) -> two mv_f32 launches outside graph; host gathers 16 IQ4_NL rows x128, q4_ple_want does 16 madvise, q4_stage syncs pin_ev_ before 8KB pinned H2D. Graph k_ple_gate(4,nt), k_ple_conv32, k_hc_post(8,1) at ple_layer (qwen4_host.inc:568), k_ple_hist32 in ple_commit after q4_decode. nt=5 one mv9 2 BF16 jobs 160 row groups (160,1)x512, gate(4,5), commit k_gdn_commit+k_ple_hist (qwen35.hip:4115-4120; claim's 4109-4113 slightly off)."
+ },
+ "R02#6": {
+  "ref": "R02#6",
+  "verdict": "confirmed",
+  "note": "Arithmetic and source confirmed with rounding corrections: 81 mixers = 80 layer down [K8192,N260] (4.328521728 GFLOP each) + output_hc N256 (4.294967296) =350.5767 GFLOP/card/chunk (claim 350.6); PLE key/value 34.3597+8.5899=42.9497 GFLOP/card (duplicated); totals 2997.3503/3083.2496 GFLOP (claim 2997.4/3083.3), floors 182.65/187.89 ms at 16.41 TF/s, both cards 5.9947/6.1665 TFLOP, 5.854/6.022 GFLOP/token. Down run_h -> k_dq_q8v4+k_gemm_hk grid(3,8,8)=192 +k_h2h_sum; up rocBLAS fp16; dequant read 4.491MB (N260)/4.456 (N256), fp16 write 8.454/8.389MB; gather 16*1024*72=1,179,648B into 8 MiB fp32, H2D 8 MiB/card; PLE whole R xch 16 MiB each way."
+ },
+ "R05#1": {
+  "ref": "R05#1",
+  "verdict": "confirmed",
+  "note": "Confirmed with caveat: chained round has two event waits: spec_taken->synchronize() at qwen4_exp_core.cpp:4476 (acceptance result) and take_follow's wait_for_event(follow_done) at executor.cpp:12495 (drafts). spec_taken->record at 4469 after run D2H 4464 and before follow 4472; follow_result also D2H at executor:12301-12304 and records follow_done; commit runs on side stream 12909-12988 overlapping follow. Host still waits twice/round; docs wording 'waits once a round' is shorthand. Caveat: chained path only when all==1&&drafting==1&&!adapts (4468), else wait_for_stream 4478."
+ },
+ "R07#8": {
+  "ref": "R07#8",
+  "verdict": "confirmed",
+  "note": "Code confirmed: spec_ctl.h:53 agree default1, :80-81 mtp_first=agree, :84-89 take needs md0; g9-server.cpp:986 lookup, :1001-1006 d0=ng==0||mtp_first, m.mtp(...,d0), take(md0); :1012-1014 further MTP calls; g9-gen.cpp:517-533 same. Lookup-run path g9-server:935-966 calls forward_n(lc+1) with no m.mtp. G9_NGRAM_AGREE=0 with lookup ng>0 gives d0=false -> m.mtp want_logits=false; qwen4_host.inc:773-776 returns before hc_head/lm_head/topk (body paid). Caveat: release config with 12-07 head file sets spec=false/depth6 (mtp_head.cpp:105), so SpecCtl G9_NGRAM default is 0; the active plain long-lookup path still has ng=0 -> d0=true and pays the full MTP draft-0 step."
+ },
+ "R08#16": {
+  "ref": "R08#16",
+  "verdict": "confirmed",
+  "note": "Confirmed with minor line/exception corrections: pick_layout chooses ROW for Q6_K by default (RowOk mv_row.inc:1452; row_possible n_mat1,K%256==0,K<=32768 mv.hip:313,321-325; no Q6_K case -> row, :331-353). q4_qkvz_mat rejects W.row (qwen4_host.inc:898), layer_gdn_n falls back to two mv (qwen35.hip:3596-3608), mvq/mvq8n call mv_q8 (2975-2980,3019-3032). G9_LAYOUT=v4 is global (pick_layout:353) so output.weight becomes v4, breaking lm9_ok's W.row check (mv_gfx900.hip:452) and lm9_load (qwen35.hip:2934), falling back to rs_lm. Generic v4 k_mv_q8<Q6_K,1> uses W=G*210/4=105 dwords (mv.hip:78,88,94-110); no Fast<Q6_K> (mv_fast.inc:39-262); ROW>4 splits except mv_wide Q6_K 5/6 (:536-568)."
+ },
+ "R09#9": {
+  "ref": "R09#9",
+  "verdict": "overstated",
+  "note": "Main negative holds but one measured row is wrong: pcie_r09.out has xch fp16 8/16/64 blocks 0.365/0.387/0.422 ms (5.74/5.42/4.97 GB/s), suml fp16 0.745/0.723/0.793/0.889, suml fp32 1.508/1.512/1.747 (no 32-block row). pcie_r09c.out has pc1024@8 0.368, pc2048@8 0.396, pc4096@8 0.477, pc8192@16 0.509 ms=4.12 GB/s; there is NO pc8192@8 row (claim duplicated 4096@8 0.477/4.40). Default pc1024 8 blocks 0.368 beats 16 blocks 0.435. Actual active exchanges are 161/chunk +2 PLE launches, so G9_TS_LONG=8 saves ~0.022*161=3.5 ms (~0.48% of 729 ms chunk, ~+0.19% score), not 2%."
+ },
+ "R10#10": {
+  "ref": "R10#10",
+  "verdict": "confirmed",
+  "note": "Numbers confirmed: r10_analysis.txt:9-11 HSS_BH MT128x64x16 24.199 ms/card/run 5.32 TF/s (128.8 GFLOP), MT64x64x16 14.910 ms 8.64 TF/s (128.8 GFLOP); both from HS_HPA library (r10_tensile_meta.txt:13-15 Half/Half/Float/Float HPA True). gemm.hip:1739-1754 uses rocblas_gemm_ex with f16 inputs and f32 C/D for QK and PV. Ratios: 5.32/9.50-9.69=55-56%, 8.64=89-91% of measured f32 GEMM 9.50-9.69; vs fp16 GEMM 17.66-17.97, 5.32=30% and 8.64=49% (so 'about half' applies mainly to 8.64). HB library has HPA False/half C-D (meta:5-7), so switching changes numerics and needs the KLD gate."
+ },
+ "R12#4": {
+  "ref": "R12#4",
+  "verdict": "confirmed",
+  "note": "Confirmed with small numeric corrections: out3_base.txt:23-26 tiny D2H+sync 4B/32B/256B/4KiB delta=4.345/2.544/2.544/3.012 us; blit0 :24-26 32/256/4096=4.617/4.449/4.946 us (claim's 4.45 is 256B; 32B rises to 4.62, 4KiB=4.95). Spin same-stream values 8/16/24/32/64KiB and 1MiB =4.796/5.944/7.241/8.926/15.238/156.750 us are in out3_blit64.txt:14-21, not out3_base (base differs); other-stream delta 0.092/2.577/25.626 us at 32KiB/64KiB/1MiB (base :15,17,21). No ~2ms SDMA stall reproduced (max 156.75 us at 1MiB); device.h:15-18 comment claims it. Blit default threshold 16 KiB, engine sets 64."
+ },
+ "R13#9": {
+  "ref": "R13#9",
+  "verdict": "overstated",
+  "note": "Core confirmed: release.py:70-76 builds 96,000 chars (corpus 70,751 chars, repeat 25,229), needle at cut=32,000, reply max24 tokens, checks '7421'. Host-KV S=qsa_slots()=max(8192,NMAX*512)=12,288 blocks=49,152 tokens (qsa.inc:547, NMAX24 qwen35.h:110); kvh_id default on, H=2048 ring, no k_kvh_prep/fill while (hc_+H)/P<=S, first overflow flush ~51,224 tokens, so no host misses exercised. CORRECTION: prompt is ~30-33K tokens, not ~24K (pp8192 10,305 tok/30,451 chars ratio), so 'no gate >~24K' is false but still far below 49K/196K. long_prompt runs only for accuracy tickets (campaign.py:631-636; redo :788), audits every 6 accepts (:745/:983), and release full_gate (:123); SERVE_CTX=196608."
+ },
+ "R14#17": {
+  "ref": "R14#17",
+  "verdict": "overstated",
+  "note": "Path/HELIOS facts confirmed: host.json path_width 8/16; adjudication:52-53 raw x8 H2D/D2H 6.90/7.08 vs x16 13.51/14.13 GB/s; equal-share 9.1346 derived only (architecture-spec:68,200); x8 stage bottleneck C>=2 (:200); peer copy 3.0-3.2 GB/s (:84,204); TsComm pinned host buffers hipHostMallocCoherent|Portable|Mapped (tsplit.inc:258); G9_TS_G256 (env.md:204); host-staged exchanges symmetric. Correction: G9_RS_DMA threshold is read only in TsComm::join (qwen4_rsplit.inc:1133), and the default Qwen4 server (G9_RS_KO=1/G9_RS_FFN_COL=1/hcpf) never calls join, so CFG-02/03 (G9_RS_DMA=32/512) are no-ops on the default server (R09#7). CFG-01 merged (config now 1,0); PF-03 full-duplex and DEC-04 peer-small-only caution valid."
+ },
+ "R10#12": {
+  "ref": "R10#12",
+  "verdict": "confirmed",
+  "note": "Arithmetic confirmed: 64 CU*64 lanes*4 FLOP*1.0 GHz=16.384 TF/s (~16.41 rounded); 17.66e12/(16384)=1.078 GHz, 17.97e12/(16384)=1.097 GHz, assuming full FMA issue; actual clocks are not logged, so implied clock is an effective lower bound if not FMA-saturated. Sources: earlier-findings.md:21,33; rig-facts.md:17; bench_gemm.out:3 17.97 TF/s; gpu_r10_rerun.out:51 17.66 TF/s. The exact phrase '14.7 to 17.2' appears only in earlier-findings.md:33 in package text files searched (other 14.7/17.2 hits are unrelated values)."
+ },
+ "R14#18": {
+  "ref": "R14#18",
+  "verdict": "confirmed",
+  "note": "Confirmed: host.json has 48 logical CPUs, 2 sockets*12 cores=24 physical, SMT2, node0 cpus 0-11,24-35; baseline-0-vbench.log:1 taskset -c 0-11,24-35 (24 logical node0 CPUs); architecture-spec:82,95,104,111,725-728 gives quant-dot 47.8-53.9 GB/s at 12 physical threads and 31-32 GB/s at 24 SMT; baseline log:13 ple gather 0.0158 ms/token (max call 19.7 ms). Engine src has no sched_setaffinity/numa affinity pool (only mem_info_gtt sysfs read in device.h:27); current host work is tokenizer/lookup/PLE gather, so SMT hazard low; CPU-heavy paths at 24 logical threads would risk the measured regression."
+ },
+ "R01#14": {
+  "ref": "R01#14",
+  "verdict": "overstated",
+  "note": "Most items confirmed: (a) q4_stage syncs pin_ev_ for embed:329 and PLE:460 (qwen4_host.inc:311-321); (b) per token 16 IQ4_NL rows (80 for5), 8KB (40KB) pinned H2D, 16 (80) madvise (:387-466); (d) graph capture on 2nd pass of new key (width,512-key bucket,pool bit,mode), 2-3ms docs/dev/decode-graphs.md:29-30, qwen4_graph.inc:197-214; (e) topk_rows ts_run + hipStreamSynchronize both cards :4241-4249, width5 grid(31,5)x1024+pass2+D2H, rs_row 124160 floats=496,640 B/card :4342-4347; (f) results.csv:437 0.27/12.36 ms on author MI50. (c) WRONG now: with current G9_RSPLIT=1,0 rank0 ts_dev_=1 and peer/TsWorker dev[1]=0 so TsWorker is GPU0, not GPU1 (was GPU1 under baseline 0,1); no affinity; 2ms yield spin and wait yield confirmed."
+ },
+ "R04#6": {
+  "ref": "R04#6",
+  "verdict": "confirmed",
+  "note": "Gap confirmed at bf79ba3: qwen35.hip:4272-4287 copies pageable hrow_ directly when n<=NMAX||!split_; row split sets rs_ and leaves split_=0 (qwen35.h:208,374); NMAX=24 (:110), hrow_ std::vector<float> (:303); q4_prefill:713/q4_mtp:749-750; 1024*2048*4=8MiB, 24*2048*4=192KiB. c477177 (upstream-pin) adds upload.h pin_upload_pair and stages Qwen4 prefill uploads, but condition n>NMAX and upstream NMAX=8, so porting to fork NMAX24 leaves n=9..24 pageable; 64KiB auto-registration threshold is called gfx906 in upload.h, not established on MI25 (architecture-spec:774 warns). PR38 comment urani-dev 2026-12-18 in run/scratch/R04/web/com-38.json matches 0.4-0.6s/32.77s/1.1-1.5%/kcompactd0/default20; trunk still old."
+ },
+ "R07#2": {
+  "ref": "R07#2",
+  "verdict": "confirmed",
+  "note": "SpecCtl code and arithmetic confirmed: spec_ctl.h:9-12,37,49-54,65,96-99 initial depth1, only 1<->2, up>=0.85, down<0.75; fixed-depth costs p=.60/.75/.85/.95 give d*=1/3/4/11 at 141.6/168.0/202.8/278.1 tok/s vs d2 137.4/162.2/180.4/200.0 (-2.9/-3.5/-11.0/-28.1%). Caveats: at p=.75 the rule picks d1 154.9 (-7.8%), not d2; and the scored release config uses the 12-07 head file, for which mtp_head.cpp:105 sets spec=false and depth6+DraftStop, so SpecCtl's cap 1/2 controls no cycles there (runs only with --mtp auto without a head file or G9_SPEC_ADAPT=1)."
+ },
+ "R08#10": {
+  "ref": "R08#10",
+  "verdict": "confirmed",
+  "note": "Mostly confirmed: router F32 83.89 MB (40 trunk; 85.98 with MTP), engine's exact BF16 copy G9_RS_BF16 on qwen4_rsplit.inc:1194-1206 (lazy, k_bf16_pack) gives 40*256*2048*2=41.94MB/card=~0.106ms at 398.15 GB/s mirrored; Q8_0 saves ~0.049ms; llama.cpp llama-quant.cpp:303-305 never quantizes ffn_gate_inp. PLE 41.94MB BF16=~0.105ms, Q8 saves 0.049; Unsloth keeps PLE BF16 and engram KLD 0.0352 both; indexer 10 trunk 26.21MB=~0.066ms, saves0.031 and breaks attn_mv9 BF16 check qwen35.hip:2951-2958; GDN state r+w125.83MB=~0.158ms (conv adds ~5.9MB), FP16 halves but architecture-spec:707/712 FP32 recurrence, FP16 storage opt-in risk."
+ },
+ "R09#5": {
+  "ref": "R09#5",
+  "verdict": "overstated",
+  "note": "Items (a)-(e) confirmed in value, but base ledger misses the output_hc mixer xch (qwen4_hcpf.inc:117 calls mix():89, 2MiB each way/1024 flags/1 launch/0.387ms): correct standard ledger is 81 mixer xch +30 GDN+10 attn+40 MoE sums =161 calls, 338 MiB each way, 163 launches, 168,960 flags, ~65.0 ms (matches baseline G9_PARTS card1 exchange 65.325ms/161 calls). MTP extras confirmed (end whole 16MiB/2 launches/4096 flags; ts_h 32MiB 4 launches/8192 flags via suml<false>=6.05ms; attn and MoE sums 4MiB fp16 each 1 launch/2048/0.723ms, actually in layer_attn:3162/layer_moe:3572 while q4_mtp ts_sum:769,772 no-op under rs_). Corrected total 394 MiB, 171 launches, 185,344 flags, ~75.2ms (~10.0% of 730us/token). Claim 336/392/170/184,320/74.8 off by one call."
+ },
+ "R11#10": {
+  "ref": "R11#10",
+  "verdict": "confirmed",
+  "note": "Verified run/logs/agent-gpu/1219-094232-2720293.log and R11 events: baseline g9-lab pp4096 run0 4.5572s (898.8 tok/s), run1 2.5223s (1623.9), median 4.5572; swapall q_unroll200.co loaded 7 device globals and swapped 266 kernels; next '> pp 4096 2' produced no reply and the log ends there. R11 events show '[exit -15, TIMED OUT, 560 s; full output .../1219-094232-2720293.log]'. Culprit kernel not isolated; commit not adopted; do not enable G9 flag without isolation. Confirmed."
+ },
+ "R12#20": {
+  "ref": "R12#20",
+  "verdict": "wrong",
+  "note": "Wrong on the ROCR 6.3.3 source-tree statement: HSA_USERPTR_FOR_PAGED_MEM IS present in the checked tree at run/scratch/R12/rocr-6.3.3/libhsakmt/src/fmm.c:2532-2535 (pagedUserptr=getenv(...); svm.userptr_for_paged_mem=!pagedUserptr||strcmp(...,'0')); it is absent only from runtime/hsa-runtime/core/util/flag.h list. Confirmed present in installed 7.14 libhsa-runtime64.so.1.21.0 (strings). Engine sets it to '0' before runtime init in src/core/device.h:33-37 when pinned room >=1536 MiB OR room is unknown (r<0); docs/env.md:154 explains pinned runtime buffers avoid move/evict pauses. Correctness/latency-robustness default, not a per-copy speed knob."
+ },
+ "R06#3": {
+  "ref": "R06#3",
+  "verdict": "confirmed",
+  "note": "Source claims confirmed: mi-scream docs/gfx900-profiling.md:257 gives k_q8s+k_q8s_ab 702.8 ms, 29.7%, 14,692 calls -> 47.84us average combined (unprofiled build 79.3 tok/s). dense.cuh:6,79-214 Q8S_THREADS=256, 1/2/4 rows a warp, q8s_block dp4a_x; kernels.cu:73-81 and p100_compat.h:23-56 compile dp4a_xmad/vmad/c as fnx_dp4a_c under __HIP__. Fork mv_gfx900.hip:1-7,139-189,227-267 k_mv9 dequants Q8_0 to fp32 once per superblock, one v_mac_f32 per weight/column, 0 VGPR spills, 3.6-19.2KB code; commit 5a5d470 reports bit-identical 49/55/83us (6144x2048),24/30/51us (2048x2048),51/60/94us (5 matrices),1141us Q6_K lm head vs ~3900us. Caveat: 47.8us average at 125W vs fork 250W microbench."
+ },
+ "R02#11": {
+  "ref": "R02#11",
+  "verdict": "confirmed",
+  "note": "Confirmed with totals recalculated: server passes --mtp-file 12-07 Q8_0 + --mtp auto (bench.py:60-68/hg9 config; mtp_settings depth6, spec off); g9-server:766 prefill(...,mtp_d_>0); q4_prefill:730 pairs P=1024; q4_mtp runs blk40 for all pairs. eh_proj 4 calls [K4096,N2048] Q8_0 =4*2*1024*2048*4096=68.72 GFLOP/card, dequant read35.65/write67.11MB; components sum 153.1 (unpadded) to 161.7 (padded) GFLOP/card ~=160 estimate (5.0-5.2% of 3083.25), plus 56 MiB each way (ts_h 32 suml<false>, whole16, attn+MoE sums 4+4 fp16; q4_mtp ts_sum:769,772 no-op under rs_, sums occur in layer_attn:3162/layer_moe:3572). Last row copied to mtph_; want_logits=false returns before hc_head/lm_head."
+ },
+ "R04#1": {
+  "ref": "R04#1",
+  "verdict": "confirmed",
+  "note": "Confirmed with nuance: a304072 (PR#5) is on origin/fit-ckpt-vram, NOT merged into hg9/trunk (trunk fit.cpp:88 still state*(1+max(0,ckpt_per_slot)); no G9_CKPT_VRAM in trunk). It adds G9_CKPT_VRAM and passes ckpt=0 when G9_RSPLIT/TSPLIT is set (CheckpointStore keeps checkpoints in host RAM under split, ckpt.cpp:10). Author message: --ctx 250880 -> 580608 (+329,728 tokens, +131.4%), freeing 4 checkpoints ~0.3GB; 0.32GB/329728=0.97KB/token; at 196608 pre-fix margin 54,272 tokens (~53MB), and baseline-0-server.log indicates fits --ctx 247808 >196608. So no benchmark metric at ctx196608."
+ },
+ "R07#11": {
+  "ref": "R07#11",
+  "verdict": "overstated",
+  "note": "Main negative at p=.95 holds, but details overstate: spec_arith_r07.py:379-387 hardcodes w_best=11/18/23 instead of optimizing. At p=.98 true optimum among w<=23 is w=19 514.54 tok/s (measured T(20)=32.30), so w31 479.0-502.4 ms loses -6.91%/-2.35%, not -6.4%/-1.8% vs w18 511.8. 'Only wins at p=1.0' is false: with T32=47.38 w31 wins at p=.99 (+2.96%), and at p=.995 (+0.23% to +5.14% across T32 range). p=.95 w11 412.6 and p=1.0 w23 629.9 (+2.2/+7.2%) confirmed; NMAX24 qwen35.h:110/CM24 qwen4_rsplit:63; SPEC-03 backlog 0.8/M; commit0be2596 T24=38.1, marginal ~1.45/col."
+ },
+ "R09#16": {
+  "ref": "R09#16",
+  "verdict": "confirmed",
+  "note": "Confirmed with minor count note: pcie_r09b.out test uses two streams on ONE card each time (H2D s1 + D2H s2, 2 MiB each way): card0 0.338 ms=6.21 GB/s each way, card1 0.210 ms=9.99 GB/s; xch16 0.387 ms=5.42 GB/s. 12.66% gain is card0 compared to xch; card1 alone is 45.7% faster, pair capped by x8 card0. Active exchange calls are 161/chunk (not 160): 0.049*161=7.9 ms vs claim 7.8; ~1.08% of 729 ms prefill -> score (1.0108)^0.4-1=0.43%. xch fp32 8MiB 1.343ms=6.25 GB/s; kernel host-write 5.11/6.24 (pcie_bench); R02-XCH-DMA expected 2.5%."
+ },
+ "R06#12": {
+  "ref": "R06#12",
+  "verdict": "confirmed",
+  "note": "Confirmed with wording caveat: qwen4_mixn.inc:373-383,460-494,611-613 k_hcw launches 60 blocks/512 threads=8 waves with 110-113 VGPR -> 1 block/CU, leaving 4 of 64 CUs idle; up active only b<Q4_E/64=32 (Q4_E=2048), blocks 0-31 carry 4 down+4 up waves, blocks 32-59 do down plus norm/barrier/exit waves (not literally down only); launcher qwen4_host.inc:126-129(60,512), output uses k_q4_hcf:157-158. MI-Scream hc.cuh:30,309-325,415-418,502-515 has H_UPS=N/32=64 shares over 64-block grid; fork v4 block's 64 channels match 64-row Q8 superblock; 6 full-cost waves over 4 SIMDs puts 2 waves on 2 SIMDs; k_hcw shares g9_hcfn_arrive (:533) while k_hcx has own counter (:630-641)."
+ },
+ "R07#12": {
+  "ref": "R07#12",
+  "verdict": "wrong",
+  "note": "One clause is false: at p0=0.95, q=0.85 the table (spec_arith_r07.out:275) gives MTP d*=3 (199.3 tok/s), confirmed lookup w*=4 (231.3), no-head w*=4 (247.1) = 3/4/4, not 3/3/3. The 3/3/3 row at q=0.85 is p0=0.85 (174.6/198.5/213.1, out:274); p0=0.75,q=0.85 is 2/3/3. Other listed values check: p0=.95,q=.90 d*=4 208.9 / conf4 248.9 / nohead4 265.8; p0=.85,q=.90 d*=3 181.1 / conf4 210.1 / nohead4 224.5; flat p=.95 d*=11 / conf12 / nohead11; flat q=1.0 table matches."
+ },
+ "R03#3": {
+  "ref": "R03#3",
+  "verdict": "confirmed",
+  "note": "Confirmed: commit 95af337 adds rs_p2p.inc committed default off, final upstream-pin flips on at rs_p2p.inc:17-18 (if(e&&!atoi(e))return; on by default) contradicting docs/env.md:191 default0. Checks hipDeviceCanAccessPeer both ways, hipDeviceEnablePeerAccess, hipExtMallocWithFlags uncached/fine-grained on dev[a], reassigns dbuf/dfl/rb/rf (:19-56); only pointers change, no v_dot4. Commit msg MTP0 +0.6/+0.7%, MTP4 +1.3/+1.3%. Fork TsComm tsplit.inc:219-360 lacks dfl/fl/p2p (ctor258-294); sites differ: join dbuf/dflags qwen4_rsplit.inc:1132-1148; xswap rb/rf :349,528,534; HcCs rb/rf qwen4_host.inc:216; long sums lb/lf/seq3 for k_ts_suml and k_ts_xch (tsplit.inc:83-215,235-239,311,317-320,327), absent upstream."
+ },
+ "R02#13": {
+  "ref": "R02#13",
+  "verdict": "confirmed",
+  "note": "Formula and all numbers verified: gemm.hip:1730-1756 budget=G9_ATTN_PF_MB default512MiB, tb=min(nt,max(1,budget/(G*nkmax*6))), nk=pbase+t1; Qwen4 G=8, nt=1024, chunks pbase 0,1024. Recomputed: 512MiB -> tb=1024 all chunks, 0% saving (pp512 too); 64MiB pp2048 tb1024/682 saves 0/11.12% (7.41% avg), pp8192 6.80%; 32MiB tb682/341 saves 22.24/16.68% (18.54% avg), pp8192 8.78%; 16MiB pp2048 avg25.03%, pp8192 9.86%, pp8192 tb42-341; pp512 nkmax512 stays one tile even at64MiB. Cost more launches/changed reduction grouping; KLD/performance not measured, gate needed."
+ },
+ "R04#0": {
+  "ref": "R04#0",
+  "verdict": "confirmed",
+  "note": "Confirmed. Reflog shows origin/gfx900-mi25 stayed bf79ba3dfa83c6241f5c762ed565e30eaa41311c until the 21:08 fetch fast-forwarded it to fd2d73e; bf79ba3..origin/gfx900-mi25 was empty at the pin. a3040723db55... and c923b635a7d2... both have merge-base bf79ba3 and author date 2026-12-18 22:17:37 -0500 = 2026-12-19 03:17:37Z. GitHub issue JSON: PR #5 created 2026-12-19T03:18:15Z, #6 03:18:18Z (both open). Separate branch feature/deepseek-v41-tiny is 20fc00b (6 commits ahead of pin)."
+ },
+ "R04#3": {
+  "ref": "R04#3",
+  "verdict": "confirmed",
+  "note": "Confirmed. c923b63 changes only docs/troubleshooting.md (+10) and mi25-kit/README.md (+39); text gives state 3 = 945MHz 1000mV and overclocked 1100MHz -> garbled replies then HSA_STATUS_ERROR_ILLEGAL_INSTRUCTION. R04 session output at 09:04:46Z: card0/card1 pp_dpm_mclk '3: 945Mhz *', pp_od_clk_voltage absent, vbios 113-D0513300-C104 both; results/host.json:18,31 agrees. Clock changes are forbidden, so no action/ticket. (Current idle pp_dpm_mclk marks state0 active but still shows 945MHz at state3.)"
+ },
+ "R01#0": {
+  "ref": "R01#0",
+  "verdict": "confirmed",
+  "note": "Confirmed. qwen4_host.inc:635/638-639 (decode) and :658/661-662 (forward_n) call embed_row/q4g_begin before q4_embed. q4_body:618-624 runs cut=c.ple_layer=1 (blk.1.ple_key in metadata) plainly as run(0,cut), then q4g_run(run(cut,n_layer)) covers layers 1..39, PLE gate/conv, final mixer and lm head. q4g_begin:87-104 requires rs_ && comm_ && c.qwen4 && lbuf[0] && rs_ko && rs_fcol && n_head==8*n_head_kv && head_dim256 && idx_pool>0 && pm_>0 (plus n<=graph cols/NMAX); debug timers in env_ok. Keys mix mode,n,var: dense bucket G.nch 16..80 chunks (32-key chunks =>512-key steps), bit1024 for n<P crossing P=4 block, QSA nblk/var bits/2048. q4g_run:198-209: first pass plain, second pass runs f() then captures while GPU runs (2-3ms in docs/dev/decode-graphs.md:27-31)."
+ },
+ "R04#4": {
+  "ref": "R04#4",
+  "verdict": "confirmed",
+  "note": "Confirmed. git branch -a --contains aeb5fd9 lists upstream-pin (and origin/upstream/main); merge-base(origin/main,bf79ba3)=9f68dec6fdf7f49a3a35efa542072d2c33fc550c; origin/main tip aeb5fd9 dated 2026-12-15 20:17:39Z. So origin/main is stale upstream-line content, not newer fork work. Caveat: besides PR branches a304072 and c923b63, the separate WIP branch feature/deepseek-v41-tiny (20fc00b) is fork work too, as R04#0 says."
+ },
+ "R05#4": {
+  "ref": "R05#4",
+  "verdict": "overstated",
+  "note": "Overstated. Metadata confirmed (mtp-...1207-Q8_0.gguf: ruby.mtp.depth=3,gap=4.0,draft_vocab=65536); mtp_head.cpp:92-94,105 raises depth to 6 with default G9_MV_NC6/G9_MTP_JOINT and spec=false; draft() g9-server.cpp:977-981 and loop1012-1016 do one topk_rows per draft (max6), settle:1093 one more = 7 logical wait rounds; sampled/grammar add row_to_host. But on row split topk_rows takes ts_fan&&rs_ branch qwen35.hip:4241-4249: ts_run executes topk_enqueue+hipStreamSynchronize(r.st_) on BOTH rank streams (caller and TsWorker), so each round is 2 hipStreamSynchronize calls: up to 14 actual calls per cycle, not D+1=7."
+ },
+ "R08#0": {
+  "ref": "R08#0",
+  "verdict": "confirmed",
+  "note": "Confirmed with breakdown nuance. forge/gguf.py on UD-Q4_K_XL: gb_per_token=3.2803, experts=0.685769 (20.9%), state=0.125829. Exact blk0-39 dense weights incl output head/norms/misc sum 2.43718 GB; +state=2.56301 GB =78.13%. The listed rounded matrix subtotals sum 2.434 GB because ~3.1MB of norms/hc-norms/PLE extras are in the total but not listed. Each listed value matches tensor data: attn_qkv_gate 802.16064MB, ssm_out 267.38688, attn qkvo 289.669, lm 417.1776, hc Q8 363.76, shexp133.69, router83.886, PLE41.943, indexer26.215, gdn small8.133."
+ },
+ "R11#7": {
+  "ref": "R11#7",
+  "verdict": "confirmed",
+  "note": "Confirmed. run/scratch/R11/co/exp/q_base.kstats.json: Q8=false: NQ1 127vgpr/0vspill/8752B; NQ2 203/0/15636; NQ3 219/0/22516; NQ4 256/6/28B scratch/29152; NQ5 256/81/256B/37576. Q8=true: NQ4 256/86/348B/32852; NQ5 256/317/1044B/45376. qwen35.hip:1598-1606 declares acc[GR][4] per thread (GR=G*NQ); line3250 constexpr int AQN=5 with comment 'query tokens a launch ... (their local memory: 8 do not fit)'."
+ },
+ "R12#1": {
+  "ref": "R12#1",
+  "verdict": "overstated",
+  "note": "Overstated. Confirmed: 24 rt4 base runs median enq0=1.624us, enq320=2.154 (+0.530); rt2 median enq0=2.570, enq320=3.105, enq1024=3.187 (+0.617); rt2 stream-sync 8.32-8.54us, rt4 11.42; idle sync ~0.18; event-already-done ~0.19; empty-queue event record+wait ~7.0; flag visible 5.15. But launch+hipEventSynchronize is not 8.2us generally: rt2 is 8.15-8.25us while the cited rt4 baseline files are 10.475-11.043us (24-run median 10.774; r4_base_1_intr0.txt itself has evsync=10.926). Correct range is 8.2-11.0us."
+ },
+ "R13#3": {
+  "ref": "R13#3",
+  "verdict": "confirmed",
+  "note": "Confirmed. forge/engine.py:191-193 only_config_changed accepts CONFIG plus docs/*.md; :275-276 returns trunk_arm(...).bin so arm.bin==trunk.bin -> gate code=False. campaign.py:569-570 code_review returns None; :609-610 gate_api only if code; :613-614 gate_widths only if code or not exact; :626 kld skipped for config-only exact (else M['trunk_kld']); :628 judge_kld gets k and trunk_kld, and :271-273 compares floats with itself (run/scratch/R13/gates_demo.py prints exact-same-object: True). So an exact config-only ticket is tested only by A/B metrics and 5 short texts. Nuance: exact code tickets still run gate_api/gate_widths because code=True."
+ },
+ "R14#7": {
+  "ref": "R14#7",
+  "verdict": "confirmed",
+  "note": "Confirmed. HELIOS architecture-spec.md:768,836-838 default host parking pool zero, KV in HBM/parked only; hg9/config.json sets G9_KV_HOST=1. qwen4_qsa.inc:17-22,636-663 allocates pinned n_ctx K/V/raw-index rows per attention layer; baseline log:7 shows ring4096+cache12288 blocks. 11 attention layers (10 trunk+MTP block40): 11*196608*(512+512+256)=2,768,240,640B=2.768GB/card, 5.536GB machine-wide. HELIOS KV 10,560B/token trunk +2,048B/pos MTP =12,608B*196608=2.479GB (spec:272 lists index 1,408B/pos separately, ~+0.277GB). G9_KVH_ID only hides host reads while 12288-block cache covers all blocks, i.e. below ~49k tokens."
+ },
+ "R14#4": {
+  "ref": "R14#4",
+  "verdict": "confirmed",
+  "note": "Confirmed. fit.cpp:68-70 uses full c.n_head_kv/n_attn for per_token; :86-88 uses full c.gdn_state_bytes()/conv_dim; :91-97 fixed buffers full-config too (only weights in fit_qwen_ctx:114-122 are halved for row split). rs_config (tsplit.inc:463-470) halves n_head,n_head_kv,ssm_k/v_heads,ssm_inner, so row-split per-card KV/state/fixed are ~2x overcounted. :77 defaults G9_KV_SLOTS to 8192 while qsa_slots()=max(8192,NMAX*512)=12288 (NMAX=24; baseline log:7 prints12288). :51 skips PLE host mmap (11.52GB); :80-82 models only VRAM ring/cache, omitting full host KV/raw keys, CheckpointStore host pool (g9-server.cpp:434 4GiB/slots), page tables; no HELIOS per-lane max_C formula."
+ },
+ "R10#1": {
+  "ref": "R10#1",
+  "verdict": "confirmed",
+  "note": "Confirmed. r10_tensile_meta.txt:22: HB_MT128x128x16_SN_AF0 vgpr63 sgpr63 lds16384 wg256 size29696 spill0; r10_analysis.txt:26,33-35: disassembly code29600B, loop1278 instructions: 1024 v_pk_fma_f16 (80.1%), 64 ds_read_b128, 4 buffer_load_dwordx4, 18 ds_write, 2 s_barrier, 38 s_waitcnt. prof4096 trace: VGPR_Count=64,SGPR80,LDS16384,WG256. 63 VGPR rounds to the 64-VGPR allocation cliff ->4 waves/SIMD (rig-facts.md:34); a 256-thread block is 4 waves, so 4 blocks/CU at 4 waves/SIMD; 4*16384B=64KB LDS. Symbol/loop is two DepthU=16 stages=32 k."
+ },
+ "R01#12": {
+  "ref": "R01#12",
+  "verdict": "confirmed",
+  "note": "Confirmed. tsplit.inc:439 slices output.weight {1,2*RS_RUN}; qwen35.h:228-230 RS_RUN=256 interleaved. Each card:124160 rows *1680B=208,588,800B; 208.59MB/398.15GB/s=0.524ms, digest 0.552ms =>378GB/s. mv_gfx900.hip:452-467: k_lm9_y<<<min(64,4*nt),256>>> (4 blocks nt1,20 blocks nt5); G9_LM9_P2 default9, nt5<9 so k_lm9<5,1><<<W.L.N/64=124160/64=1940,512>>>; nt>=9 uses k_lm9<T,2><<<(1940,2),256>>>. rs_lm qwen35.hip:4337 passes out+rank*(V/2) with stride V; V/2=124160 floats=496,640B per logits row/card."
+ },
+ "R02#15": {
+  "ref": "R02#15",
+  "verdict": "confirmed",
+  "note": "Confirmed (minor rounding). qwen4_host.inc:758-760 loops r=0..NC step ehc; default prefill n=pm_=1024,hc=4 ->NC=4096, ehc=mnb_=1024 ->4 calls mv(eh_proj.weight,...,nt=1024). MTP GGUF blk.40.nextn.eh_proj.weight is Q8_0 [K4096,N2048], 8,912,896B =8.913MB decimal (claim says 8.92), fp16 16,777,216B. On gfx900 gemm_i8on()=false, so Gemm::run_multi uses fp16 dequant path; take()/dq_group dequantizes W each call (gemm.hip:1361-1365,1385-1399,1493), giving 4x(8.91read+16.78write)=35.65+67.11MB. hres_ alloc NB*HW=1024*8192=8,388,608 floats=4096*E exactly; cat_ 4096*2E fits one nt=4096 call=68.72GFLOP."
+ },
+ "R05#2": {
+  "ref": "R05#2",
+  "verdict": "confirmed",
+  "note": "Confirmed. ninfer executor.cpp:12206-12210 follows() gates !dmtp && (mtp||dflash2||dspine) && follow_drafts && cuda_graphs && device.size()==1 && !cache/stream/hybrid/misses; follow():12233-12240 requires verified.size()==1 and one sequence. follow_chain:12380-12450 prepares fixed width+1 cells from device licensed/count, take_columns 5 planes, one qsa_attend+output+mtp_head for draft0, then device steps1..D-1; tails.append_if/mtp_continue_if uses cudaGraphSetConditional (mtp_round.cuh:107-117). TheRock HIP7.14 include/hip has no conditional-graph API (grep none); engine q4g_begin requires rs_ (qwen4_graph.inc:89) and MTP 22-kernel draft graph was slower (qwen4_graph.inc:17-18)."
+ },
+ "R07#13": {
+  "ref": "R07#13",
+  "verdict": "confirmed",
+  "note": "Confirmed as arithmetic for its stated cost table; source caveat. T5=14.37ms -> C=14.37+4*0.98=18.29ms; 0.1ms gain=0.69/0.92/1.11/1.36 tok/s (+0.547%=0.1/C) at p=.60/.75/.85/.95; d*=1/3/4/11 use 2/4/5/12 cols so only p=.85 has 5 cols. All T(c)-0.1 reoptimised: +1.26/+1.04/+1.11/+0.84 tok/s (+0.89/.62/.55/.30%); all-MTP score (1.00547)^.4-1=+.22%, max (1.0089)^.4-1=+.36%; +0.5% score needs (1.005^2.5-1)*18.29=0.229ms. Caveat: T(c)/t_draft are the other 250W x16 MI25 table; this rig baseline (150W) vbench width5=15.11ms at4096 gives ~+.21% all-MTP and ~0.239ms needed; below-gate conclusion unchanged."
+ },
+ "R08#17": {
+  "ref": "R08#17",
+  "verdict": "confirmed",
+  "note": "Confirmed. mv_gfx900.hip:269-280 notes |q-32|<=32,|y|<=127, 8 products fit int16 (32512), v_pk_mad_i16 does two products; :304-324 lm_dec/lm_dot packed Q6_K dot. qwen4_rsplit.inc:133-166 q6k_blk_r and :650-692 fm_q6 dot Q6_K vs q8_1 records; qwen4_dec.inc:653 Q4K<Q6_K> W=105,G=2; K=256 one-block tail 53 words (qwen4_rsplit.inc:1169-1170). rig-facts.md:32-37: no v_dot4/MFMA, wave64, 256 VGPR@1wave, 32KB icache shared3-4 CUs; g9_dot.h:45-50 emulated sdot4=4 v_mul_i32_i24_sdwa+2 v_add3_u32=6 ops/4 weights. Mixers 60/64 blocks confirmed. Caveat: '2 products/lane/clock' is not stated in cited files (ISA/microbench needed)."
+ },
+ "R09#10": {
+  "ref": "R09#10",
+  "verdict": "overstated",
+  "note": "Overstated. Peer access/enable, 16MiB hipMemcpyPeer 4.54/3.80GB/s, peer write 6.28/5.21, read 3.06/3.14, P1 5.166 vs6.078us and host warm 5.216us match pcie_r09.out:4-6,10-13,41-48; P2 absent and GPU log 1219-211205-290030.log shows timeout 180. RSPLIT=1,0 makes rank0=GPU1; upstream p2p b=rank1/a=rank0 gives A=GPU1/B=GPU0, the slower orientation, so recommendation holds. But 'bulk peer bandwidth below host kernels' is false for peer write: pcie_bench.out:10,15 host kernel writes are5.11/6.24GB/s, so 0->1 peer write6.28 exceeds both; only peer copies/reads are below. 6.078 is +16.5% vs host5.216, +17.6% vs P1 5.166."
+ },
+ "R10#13": {
+  "ref": "R10#13",
+  "verdict": "confirmed",
+  "note": "Confirmed. r10_analysis.txt:3-11 rows sum 311.86ms/card/run,3922.3GFLOP; wall 2048/1403.711=1458.99ms =>21.38%. k_gemm_hk 54.414ms/353.3GFLOP=6.49TF/s=3.73% wall; at 12/13TF/s saves24.97/27.24ms=1.71/1.87% wall; geometric score with .40 prefill weight +0.68/+0.75% if all 3 prompts scale, pp2048 .20 +0.34/+0.37%. HB+HK=272.75ms/3664.75GFLOP; at 17.66TF/s saves65.2ms (4.47% wall, +1.79% by wall-fraction/+1.85% by throughput ratio); HSS_BH 39.11ms/257.7GFLOP saves24.5ms. Caveat: profile.json top-45 truncates one Agent2 HSS_BH row (~14ms), ~0.3ms effect."
+ },
+ "R12#6": {
+  "ref": "R12#6",
+  "verdict": "confirmed",
+  "note": "Confirmed from pinned sources in run/scratch/R12/src: ROCR flag.h:86-87 default true; runtime.cpp:2060 g_use_interrupt_wait=flag_.enable_interrupt(); hsa_ext_amd.cpp:527-549 selects DefaultSignal(BusyWaitSignal) vs InterruptSignal; amd_aql_queue.cpp:248-270,379-385 uses DefaultSignal/skips event when off. CLR rocvirtual.cpp:382-392 with default interrupt=false under DirectDispatch+ActiveWait calls hsa_amd_signal_create(AMD_GPU_ONLY); rocvirtual.hpp:49-61 waits ACTIVE. Measured eng base/intr0 widths 8.97/12.87/15.17/19.18/23.51 vs 8.97/12.88/15.16/19.15/23.46 (deltas -0.21..+0.08%); paired r4 g22 80.445/80.347/80.380/80.286 ->78.123/78.107/78.056/78.006 (-2.24..-2.32us,4/4). No engine pass-time gain."
+ },
+ "R13#11": {
+  "ref": "R13#11",
+  "verdict": "confirmed",
+  "note": "Confirmed. campaign.py:147-150 sets texts_stable=all(r['texts']==runs[0]['texts']) over 3 measure runs (5 texts), kld_stable=kl==kl2 from two bench.kld dicts (bench.py:259-262 parses printed KLD/top1/PPL floats). If false, :620 skips exact text check and :628 passes exact=t['exact'] and kld_stable, so judge_kld falls to KLD_STEP=.003/KLD_TOTAL=.006 instead of 1e-9 equality; report.py:46 documents this in BASELINE.md. baseline.json was absent at09:19 and created10:05; forge.log shows baseline running, and build log trunk-7e7ba3f0.log (mtime09:26) still has [186/192] mv.hip.o (forge.log itself has no mv.hip line). Now texts_stable/kld_stable both true."
+ },
+ "R02#5": {
+  "ref": "R02#5",
+  "verdict": "wrong",
+  "note": "Wrong on expert types/bytes; rest confirmed. UD-Q4_K_XL has gate/up Q4_K only L0-23 and Q5_K L24-39; down is Q5_K L0-15 and Q6_K L16-39 (not gate/up Q4_K + down Q5_K throughout). Per-card expert bytes are 243.27MB L0-15, 261.10MB L16-23, 294.65MB L24-39 (avg267.39MB); read-once=10.70GB/chunk/card and x2.4546 item rereads=26.26GB, not 9.73/23.89GB. Confirmed: router k_router_gemm<32,32,true> 1.074GFLOP/layer/card, 42.95/chunk, 2.1MB F32 mirrored; k_moe_route2; fcol/mdev with k_moe_group/rows; mmqk_pk 16-row items +8-row padding; unpadded25.77->padded28.59GFLOP/layer (1030.8/1143.5 per40); Eitems2.455,628/layer,mean nr14.46; shared expert512tok/card 3.22GFLOP/layer,128.8 total."
+ },
+ "R12#11": {
+  "ref": "R12#11",
+  "verdict": "confirmed",
+  "note": "Confirmed. rocm714/flags.hpp:140 (CLR e03 flags.hpp:197) defaults ROC_SYSTEM_SCOPE_SIGNAL=true; rocsettings.cpp:69,90 copies it; rocvirtual.cpp:382-392 uses hsa_signal_create only if interrupt&&system_scope_signal_, else hsa_amd_signal_create(AMD_GPU_ONLY). Paired rt4 base/sysscope0 g22: 80.098/80.466/80.393/80.469 ->77.528/77.464/77.625/77.507us (avg -2.83us,4/4; base avg80.36->77.53). eng2_base finished with widths9.01/15.10/23.51ms; timeout120 eng2_sysscope0 produced only 155B row-split/no-tune lines before kill, confirming stall (run used G9_RSPLIT=0,1). Engine stall root cause not isolated."
+ },
+ "R01#4": {
+  "ref": "R01#4",
+  "verdict": "confirmed",
+  "note": "Confirmed. q4_hc_cs default5 on gfx900 (qwen4_host.inc:39-45); nt5 split3/2 (:210-214), k_hcw<3>/<2><<<60,512>>> (:126-129,230-234), one grid barrier (:530-542)+pinned-host HcCs swap (:587-605; tsplit.inc:262-281). Rank0 sends 3*8192+3*16=24,624B and receives16,416B; rank1 reversed; 41,040B/mixer x80 layer mixers=3,283,200B (3.28MB/card/pass). Layer0 X.on=1; from ple_layer=1 hc_own_ sets X.on=2 (only own columns mixed; peer xo still received); layer0 hc_attn has bo=null so peer path skips, hc_ffn applies it. output_hc_ inject=false ->3 launches grids20/48/96; Q8 weights4,456,448B (+F32 norm32,768B; claim4.456MB excludes norm)."
+ },
+ "R02#9": {
+  "ref": "R02#9",
+  "verdict": "wrong",
+  "note": "Wrong on expert bytes/type mix; dense 3.57GB confirmed. Dense read1.303+write2.258=3.561GB; breakdown matches tensor/rs cuts. But UD-Q4_K_XL has mixed expert types: gate/up Q4_K L0-23,Q5_K L24-39; down Q5_K L0-15,Q6_K L16-39. Per-card expert weights:243.27/261.10/294.65MB for L0-15/16-23/24-39, avg267.39MB, not243.3. Read once=10.695GB/chunk/card (not9.73), x2.4546 item rereads=26.26GB (not23.89). Total reads14.27-29.82GB =>35.8-74.9ms at398.15GB/s, not13.3-27.5GB/33.4-69.0ms. Eitems2.455/8-row pad/16-row items confirmed; L2 reuse unknown."
+ },
+ "R05#5": {
+  "ref": "R05#5",
+  "verdict": "overstated",
+  "note": "Overstated on staging detail. embed_row host-dequant from GGUF mmap confirmed for q4_decode/forward_n/q4_mtp (model.cpp:146-152; qwen4_host.inc:635,658,749); token_embd IQ4_NL is 286,064,640B=272.8MiB whole table. q4_embed stages to pinned q4_stage with event sync + hipMemcpyAsync (:311-337). But on this row-split config (split_=0) mtp_upload takes line4275 direct branch: hipMemcpyAsync from pageable up_rows/hrow_, no pinned buffer/q4_stage; its mpin_/mpev_ double-buffer path runs only when split_ && n>NMAX (layer-split prefill). Device-side chained draft still needs a device gather/table."
+ },
+ "R07#5": {
+  "ref": "R07#5",
+  "verdict": "confirmed",
+  "note": "Confirmed from spec_arith_r07 model; DraftStop defaults pmin=.5,pdrop=.3,Dmax=6 (spec_ctl.h:112,115; mtp_head.cpp:92-94 sets6). Constant-p simulation gives D=2/3/5/6 at p=.60/.75/.85/.95 losing -2.93/0.00/-0.33/-4.85% vs optimal fixed depth (claimed2.9/0/0.3/4.9). Dmax23 gives D=2/3/5/14 losses -2.93/0/-0.33/-3.61% (claimed3.6); p=.98 D6 vs d*=17 loses11.52%. Caveat: uses the same 250W x16 T(c)/0.98ms cost table as R07#13; model arithmetic, not this-rig measurement."
+ },
+ "R08#11": {
+  "ref": "R08#11",
+  "verdict": "confirmed",
+  "note": "Confirmed against saved sources. Unsloth Qwen4 tables match all stated values (UD-Q4_K_XL KLD.0375,top1 93.20%,acc95.0 vs BF1695.3; Q5_K_M.0292; Q5_K_XL.0278; IQ4_XS.0532/95.2; IQ3_S.0664/94.7; Q3_K_XL.0569; Q6_K_XL.0247; Q8_K_XL.0171; 11 sets,300q x4). HF #65: RTX PRO6000,b13005,IQ4_NL engram,KV q4_0,~200K tokens vs BF16+BF16 engram+f16KV gives Q8_0.043,Q5_K_XL.045,Q4_K_XL.050,IQ4_XS.063,Q3_K_XL.067. Avalon README:370-373 gives UD-Q4_K_XL KL.0723/top1 91.27, Avalon hybrid .0621/92.39 (5x1000 tokens; README machine RX7900XT, though table paragraph doesn't repeat it). Qwen3.6-27B MLX numbers match. llama.cpp raon1_mini comment is line754/760-779, boosts977-980."
+ },
+ "R09#11": {
+  "ref": "R09#11",
+  "verdict": "confirmed",
+  "note": "Confirmed. results/tickets/CFG-01.json and campaign.json: accepted score +1.084% SE0.724; by-metric plain-0.06, code+1.76, prose+2.20, edit+4.26, pp512+0.45, pp2048+0.50, pp8192+0.56, texts_equal=true; trunk hg9/config.json now G9_RSPLIT=1,0. Host path bytes/flags symmetric: decode 2048 fp32=8KiB each way, prefill xch nh=512*E fp16=2MiB each way, equal flag blocks; gate vbench width1 9.0/9.01 vs 9.0/9.02ms flat. Link bytes/direction therefore cannot explain the gain; mechanism not established (host-thread/GPU1/server variance is a guess)."
+ },
+ "R12#8": {
+  "ref": "R12#8",
+  "verdict": "confirmed",
+  "note": "Confirmed with minor citation offsets. rocm714/flags.hpp:140 and CLR e03 flags.hpp:152 default GPU_MAX_HW_QUEUES=4; rocdevice.cpp:2862 caps queue pool; log_rt4_dd0.txt:23 prints max4, log_q16.txt:41 prints max16 (claim says line38; env GPU_MAX_HW_QUEUES=16 is line34). Engine has one nonblocking stream/card (qwen35.hip:2423), rank1 TsWorker (2701; tsplit.inc:363-410), optional reader stream. q1/q2/q8/q16: launch_sync 8.401/8.432/8.274/8.343us, graph100 162.6/162.6/162.7/162.3us, copy1MiB 157.9-158.2us; base_a 8.788/159.6us. No gain from changing queue count."
+ },
+ "R12#22": {
+  "ref": "R12#22",
+  "verdict": "confirmed",
+  "note": "Confirmed. 24-run r4 medians enq0=1.624 -> enq320=2.154 (+0.530us); rt2 medians2.570 ->3.105 (+0.535); 1024B median3.187 (+0.617, range+0.6-0.8). Graph replay: 22 nodes a320/a1024 49.063/49.313us (out2i_base_1; averages ~49.6/49.9); 100-node a320162.370us vs 0-arg162.4-163.0us; 1024B graph tested only at22 nodes. Nop launch+sync <<<1,64>>>8.788us vs <<<64,256>>>8.736us (out_base_a). docs/dev/decode-graphs.md:56-59 says pointer-dependent load0.5-0.7us; dgraph.h:22-29 DInt. Minor: 100-node claim relies on320B not1024B run."
+ },
+ "R10#6": {
+  "ref": "R10#6",
+  "verdict": "confirmed",
+  "note": "Confirmed arithmetic/inference. k_gemm_hk (gemm.hip:469-501): RN=3 pairs xRT=4 =6x4 tile; per k 6+4=10 halfs=20B for12 packed fma=1.67B/fma; Tensile 8x4 24B/16=1.5, 8x8 32B/32=1.0. bench_hk_notes vgpr_count=85; rounding to88 gives floor(256/88)=2 waves/SIMD *4=8 waves/CU; 256-thread block=4 waves ->2 blocks/CU=128 resident for64 CUs; grid N260->3, nt512->8, nc8 =>3x8x8=192 blocks=1.5 rounds (25% block-slots idle); N260 padded to288 adds28/260=10.77%; waitcnt38/384fma vs Tensile38/1024. Code7424B <<32KB. Causal attribution is plausible inference, not isolated measurement."
+ },
+ "R03#0": {
+  "ref": "R03#0",
+  "verdict": "confirmed",
+  "note": "Confirmed. f245ef0 adds rs_ffn5.inc:8 readfirstlane(tid/64), :83/:95/:153/:162 readfirstlane(A.ids), :144 direct __builtin_amdgcn_sdot4; commit: spills42->12-20,scratch164-168->44-56B, MI50 plain code133.8->139.8, MTP4 code314.2->323.9 (+3.1%), prose210.6->219.0 (+4.0%), same text. upstream-pin qwen4_rsplit.inc:747 defaults G9_RS_FFN5 on, launches<<<60,...>>> at:753; upstream qwen4_dec.inc:584,609,640-641 direct sdot4. Fork k_ffn (qwen4_rsplit.inc:257) is later/different: no readfirstlane wave/ids (:260,318,415), g9_code_pf<28> (:261), RS_G64 (:12), kq_sb_r g9_sdot4 (:86-125), q4_yload g9_sdot4 (qwen4_dec.inc:725-739), g9_dot.h:3-9. DEC-02 in backlog."
+ },
+ "R05#7": {
+  "ref": "R05#7",
+  "verdict": "overstated",
+  "note": "Overstated. Kernel facts confirmed: k_gdn_commit qwen35.hip:1229-1275 replays ks/vs/gs and shifts conv; ple_commit qwen4_host.inc:502-515 launches k_ple_hist + host ptok_; commit_col:4100-4105 advances n_past_ and calls kvh_flush; G9_KV_HOST=1 covers il=40 (qwen35.hip:2541-2549; qwen4_qsa.inc:713-724). But the asserted MTP-ring race does not hold: QSA_LAG=24 (:26) and flush condition n_past-hc>=H+24 (:708) copy rows [hc,hc+H) ending <=n_past-25, while MTP follow writes rows >=n_past-23 (np<=24), disjoint; flush launches on lst=st_ main stream. Moving GDN commit/PLE to a side stream need not split flush; hazard only if flush moves off main stream (hc_/slot/map ordering)."
+ },
+ "R07#17": {
+  "ref": "R07#17",
+  "verdict": "confirmed",
+  "note": "Confirmed. spec_arith_r07.out fixed-c0 table: c0=1.0ms changes p=.85 d*4->5; c0=2.0ms changes p=.60->2, p=.75->4, p=.85->5, p=.95 stays11 through c0=2. Recomputing tps=1000*E(p,d)/(T(d+1)+d*0.98+c0) reproduces. g9-vbench.cpp:117-130 times forward_n+sync only (commit outside timing); g9-gen.cpp:488,572-574 reports verify topk/body/lm and commit+host separately; g9-server.cpp:1093 topk_rows and :1132 commit (evidence range stops at1112). Caveat: T(c) table is from the 250W/x16 MI25 source, so depth shift with real 150W overhead is model prediction."
+ },
+ "R11#6": {
+  "ref": "R11#6",
+  "verdict": "overstated",
+  "note": "Overstated with core right. layer_moe intercepts row split before q4_moe (qwen35.hip:3353-3358), so k_q4_gu_g (89992-140264B; qwen4_slots.inc:271,285,403, decode_batch B>1) is not on single-chat row-split path; k_ffn is bypassed by default since G9_RS_FFM defaults1 (qwen4_rsplit.inc:1241-1249) and fcol/rs_fcol true selects rs::k_ffm<...,1/2/3>; k_ffn code33184-35568B; k_hc_up_h<12,8> code51048B is not default. Corrections: NMAX=24 (qwen35.h:110), not16 (stale comment qwen4_host.inc:24); fnk covers nt<=24; k_hc_up_h<12,8> also needs G9_HC_UH>=8, default uh=2 launches k_hc_up_h<12,2> (13,776B)."
+ },
+ "R12#10": {
+  "ref": "R12#10",
+  "verdict": "confirmed",
+  "note": "Confirmed. CLR e03 rocsettings.cpp:87-89 sets cpu_wait_for_signal_=!AMD_DIRECT_DISPATCH then override; 7.14 rocm714/rocsettings.cpp:68 uses flag whose default is false (flags.hpp). rocvirtual.cpp:555-636 routes WaitingSignal to CpuWaitForSignal when enabled instead of GPU wait packets. rt4 base vs=1: lsync 11.42 vs11.42us, g22 80.3 vs80.4us (4 paired rounds no gain). Single rt2 arm D2D4KiB14.330 vs11.905us (+2.43us),1MiB19.970 vs16.528us (+3.44us), close to claim's ~2.5-3.4us (4KiB delta rounds to2.4us)."
+ },
+ "R07#15": {
+  "ref": "R07#15",
+  "verdict": "confirmed",
+  "note": "Confirmed with caveats. 49eea37: draft span1.18->0.98ms, 5 alternating g9-gen code MTP-auto rounds151.9->154.3 tok/s (+1.58%=~1.6%). Cost model at d*=1/3/4/11 predicts +1.77/+3.69/+4.37/+6.65% (~1.8/3.7/4.4/6.7) for 0.20ms per step. Caveat: commit fixes eh_proj calls with >=3 pairs (mainly first call of most cycles), not every step; '~1% per0.1ms' is approximate (~0.9% at d*=1; 0.55% metric for 0.1ms T5 at d4 per R07#13). Consistency argument is qualitative."
+ },
+ "R03#15": {
+  "ref": "R03#15",
+  "verdict": "confirmed",
+  "note": "Confirmed with one correction. 9fbe10f adds PagePins (io_uring_setup/REGISTER_BUFFERS2/UPDATE) with G9_KV_HOST_PIN default1; G9_PLE_LOCK default0 opt-in, =1 mlocks the table (upstream docs/env.md:65-66; CHANGELOG2.1.2: 74s of ~170s GPU-stopped before, <=0.1s after,13.3GB outside pool; G9_KV_HOST_PIN=0 off). Both preserve output. Fork has 2.1.0 movable path/warning (qwen4_qsa.inc:610-629) but no PagePins/G9_PLE_LOCK. Release G9_KV_HOST=1 ctx196608: host KV ~4.98GB decimal (~4.6GiB) fits ~65GB pinned pool; optional robustness, not a score ticket."
+ },
+ "R06#7": {
+  "ref": "R06#7",
+  "verdict": "overstated",
+  "note": "Overstated. MI-Scream k_ring 163.0ms/6924=23.54us; 6.9% of dispatch total2368ms; tagged64-bit fp16pair+tag pinned host ring (kernels.cu:888-903,924-983; engine_parts.hpp:88-100). Grid max4..40 applies for T<=MAXT16; T>MAXT caps240 or uses k_ring_big (kernels.cu:1741,1749). Fork row split is pinned-host no-P2P (tsplit.inc:9,258-288), k_ts_sum fp32 bit-exact; G9_TS_G=256 gives8 blocks (:335-336). But row split calls ts_sum twice per layer (qwen4_host.inc:592,598) =80 sums/token, not40; 0.184ms/token saving=2.30us/sum, not4.6us. Direct R09 pcie_r09.out:13 measures5.216us warm exchange nb8, so 'well below23.5us' conclusion still holds."
+ },
+ "R04#5": {
+  "ref": "R04#5",
+  "verdict": "confirmed",
+  "note": "git rev-list upstream-pin..upstream/main=1: 0c45b7635ade02e03088dbf955135101c2ae10f9, 2026-12-18T23:35:20Z, parent a6a15b8; numstat docs/clients.md +24, docs/troubleshooting.md +9 (33 insertions). v2.1.3=9271139c850c..., v2.1.3..upstream-pin=1 (a6a15b8 README commit; it edits 10 files, not README alone). Diff adds CLAUDE_CODE_AUTO_COMPACT_WINDOW=140000, sysctl tip citing PR #38, G9_SYS_CHECKPOINT. No code change. Caveats: FETCH_HEAD timestamp is now 23:38Z; R04 lists R04-COMPACT/R04-MTP-UP tickets citing commit/PR, but none is a ticket for the docs change."
+ },
+ "R10#4": {
+  "ref": "R10#4",
+  "verdict": "confirmed",
+  "note": "gemm.hip:468-522 defines k_gemm_hk with KU=32, RN=3, RT=4, 256 threads; n0=blockIdx.x*96, t0=blockIdx.y*64 => 96x64 tile; 3 fp16 pairs x 4 tokens =24 outputs/thread (256*24=6144=96*64). ws[32][48]+xs[16][64] uint32=6144+4096=10,240B LDS; rw[3] hk_u2/rx hk_u4 fetched ahead; v_pk_fma_f16; fp32 fold at (k+KU)&255==0; k_h2f_sum:1515 (run_multi) and k_h2h_sum:1574 (run_h). gemm_hk:1449-1452 checks N%2==0,N<=1024,kc%32==0; callers require kc>0,!gemm_f16(K),K>kc,K%kc==0,nw==1,!notrans (1503-1508,1561-1565); grid ceil(N/96),ceil(nt/64),nc; kc=1024 (env.md:106-108)."
+ },
+ "R02#0": {
+  "ref": "R02#0",
+  "verdict": "confirmed",
+  "note": "Parsed UD-Q4_K_XL GGUF: E=2048; block_count41/nextn1; compress_ratios nonzero only at blocks3,7..39 and block40 (40 trunk:30 GDN+10 attn); hc4/rank256; PLE blk1, ngram3*heads_per_ngram8 ->16 heads x128=2048, conv4 (config.h:55 ple_heads=(ngram-1)*heads_per); indexer4x128, top_k2048, pool4 =>lim2051; 256 experts top8, ff/shexp512; ssm k16/v32/inner4096/state128. rs_config halves head/kv/ssm_k/ssm_v/inner (tsplit.inc:463-470): key_dim1024, conv_dim4096, attn_qkv_gate N6144, attn_q/k/v N4096+256+256, attn_output/ssm_out K2048 (rs_ko), expert gate/up N256, down K256 (fcol). PLE/router/hc/shared/indexer not cut; shared expert+hc mixers token-parallel in prefill q4_body_pf/layer_moe."
+ },
+ "R04#7": {
+  "ref": "R04#7",
+  "verdict": "confirmed",
+  "note": "forge/engine.py:22 HOST_KEYS=('governor','thp','aspm','perf'); forge/engine.py:103-105 rejects any other host key. systemd/hg9-root has no sysctl verb (case verbs lines 18 power-cap..41 restore,57 stop-unit,61 kill-kfd,64 kmsg,65 install-docker,68 install-units,122 reboot,125 uninstall). /proc/sys/vm/compaction_proactiveness=20. Role forbids editing forge/, so the sysctl needs an owner/root-helper change or code staging fix."
+ },
+ "R05#10": {
+  "ref": "R05#10",
+  "verdict": "confirmed",
+  "note": "docs/spec.md:47-55 and forge/bench.py:18-19 weights plain .20, code .20, prose .15, edit .05 (decode .60), pp512/2048/8192 .05/.20/.15 (prefill .40), weighted geometric mean. plain=1000/width1 ms from g9-vbench forward_n without drafts; code/prose/edit run on server --mtp auto. Uniform fractional speedup x moves score (1+x)^0.40-1 ~0.40x for small x (code-only .20x, edit-only .05x). Caveat: edit is prompt-lookup too, and 0.40x is first-order linearization, not exact for large x."
+ },
+ "R08#1": {
+  "ref": "R08#1",
+  "verdict": "confirmed",
+  "note": "UD-Q4_K_XL hc mixers: 162 Q8_0 tensors =363,757,568B=0.36376GB (40x2 down_inject 2,263,040B + 40x2 up 2,228,224B + output_hc_down/up 4,456,448B). blk.40's four hc matrices are Q5_K=5,812,224B (MTP draft path). qwen4_host.inc:68-69 requires Q8_0 for fused mixer; qwen4_mixn.inc k_hcfn/k_hcw/k_hcx use q8v4_load and q8v4_dot. Q8_0 is 8.5bpw; 12-bit is (12/8.5-1)=41.2% larger. QNT-01 premise 'stored as floats' is false; ninfer-all digest line10 refers to another engine/file."
+ },
+ "R11#8": {
+  "ref": "R11#8",
+  "verdict": "wrong",
+  "note": "q_unroll0 and q_unroll200 are not identical: 2 of 266 kernels differ and total code differs. q_unroll0 total_code=3,093,960B; q_unroll200=3,096,464B. k_attn_split2<6,true,1,5>: u0 code26,676B/vgpr253/scratch256 vs u200 28,964B/vgpr256/scratch512; k_attn_splitq<6,5>:19,380 vs19,596B. Both have 46 changed, vspill554, sspill968, >32KB9; base=3,298,660B/vspill992/>32KB12. The claim's listed kernel values and total 3,096,464B are the =200 arm only; =500/1000 numbers verified (40/3,159,172/688; 26/3,190,732/654)."
+ },
+ "R12#2": {
+  "ref": "R12#2",
+  "verdict": "confirmed",
+  "note": "out2i_base_1/2/3: graph N=100 161.735/162.221/162.686us (1.617-1.627us/kernel), enqueue 6.520/8.615/8.776us; plain chain N=100 173.732us fast, 231.813/224.130us loaded; graph N=1 27.013/28.335/28.308us vs chain N=1 8.660/9.571/8.902us; graph N=22 51.209/52.122/52.140us; a320_ng22 49.063/49.960/49.650, a1024_ng22 49.313/50.155/50.328; a320_ng100 161.252us. Caveat: 1024B args tested only at 22 nodes; a320 tested at 100 too. Graph replay insensitive to kernarg size below ~1KB stands."
+ },
+ "R13#4": {
+  "ref": "R13#4",
+  "verdict": "confirmed",
+  "note": "g9-kld.cpp:33-52 reads n_ctx=512,n_chunk=12, first=256, nscore=255; sets o.n_ctx=512,load_mtp=false; --prefill uses prefill_chunk=512 and prefill(511) => one 511-token chunk. Scores j=256..510 (3060 positions at KLD_CHUNKS=12; baseline logs 'RESULT positions 3060'). qsa_init qwen4_qsa.inc:567-571: lim=2051, n_ctx512 => qsa_on_=false,kvh_=false, idx_on_ remains false (qwen35.hip:2636). So KLD exercises no MTP verification, QSA selection, host-KV misses, server/multi-chunk prefill, multi-slot, or context >511; logs print host KV off."
+ },
+ "R14#8": {
+  "ref": "R14#8",
+  "verdict": "confirmed",
+  "note": "Part2 GGUF: per_layer_token_embd.weight [128,160003584] IQ4_NL, 11,520,258,048B=10.729GiB (file 11,520,258,240B); 128/32*18=72B/row, 16 rows=1,152B/token. HELIOS arch-spec:272,279,556 makes IQ4_NL the canonical pinned node-0 table with ledger; fit.cpp:51 skips it, gguf_file.cpp mmaps it; baseline log:5 '11.52GB host mmap'. G9_PLE_PF=1 default issues madvise per row (qwen4_host.inc:381-398). Baseline log:13:314 calls/2122 tokens,33.469ms=0.0158ms/token,max19.695ms (0.176% of8.99ms); author comment 5.4ms/token,85->54tok/s. 16*4KiB/0.16GB/s=0.4096ms is correct arithmetic, but HELIOS leaves Qwen4 disk-row cost unmodeled (P0-06), so it is inferred."
+ },
+ "R14#10": {
+  "ref": "R14#10",
+  "verdict": "wrong",
+  "note": "HELIOS graphs-off Phase1/2 violation and defaults confirmed: arch-spec:715-719,772; G-HW-12:1322; G-ENG-19:1377. G9_Q4_GRAPH/G9_GRAPH default1; capture on pass2 (qwen4_graph.inc:198-214) via hipStreamBeginCapture relaxed + hipGraphInstantiate (dgraph.hip:51-59), 2-3ms host; no K-23 soak. But arithmetic is wrong: plain weight is already 0.20 of total score (spec:47-55; 0.60 is sum of decode weights, not a multiplier). 1.4% plain gain =>0.20*1.4%=~0.28-0.29% of score (exact 1.014^0.20-1=0.28%), not0.17%. Also graph key includes exact mode/n/nch/nblk/var and buffer/stream pointers/gens (qwen4_graph.inc:105-137), so 'no exact-shape/fixed-address validation' is overstated. Disabling drops plain1.4%, above 1% per-metric A/B limit."
+ },
+ "R12#3": {
+  "ref": "R12#3",
+  "verdict": "confirmed",
+  "note": "out2i_base_1/2/3 and out_base_b: 1MiB pinned H2D 158.909/158.450/157.794us (~6.60-6.65GB/s), D2H154.320us=6.795GB/s,16MiB H2D2421.121us=6.930GB/s; pageable H2D229.412us=4.571GB/s, D2H285.785us=3.669GB/s; b2b1MiB H2D158.839us=6.60GB/s; D2D4KiB~12.0us, 64KiB12.0-12.4us, 1MiB16.5us; 64KiB pinned H2D median15.6us, 4B~15.9-16.1us, engine-like64KiB16.9us in base_b. Tiny copies dominated by host/sync."
+ },
+ "R01#16": {
+  "ref": "R01#16",
+  "verdict": "overstated",
+  "note": "Row split is current (hg9/config.json now G9_RSPLIT=1,0 after CFG-01, not0,1; order swap does not change conclusions), G9_KV_HOST=1, --mtp auto, ctx196608. qsa_on_ true for ctx>2051 (vbench4096/server196608), qsa_init forces idx_on_=true; below2051 attention layers still run indexer.k_proj in attn_mv9 (nf=1; 0.524MB/card/layer, 10 layers=5.24MB), k_idx_raw every token (10 launches), k_idx_pool every 4th token; selection path starts pbase+nt>2051. But past2072 does not add k_kvh_prep/k_kvh_fill: kvh_id(kmap_) fast-path returns true until block slots overflow (qsa_S_=12288 blocks=49152 tokens at P=4) or G9_KVH_ID=0; at2072 kvh_flush adds D2H copies+k_kvh_ident only. No flush before2072."
+ },
+ "R02#16": {
+  "ref": "R02#16",
+  "verdict": "confirmed",
+  "note": "upstream-pin rs_pf.inc rs_pf_join accelerates only TsComm::join (header: v2 exchanges ~8.5KB/token/card through join). Fork defaults rs_ko=c.moe and rs_fcol=c.moe&&c.qwen4 (tsplit.inc:418-428), so out_attn/out_gdn_f take rs_h16 comm_->sum (qwen35.hip:3118-3125,3160-3164); layer_moe fcol uses comm_->sum/rs_ksum (3572,3581,3090-3096) and q4_body_pf uses xch/sum (qwen4_hcpf.inc:89,94,99,118), so join is not called per layer. Nuance: layer_moe itself calls comm_->sum, not the rs_h16 helper; q4_moe_rs decode exchanges via in-kernel flags. Porting rs_pf alone would not change default xch/sum exchanges."
+ },
+ "R05#3": {
+  "ref": "R05#3",
+  "verdict": "confirmed",
+  "note": "ninfer-all executor.cpp:11676-11715 mtp_pass: kv_only=!drafting && !(cache && mtp_expert_layer()); when true only qsa_project/qsa_part run; qsa_output and mtp_leave (router/experts) skipped. executor.h:10-19,10541-10544 confirm prompt/decode catch-up. Device-expert residency returns before allocate_cache (5366-5368), so cache is null => KV-only; nuance: with host/disk expert cache serving MTP, catch-up runs attention+router but still no experts. Engine q4_host.inc:674-800: prefill pairs calls q4_mtp per chunk; q4_mtp:771 always runs layer_moe and :735 layer_attn for all n pairs; g9-server:1003,1013 calls cover every draft0 catch-up pair."
+ },
+ "R07#14": {
+  "ref": "R07#14",
+  "verdict": "confirmed",
+  "note": "Reran run/scratch/R07/spec_arith_r07.py; output matches .out. Section4(c): all d* draft steps -0.1ms gives p.60 141.6->142.9 (+1.26,+0.89%), p.75 168.0->171.2 (+3.16,+1.88%), p.85 202.8->207.3 (+4.53,+2.24%), p.95 278.1->287.6 (+9.57,+3.44%); single-step +1.26/+1.04/+1.11/+0.84 tok/s (+0.89/+0.62/+0.55/+0.30%). Section5 all-MTP score +0.36/+0.75/+0.89/+1.36%, single +0.36/+0.25/+0.22/+0.12%; 0.057ms all4 or0.038ms all11 reaches +0.5% (exact0.0567/0.0373). Confirmed-lookup 4(d) +1.07..1.61 tok/s (+0.41-0.70%). Commit49eea37 draft step1.18->0.98ms."
+ },
+ "R09#1": {
+  "ref": "R09#1",
+  "verdict": "confirmed",
+  "note": "qwen35.hip:3090-3096 rs_ksum,3101-3104 out_gdn,3159-3165 out_attn: nt=1 uses comm_->sum->k_ts_sum (tsplit.inc:17-45) after each of40 layers; hc_own only nt>=5. k_ts_sum exchanges n=E=2048 floats=8KiB each way through pinned dbuf/flags: write, threadfence_system,8 per-block flags, poll peer, read+add fp32. G9_TS_G=256 => nb=min(8,ceil(2048/256))=8. PROFILE.md width1 exchange 0.367ms card1/0.475ms card0 over40 calls=9.2-11.9us/call. pcie_r09.out nb=8 warm5.216us, first cold8.809us; pcie_r09b sum fp32 default7.222us."
+ },
+ "R09#13": {
+  "ref": "R09#13",
+  "verdict": "overstated",
+  "note": "Core ts_h/impl and prefill math verified: q4_mtp:752 calls ts_h(h,n*HW); ts_h (qwen35.hip:2359-2365) runs comm_->sum over n*HW floats (rank1 zero-filled, allreduce). 1024-token chunk:1024*8192*4=32MiB each way, 4 k_ts_suml<false> launches (TSL_FLOATS=8MiB),8192 pieces/flags; pcie_r09.out suml fp32 8MiB=1.512ms =>4x=6.048ms. Corrections: decode n is not 1..5: depth6 allows accepted a<=6 => n=a+1 up to7 normally; G9_LOOKUP_RUN accumulates S.pt and feed_pairs can pass up to NMAX=24 pairs (n*8192>=131072 floats, taking k_ts_suml not k_ts_sum). n=5=160KiB valid but not max. Also server/tool calls can use rank0-only/stale S.hb/hcat_/hpend_ on rank1, so ts_h broadcasts data, not only a rank0 pointer."
+ },
+ "R11#4": {
+  "ref": "R11#4",
+  "verdict": "confirmed",
+  "note": "q_base.kstats: k_gdn_pf_pre3<128,8> sgpr100/sspill227/code25,108B; k_qsa_topk_r<16> sgpr104/sspill57/code12,828B; rs::k_ffn sgpr100 sspill27..39; rs::k_ffm<...,1> sgpr100 sspill26..28. llvm-objdump counts: k_gdn_pf_pre3 378 v_readlane+227 v_writelane=605 (~13.3%; 4534 instruction lines,4536 counting header/ellipsis), max SGPR index95; k_qsa_topk_r<16> 148 v_readlane+57 v_writelane=205 (~8.45%; 2423 instruction lines,2425 counting header/ellipsis), plus36 v_readfirstlane. Claimed total lines differ by2 due counting convention; percentages/code sizes/spill counts stand."
+ },
+ "R12#13": {
+  "ref": "R12#13",
+  "verdict": "overstated",
+  "note": "Core no-op for engine allocations confirmed: HIP_HOST_COHERENT default0; CLR e03 hip_memory.cpp:400-412 sets CL_MEM_SVM_ATOMICS whenever flags==0, so hipHostMallocDefault is already atomics and unchanged; engine calls use flags0 except TsComm's Coherent|Portable|Mapped (also unaffected). Fresh out_coherent1 vs out_base_b: enq_args0 2.647 vs2.606us, launch_sync8.254 vs8.392us, copy1M157.868 vs159.463us, graph100 162.746 vs162.395us. But the clause 'only affects calls that pass Mapped/NumaUser/Ncoherent combinations' is inverted: Mapped/NumaUser already set atomics, NonCoherent clears them; HIP_HOST_COHERENT only changes nonzero flags lacking Coherent/Mapped/NumaUser/NonCoherent (e.g. Portable-only, WriteCombined)."
+ },
+ "R13#13": {
+  "ref": "R13#13",
+  "verdict": "confirmed",
+  "note": "docs/spec.md:88:15.98GiB/card, base14.2GiB/card at196K host KV, max +0.8GiB/card; results/host.json:14,27 vram_gib=15.984 leaves1.784GiB. grep forge/*.py finds only capacity/inventory reads (gpu.py:45-46,87-88 mem_info_vram_total; host.py:111-114 checks >15.5 and prints); no live VRAM usage, delta, or budget check in bench.py/release.py/campaign.py/engine.py. fit.cpp only checks requested context fits at startup, so a change adding up to ~1.7GiB that still starts the server passes all gates while violating the 0.8GiB limit."
+ },
+ "R02#14": {
+  "ref": "R02#14",
+  "verdict": "overstated",
+  "note": "Main paths match: gemm.hip:1369-1400 prefetch waits ev_mm_, take waits ev_dq_, schedule mismatch syncs sdq_ and dequantizes inline; q4_embed/q4_stage (qwen4_host.inc:311-338) copy nt*E*4=8MiB at1024 tokens via pinned staging and record pin_ev_; ple_gather sleeps100us until pla_ ready, converts IQ4_NL rows, q4_stage(1,n) syncs pin_ev_ then uploads8MiB; mdev uses k_moe_group on device (3446-3485). Wrong details: qsa_half is max(2048,align4(max(pc1024,NMAX24,BMAX8)+24))=2048, not max(2048,(1024+NMAX+lag)/4*4); kvh_flush is called unconditionally in q4_decode/forward_n, only its D2H while loop is gated by n_past_-hc_>=qsa_H_+QSA_LAG=2072. No flush by token2048 holds."
+ },
+ "R14#5": {
+  "ref": "R14#5",
+  "verdict": "confirmed",
+  "note": "Fork is device-only for experts: no host expert arena or disk tail; all 40 trunk layers' expert rows split half per card (fit.cpp:114-124; docs/decisions.md:14-16 D-02); vbench log weights574 matrices+336 arrays=12.90GB device (server external MTP head:12.31+0.47). HELIOS arch-spec:189,281-283 and errata RT-22:235-245 admit device-only S_host=0,S_gpu=E only as Phase-2 196K full-fit operator variant, not primary claim, refused before P0-05/P0-11; host-arena/disk-tail/parking numbers do not apply. HELIOS:339 also makes no zero-idle-VRAM claim; fork spec uses 14.2/15.984GiB => ~1.78GiB headroom."
+ },
+ "R01#5": {
+  "ref": "R01#5",
+  "verdict": "overstated",
+  "note": "Most arithmetic/launches verified: qkvz merged N6144,K2048 Q8_0=13.369MB; ssm_out N2048,K2048=4.456MB; S 16x128x128x4=1.048MB read+write=2.097MB; ~18.0MB/card/layer x30=~539MB +60MB state; 4 launches/layer; k_gdn_head<<<16,512>>> 16/64 CUs. But wa/wb in UD-Q4_K_XL are ssm_beta_alpha Q8_0, not BF16: pick_layout uploads raw Q8_0 rows (N<=64), kernel selects k_gdn_head<128,0,true> (BF=0); 32 Q8_0 rows x2176B=69,632B=0.070MB, not0.130MB. conv1d (F32, cut half) adds65,536B, so wa/wb+conv=~0.135MB; type/byte split wrong though rounded per-layer total remains ~18MB."
+ },
+ "R03#4": {
+  "ref": "R03#4",
+  "verdict": "confirmed",
+  "note": "a1c5286 adds TsWorker(dev,bal)/relax() with 16 __builtin_ia32_pause() if bal_ else yield, used in wait/loop (upstream-pin tsplit.inc:130-176); no v_dot4. b3aadab makes bal require G9_RS_BAL env nonzero (upstream qwen35.hip:2682), while upstream docs/env.md:187 still says default1; commit reports two-text --switch flat at MTP0/4. Fork tsplit.inc:377,390 use std::this_thread::yield(); DEC-01 in workflow/backlog.json. Cited fork range362-380 omits loop's yield at390."
+ },
+ "R05#9": {
+  "ref": "R05#9",
+  "verdict": "confirmed",
+  "note": "ninfer-all lookup_draft.h: LookupIndex+cursor re-acquire within hot window4/64 after edits; verification.h:24-50 CopyWindow kFirst7, next=max(next,min(2*proposed+1,31)) after full-kept round (7->15->31); qwen4_exp_core.cpp:4204-4236 looked_up rows use found size and skip MTP drafter; 4303-4331 pack rows at own widths in one verification; docs/ngram.md:42-63 separate copy graph family. Engine spec_ctl.h:169-322 LookupTrail anchor/subst/tie/strip with 4-token Index; env.md:152 G9_LOOKUP_RUN edit247->276; g9-server:1001-1010 MTP draft0 agreement outside run; :947,185-186 width>7 gated match>=24/G9_LOOKUP_WIDE_LEN. 'Stronger' is qualitative."
+ },
+ "R07#6": {
+  "ref": "R07#6",
+  "verdict": "confirmed",
+  "note": "Recomputed run/scratch/R07/spec_arith_r07.py matches .out. Stop rule: include draft k as last iff pj>rate*(T(k+2)-T(k+1)); continue iff pj*p_next>rate*(t_draft+T(k+3)-T(k+2)). At optimum pdrop*=rate*deltaT=0.280/0.174/0.259/0.375 for p=.60/.75/.85/.95; single constant pmin reproduces d* iff p^d*<pmin<=p^(d*-1): (.600,1],(.422,.562],(.522,.614],(.569,.599]. Column-aware pmin varies because delta-T for next column jumps from1.98ms at k=1 to1.02-1.35ms later. DraftStop::see spec_ctl.h:118-123; call sites g9-gen.cpp:492-502, g9-server.cpp:972-981. Evidence's table pdrop range .276-.396 misquotes actual .204-.396; claim itself correct."
+ },
+ "R08#13": {
+  "ref": "R08#13",
+  "verdict": "overstated",
+  "note": "Recipe/source facts verified: local BF16 shards sum112.811GB (REVISION3260a77d), 912 tensors (shard1 446), all names match UD-Q4_K_XL, router/norms F32; imatrix_unsloth.gguf_file=389,173,984B in HF tree JSON. llama-quantize supports --imatrix/--tensor-type-file/--keep-split; regex_search lowercased first-match (quantize.cpp:396-445; llama-quant.cpp:190-218,805-819); COPY sets only_copy making tensor_allows_quantization false (:289). Engine requires F32 router (qwen35.hip:3366-3368). But 'same dims' overstated: 41 ffn_gate_inp_shexp tensors are [2048,1] in BF16 vs [2048] in UD (same element count/F32); recipe unaffected."
+ },
+ "R09#12": {
+  "ref": "R09#12",
+  "verdict": "confirmed",
+  "note": "qwen35.hip:2747-2755 hop uses single pinned xfer_: D2H on far stream, record ev_far_, swap_side, WaitEvent ev_far_, H2D on home stream, record ev_home_; WaitEvent ev_home_ serializes hops, one in flight. Qwen4 q4_body split_ calls hop(hres_,nt*HW*4) (qwen4_host.inc:573); q4_batch:97 B*HW*4. Decode32KiB each way; x8 7.08D2H/13.51H2D=4.63+2.43=7.06us vs swapped2.32+4.75=7.07us; chunk32MiB=4.74+2.48=7.22ms vs2.37+4.86=7.23ms. Swap delta is 0.21% with rig-facts rates (0.95% with fresh pcie_bench rates), slightly above stated <0.2%; bandwidth-only floor excludes copy/event latency. Layer split is not launched config."
+ },
+ "R12#9": {
+  "ref": "R12#9",
+  "verdict": "confirmed",
+  "note": "No gain supported: ROC_AQL_QUEUE_SIZE default16384 packets (e03 flags.hpp:224, used rocvirtual.cpp:1474; 7.14 rocvirtual:2054), 256/1024 give launch_sync8.278/8.288 vs8.788us base_a, graph100 162.203/161.281 vs162.954us, copy1M158.0/158.0 vs159.6us; caveat graph_enqueue_us rises149/138us vs8.9us, so lowering hurts enqueue. GPU_NUM_COMPUTE_RINGS(2)/GPU_CP_DMA_COPY_SIZE(1KiB) only read in PAL palsettings.cpp; ring1/cpucopy arms match noise. DEBUG_HIP_DYNAMIC_QUEUES absent from local6.3.3/e03 flags, present/settable in7.14 default1 consumed by ROC settings; dynq0/2 timings match base (8.33 vs8.39 etc). Source labelled6.3.4 is branch6.3.3; measured stack7.14."
+ },
+ "R13#6": {
+  "ref": "R13#6",
+  "verdict": "confirmed",
+  "note": "forge/bench.py:254-262 parses only Mean KLD/Same top/PPL and never checks r.ok/r.rc when regexes match (so g9-kld exit2 with KLD GATE FAIL passes); judge_kld:274-283 non-exact uses only mean step/total and baseline top1 drop, ignoring PPL, median/p99/max RMS dp printed by g9-kld.cpp:132-138. 1% of3060 positions=30.6 at +0.30 KLD adds +0.003 mean (step limit0.003, total0.006 config.py:29) while raising p99/max; PPL unchecked. Current12-chunk baseline is decode0.027525/prefill0.030889 (top1 91.5%) not docs' old0.018-0.026, but both fail0.01."
+ },
+ "R10#11": {
+  "ref": "R10#11",
+  "verdict": "confirmed",
+  "note": "rad_MEASUREMENTS.md:163-256 on MI25 M512,N96,K5120: f32 tiled1.97ms/0.26TF/s/rel_l2 2.40e-4; packed fp16 chunked3.77ms/0.13TF/s/2.15e-3 (~9x less accurate), slower. gfx900_2026.html same author reports fp32 sgemm8.22/7.26/5.25TF/s on Vega Frontier/WX9100/Vega56. mi-scream docs/QWEN4-35B.md:10-12 says q4e not ported to gfx900; q4e_pf.cuh:5 says HFMA2 on sm_60. Negative search-absence claim cannot be independently reproduced, but all specific cited measurements/status verified."
+ },
+ "R03#5": {
+  "ref": "R03#5",
+  "verdict": "wrong",
+  "note": "Kernel/commit facts verified (ac293c6 default-on at upstream qwen4_qsa.inc:694; k_qs_e2/k_qs_v2 use __half22float2+scalar f32 mul-add, no dot4/sdot/fdot; qsa_read_group=64 with kvh). Applicability is wrong: results/baseline.json prompt_n are pp512=635, pp2048=2167, pp8192=10300, not .5K/1.9K/7.5K. pp2048=2167>2051, so its last equal prefill chunk (pbase1445,nt722) enters q4_attn and groups of64 run k_qs_e2/k_qs_v2; pp2048 (weight0.20) is affected too, not only pp8192. Also git diff hg9/trunk..seed/pf-att has5 files (also AGENTS.md/hg9/config.json deletions); 3-file diff is only vs merge-base bf79ba3, and seed adds extra G9_PF_MMQ docs row."
+ },
+ "R05#11": {
+  "ref": "R05#11",
+  "verdict": "confirmed",
+  "note": "ninfer draft_mentions.h kRows512; .cpp mention/publish/write queues each unlisted token's full output-head row in BF16; docs/qwen4-drafting.md:27-31 describes last512 unlisted tokens (implementation actually keeps last512 distinct unlisted tokens; repeats do not refresh). Engine MTP head metadata ruby.mtp.draft_vocab=65536; mtp_head.cpp:105/g9-server:2537-2539 set draft_vocab; draft_head qwen35.hip:4162-4173 and rs_lm:4330-4340 truncate rows to65536 (128-row runs on split), so ids>=65536 can never be drafts. 512*2048*2=2,097,152B=2.0MiB."
+ },
+ "R08#5": {
+  "ref": "R08#5",
+  "verdict": "confirmed",
+  "note": "UD-Q4_K_XL attention q/k/v/output over10 layers Q8_0=289,669,120B; Q6_K=223,641,600B, saving66,027,520B (0.06603GB), 0.0829ms at796.3GB/s aggregate. qwen35.hip:2941-2960 attn_mv9 requires q/k/v mv9_ok_q8 and indexer A/B BF16, fuses5 matrices in1 launch; commit5a5d470 measured attention layer5 matrices64->42us at1 col. On dense short vbench nf=1, unfused fallback mvm q/k/v(3 launches)+k_proj(1)=4 vs1 =>3 extra launches/layer x10 layers x~3us=~0.09ms, cancelling0.083ms byte saving. Unsloth headers: UD-IQ4_XS Q8_0 289.7MB, UD-IQ3_S Q6_K223.6MB (KLD.0664)."
+ },
+ "R12#19": {
+  "ref": "R12#19",
+  "verdict": "confirmed",
+  "note": "Both cards NUMA0 (host.json); forge/gpu.py:118-134 sets bench_cpus=cpulist(node0)=0-11,24-35 (config default auto; baseline/trace line1 taskset -c0-11,24-35). Row split fans rank1 to TsWorker loop (tsplit.inc:362-410:2ms yield spin then cv wait), rank0 main thread, no explicit pinning. eng_base widths1/5/12=8.97/15.17/23.51ms; phys0-11 8.97/15.13/23.49; two cores0,1 8.95/15.16/23.53; SMT0,24 8.88/15.12/23.41 (-1.0% width1); node1 8.97/15.11/23.54. All within1%. Server host PLE/KV still node0 rule54.5 vs17.4GB/s."
+ },
+ "R01#15": {
+  "ref": "R01#15",
+  "verdict": "confirmed",
+  "note": "Verified arithmetic/source: gaps312.5x1.50us=0.47ms plain,391x1.50=0.59ms width5 (10/11 outside launches~0.02ms). k_ffm nt1: NC=NS+8=9; router257 rows/8=33 blocks; gate/up36 items on blocks0..35; down9 chunksx32 row groups=288 of512 waves (56%). Per-layer/card weights: 8x(589,824 gate/up+360,448 down)+1,671,168 shared (Sg/Su/Sd half557,056 each read)+1,052,672 BF16 router=~10.326MB; x40=413.0MB; /398GB/s=1.04ms, /0.56=1.86ms vs reported2.47ms. k_hcw/k_q4_hcf up2.228MB on32 blocks x80 mixers=178.3MB =>0.45ms full/0.90ms half. k_gdn_head16/64 CUs. Grids: combine32x1024, combine_b160x1024, idx_raw1x128, q4g_copy8 blocks, hc_post8, ple_gate4, lm9_y4, k_ts_sum8 (6 spin/no data). Flags1600 plain(40x8+40x32),161 exchanges width5."
+ },
+ "R08#4": {
+  "ref": "R08#4",
+  "verdict": "confirmed",
+  "note": "UD-Q4_K_XL 30 ssm_out [4096,2048] Q8_0=267,386,880B=0.26739GB. Q6_K=206,438,400B saving60,948,480B (0.06095GB,0.0765ms at796.3GB/s,1.86% of3.2803GB token); Q5_K=173,015,040B saving94,371,840B (0.09437GB,0.1185ms,2.88%); Q4_K=141,557,760B saving125,829,120B (0.158ms); IQ4_XS=133,693,440B saving133,693,440B (0.1679ms). Source rs_slice/ts_slice cuts ssm_out {0,kd} under G9_RS_KO default on. Unsloth headers checked: UD-IQ4_XS ssm_out Q8_0 267.39MB, UD-IQ3_S Q5_K173.02MB, UD-Q5_K_M Q8_0; Q6_K lies strictly between."
+ },
+ "R02#10": {
+  "ref": "R02#10",
+  "verdict": "overstated",
+  "note": "Derived ranking direction plausible but several numbers/statements are wrong or stale: listed dense-like components sum1030.8+284.5+350.6+128.8+43+85.9/171.8=1923.7/2009.7GFLOP/card/chunk excluding router (1966.7/2052.7 with router), not1960-2000; 32 pk_mad vs~40 other=44.4% math, not42%, and6.7/16.41=40.8% equivalent; R10 later measured rocBLAS f16 17.66TF/s and k_gemm_hk6.49TF/s on this rig, and baseline now has pp2048~1404tok/s, so 'unmeasured/nothing measured yet' is stale. Expert padding1143.5GFLOP/6.7~171ms, x8 51-60ms/up-to180ms, and33% published ratio arithmetic hold directionally."
+ },
+ "R06#6": {
+  "ref": "R06#6",
+  "verdict": "confirmed",
+  "note": "MI-Scream gfx900-profiling.md:260: k_router_route120.6ms,3462 calls =>34.84us/dispatch. moe.cuh:345-560: RR_THREADS=256, fuses router logits, top-8, Job building, shared-expert q8s blocks (static_assert RR_THREADS==Q8S_THREADS), 32-lane warp reductions (lane=e&31). Fork commit282e856 k_q4_router36.5->18.3us/call, end-to-end A/B explicitly labelled MI50 (not MI25); row split fuses router+route inside k_ffn/k_ffm with 64 blocks (RS_G=64) and BF16 router copy via k_bf16_pack (G9_RS_BF16 default1). No MI25 comparison shows MI-Scream router faster."
+ },
+ "R04#16": {
+  "ref": "R04#16",
+  "verdict": "confirmed",
+  "note": "confirmed in host.json and the 09:04Z scout command output. host.json:10-33 has bdf 06:00.0 width 8, 09:00.0 width 16, vram 15.984 GiB (sysfs 17163091968 B = 15.984375 GiB), vbios 113-D0513300-C104, cap 150 W max 260 W; uname 7.0.0-48; runtime native rocm /home/user/therock-gfx900/...; models.json sha256/sizes match. 09:04Z event output: compaction_proactiveness 20 and pp_dpm_mclk '3: 945Mhz *' on both cards; current idle read shows 0: 167Mhz *, so state 3 is the 09:04 snapshot. host.json is regenerated 23:38Z but same facts."
+ },
+ "R14#0": {
+  "ref": "R14#0",
+  "verdict": "confirmed",
+  "note": "confirmed. architecture-spec.md:7-8 says the document is not a measurement report and not an SLO, and measured host facts/gates win; adjudication.md:11,23 says no simulated tok/s is an SLO and every B number is a scenario projection; decisions.md:5-12 D-01 adopts the fork, keeps measurements, safety rules and gates 'where they apply', and rejects the 82/112 tok/s projection as a target (20-32 week plan line 10). baseline-0-vbench.log:4,14: 12.90 GB and 8.99 ms width 1 -> 111.2 tok/s. 'clean-room LOC' appears at architecture-spec.md:965,1129, not the cited lines."
+ },
+ "R02#1": {
+  "ref": "R02#1",
+  "verdict": "confirmed",
+  "note": "confirmed. gemm.hip:1418-1431 gemm_i8_default false on gfx900, int8_path false at 1453; fp16 dequant+rocBLAS path at 1483-1523 (K<=4096); K>4096 branch 1503-1515 splits nc=8 kc=1024, k_gemm_hk (N=260/256 even <=1024) then k_h2f_sum/k_h2h_sum (1515/531/1574). mmqk_pk.inc:226-235 accepts only Q4_K/Q5_K full blocks and Q6_K tail (nsb_full=0,rem=1), launches k_mmqk_lp<Q4_K/Q5_K,16,4> and k_mmqk_lp6<16,4> at 245-247; Q8_0 rejected, mv_mmq_cols (mv.hip:829-844) returns 16 and uses k_mmq emulated g9_sdot4 (mv_mmq.inc:72-89). Minor: output_hc_down also K=8192 N=256; attention PV K>4096 calls rocBLAS directly."
+ },
+ "R04#9": {
+  "ref": "R04#9",
+  "verdict": "confirmed",
+  "note": "confirmed. Comments 20520043 (nateriveramusic 2026-12-18T15:41:17Z) and 20532224 (brabsmit 2026-12-19T01:48:34Z) are the only two after pin bf79ba3 (2026-12-18T12:39:44Z). All quoted numbers match: WX 9100, ROCm 6.3.4, ctx 131072, 170 W, depth 2, 91.6/88.6/88.3; 201.0/184.0/173.3; llama.cpp ~31, mi-scream 108.3; two independent instances 90.2/87.0/86.8 and 92.8/89.3/89.0; brabsmit 945 MHz/1000 mV quote. Issues #3/#4 (2026-12-19T01:48:23/25Z) and PRs #5/#6 cite the comments; 2026-12-17 brabsmit comments give the 4 Hz hwmon patches and junction figures."
+ },
+ "R07#0": {
+  "ref": "R07#0",
+  "verdict": "overstated",
+  "note": "overstated: T table (8.94,10.32,12.30,14.37,18.20,22.28,27.67,32.3,38.1), t_draft 0.98, NMAX 24, and T(4)=13.34 (linear interpolation of 12.30/14.37, spec_arith_r07.out:12, spec_arith_r07.py:21-37) are confirmed. But T(4) is used at the 75% fixed-depth optimum (d=3, cols 4) and the 60% lookup optimum (w=3, cols 4), not the 85% optimum; 85% uses d=4 (cols 5, measured T(5)=14.37) and lookup w=8 (cols 9). Also 250 W is the upstream digest's other-machine (x16) report, not this rig's 150 W cap; the commit messages do not state 250 W."
+ },
+ "R09#0": {
+  "ref": "R09#0",
+  "verdict": "confirmed",
+  "note": "confirmed. GGUF metadata (read directly): embedding_length 2048, block_count 41, nextn_predict_layers 1, head_count 16/2, key_length 256, hyper_connection.count 4, ssm.inner_size 4096, state 128, ple.layers [1], expert_ff 512, used 8, output.weight [2048,248320] Q6_K. 30 GDN + 10 attention (indexer tensors at blk.3,7,...,39); hc=4 -> HW=8192 floats=32 KiB. rs_config (tsplit.inc:463-469) halves 16/2/16/32/4096 -> 8/1/8/16/2048; G9_RS_KO/FFN_COL defaults on (tsplit.inc:415-428); full shapes give per-card K=2048, N=256, K=256, V/2=124160. hg9/config.json has G9_RSPLIT=1,0 G9_KV_HOST=1 --mtp auto; campaign.json CFG-01 accepted +1.084%."
+ },
+ "R11#11": {
+  "ref": "R11#11",
+  "verdict": "overstated",
+  "note": "overstated. run/scratch/R11/co/exp: q_base/q_preload0/q_preraoff are all 3,869,872 B with identical .text and 0/266 changed kernels, but NOT byte-identical (cmp finds 5721/276 differing bytes in dynsym/hash/strtab etc.); mv pairs 83 kernels 0 changed but .co differ 1423-1520 B. q_o2 changes 122/266 kernels but exact code sum delta is -5,412 B (not ~2 KB); -216/+72 are top-60 displayed rows, actual -244..+80 B; one rs::k_ffm SGPR spill 28->29 and 18 VGPR counts change. Clang 23 is evidenced. G9_MV9_WPE absent and mv_gfx900.hip:226 hardcodes, but mv_wpe2 first attempt was overwritten (current stats say 25 changed)."
+ },
+ "R12#7": {
+  "ref": "R12#7",
+  "verdict": "confirmed",
+  "note": "confirmed. CLR commit e03e4f3: hip_context.cpp:47 kDirectDispatch=IS_LINUX, :49 override, :62 SetActiveWait(true); flags.hpp:184 default false; rocm714/flags.hpp:172 default IS_LINUX. log_rt4_dd0.txt:18 logs HIP 7.14.60850 'Direct Dispatch: 1' while AMD_DIRECT_DISPATCH=0 (run_final.sh:8). Medians of 24 base vs 4 dd0 runs: enq0 1.624 vs 1.613us, lsync 11.421 vs 11.386us, g22 80.319 vs 80.328us, same within noise. Caveat: the cited r4_base_1_dd0 vs r4_dd0_1 pair is NOT within noise (enq0 1.282 vs 1.626) and out_dd1.txt does not exist; medians support the claim."
+ },
+ "R13#8": {
+  "ref": "R13#8",
+  "verdict": "overstated",
+  "note": "overstated. CPU-only g9-api-test (forge/bench.py:230-233 gpu=False; g9-api-test.cpp:1-8) and default bench chat non-stream temperature=0 thinking off (bench.py:111-113) are correct; soak is sequential single-slot with only len(text)>=20 (release.py:87-102); no --slots in server_cmd (bench.py:60-69), g9-server default 1 (g9-server.cpp:2452). But 'every forge chat ... temperature=0' is false: release.py:94 sends sampled soak chats at temperature=0.7, top_p=0.9, so sampled generation is exercised (only length-checked). g9-api-test also tests tools/grammar conversion helpers. SSE, /v1/messages, Ollama routes, live tools/grammar, penalties and multi-slot remain untested."
+ },
+ "R14#12": {
+  "ref": "R14#12",
+  "verdict": "confirmed",
+  "note": "confirmed. architecture-spec.md:101 CE-10 'no rocBLAS/Tensile', :669 'No rocBLAS/Tensile hot path', :8-9 authority; gemm.hip:1415-1431 returns false on gfx900, :1453 int8_path, :1483-1523 rocblas fp16, :1500-1572/1745-1751 rocblas_gemm_ex, :1671 rocblas_sgemm; CMakeLists.txt:87-89 requires/links rocBLAS; docs/env.md:94 says default 'on' (false on gfx900); prefill 40% (spec.md:49-55); PF-04 backlog:547. Caveats: commit 0ba9018 is an ancestor, not HEAD; cited line numbers match HEAD e02a9b2; spec forbids rocBLAS/Tensile hot path and PyTorch/Tensile wheels, not literally rocBLAS wheels; Tensile backing is inferred from installed rocBLAS .dat."
+ },
+ "R06#8": {
+  "ref": "R06#8",
+  "verdict": "overstated",
+  "note": "overstated. GUIDE.md:49-52 and README-gfx900.md:36-37 say kernel cmdline 'matters' (RAM->card 1.25->3.4 GB/s), not 'requires'; cmdline has none of the three, IOMMU groups are DMA-FQ, pcie_aspm default. rig-facts.md:10-11 is H2D/D2H 6.90/7.08 (GPU0) and 13.51/14.13 (GPU1), so claim mislabels 7.08/14.13 as H2D; both H2D values exceed 3.4. build.sh:19 sets -DFNX_HOSTRING=1 (cited :11 is STRATA), and model.cpp:166-172 skips the identity-IOMMU/BAR1 check under FNX_HOSTRING, so the gfx900 build does not rely on identity IOMMU. Fork row split pinned host/no peer writes confirmed; directive.md:39 at most 2 reboots only when cards stop answering."
+ },
+ "R12#14": {
+  "ref": "R12#14",
+  "verdict": "overstated",
+  "note": "overstated. ROCR source confirms HSA_ENABLE_SDMA defaults on for gfx900 (amd_gpu_agent.cpp:812-820; blit fallback 855-860). After-spin deltas match (out3_base 14.339/156.217us vs out3_sdmaoff 19.041/205.931us) and kernel-adjacent tiny D2H is ~equal. But the 16 MiB H2D is 5.695 GB/s not 5.0 (5.0 is the 1 MiB 5.014); 4 KiB d2d base is 12.007us in out_base_b (11.90 in out_base_a); 158.1us is the median of three out2i_base runs, not out_base_b's 159.46us; 1 MiB/158.09us=6.63 GB/s not 6.60. No gain/default SDMA conclusion stands."
+ },
+ "R01#17": {
+  "ref": "R01#17",
+  "verdict": "overstated",
+  "note": "overstated. (a) G9_RS_FFM=1 uses k_ffm<Q4_K,Q5_K,1> at nt=1 (qwen4_rsplit.inc:1242-1262), Q8_0 MTP head has kern2=null so uses k_ffn<Q8_0,Q8_0>; (b) gqa=8 -> k_attn_split<8>/split_b<8>, not split2<6>; (c) 80 k_hcw<1> + 1 k_q4_hcf<3> verified. (d) WRONG: each attention layer has an extra k_quantize_q8_1 before out_attn's mv (qwen35.hip:3014-3015,3152,3159; mv9_q8_on(Wo,1) false), so plain pass is ~332.5 kernels, not 322.5 (graph 321.5, outside 11 incl. k_hc_post at qwen4_host.inc:601 before q4g_run); DEC-07 bound ~0.50 ms not ~0.47; commit(1) after forward_n adds k_gdn_commit+k_ple_hist. (e) qsa_on_=n_ctx>2051, idx_on_ forced true, host KV off when n_ctx<=2051 (at 196608 enabled; kvh_id short-circuits early)."
+ },
+ "R04#2": {
+  "ref": "R04#2",
+  "verdict": "overstated",
+  "note": "overstated. forge/campaign.py:606-633 does run bench.ab in gate(); config.env:30 ACCEPT_GAIN=0.005, :31 ACCEPT_REGRESS=0.010; docs/spec.md:67 +0.5%/SE/>1% rule, all confirmed. But 'every ticket kind goes through A/B' is false: workflow/schemas/ticket.json has kind 'measure', and campaign.py:509,532-538 closes measure tickets done/failed without gating; code/config/host still can be returned before A/B (541-544,584-586). PR #5 body quote is verbatim; 'leaves decode and prefill unchanged at ctx 196608' is inferred from the fit-only diff (a304072 changes fit.cpp/g9-server/docs; baseline fit 196608 already fit 247808), not measured."
+ },
+ "R05#6": {
+  "ref": "R05#6",
+  "verdict": "overstated",
+  "note": "overstated. ninfer-all speculative_accept_coupled_drafts (speculative_round.cu:74-127; kernel speculative_round.cuh:410-570) does greedy/sampled acceptance, licensed run and counts in one kernel (or partial+finalize for wide vocab), and qwen4_exp_core.cpp:4462-4464 copies run_words D2H once; engine settle() g9-server.cpp:1092-1126 compares topk_rows on host (greedy) or host-samples (sampled), commit_col 1132. But in the greedy no-penalty path the target tokens come from a separate ops::argmax launch at qwen4_exp_core.cpp:4442-4443, not from the acceptance kernel. Docs citation is wrong: docs/qwen4-drafting.md:94-100 is a parallel-chat table; the coupled-draw text is docs/drafting.md:94-100."
+ },
+ "R08#2": {
+  "ref": "R08#2",
+  "verdict": "confirmed",
+  "note": "confirmed. tsplit.inc:436-454 rs_slice: hc_* (incl. output_hc), ffn_gate_inp, ple_* and indexer.* fall through mirrored; attn_q/k/v, attn_output/ssm_out (G9_RS_KO), experts, shared expert and output.weight are cut; non-blk returns {}. Mixer bytes: 40 layers x 4 matrices 359.301 MB + output_hc_down/up 4.456 MB = 363.757 MB = 0.36376 GB -> 0.914 ms at 398.15 GB/s. Router BF16 copy 40 x 1 MiB = 41.94 MB (copy also 257 rows ~42.1 MB) -> ~0.105/0.106 ms; PLE 41.943 MB -> 0.105 ms; indexer 26.214 MB -> 0.066 ms. Minor rounding: 41.94/398.15=0.1053 ms, so 0.106 is only with the 257th row."
+ },
+ "R09#4": {
+  "ref": "R09#4",
+  "verdict": "confirmed",
+  "note": "confirmed. q4_body_pf (qwen4_hcpf.inc:69-119) does 2 mixer xch (2 MiB fp16 each way, 1024 pieces of 1024 floats from 4 MiB fp32) + 2 block sums (sum half, same 2 MiB each way) per layer; tsplit.inc:83-85 TSL_PC=1024, TSL_FLOATS=2^21. Per layer 8 MiB each way, 4 launches, 4096 one-flag pieces; per 40-layer chunk 320 MiB each way, 160 launches, 163840 flags. pcie_r09.out: 2 MiB each way 0.387 ms = 5.42 GB/s -> 61.9 ms/chunk. pp2048_parts.log: card1 exchange 65.325 ms (161) = 81 mixer xch (80+output_hc) + 80 block sums. Good."
+ },
+ "R10#3": {
+  "ref": "R10#3",
+  "verdict": "confirmed",
+  "note": "confirmed. r10_tensile_meta.txt: HH 102 solutions, globalSplitU {1:102}; HH_HPA 125 {1:125}; HS_HPA 121 GSU {1:100,2:5,3:5,5:7,7:4}; HH a/b/c/d Half Half Half Half HPA False, HS_HPA Half Half Float Float HPA True. Attention GEMMs use f16 in/f32 out (gemm.hip:1745-1754), i.e. HS_HPA. k_gemm_hk exists for K>4096 (gemm.hip:1503-1515) and the HH family has no GSU>1, so the split-K reasoning matches. Note rocBLAS .dat files are in the installed TheRock gfx900 rocblas library."
+ },
+ "R11#9": {
+  "ref": "R11#9",
+  "verdict": "confirmed",
+  "note": "confirmed. Raw logs: 1219-093139 log:15-18 base 15.02/15.99/18.98/23.29, :32-35 variant 15.02/15.93/19.35/23.40 ms (median 8), :49 'check width 5: 0 of 66 columns differ -> PASS'; 1219-094232 log:15-20 base 8.97/10.80/12.44/14.36/14.58/18.53, :34-39 variant 9.09/10.77/12.43/14.71/14.61/18.95 (median 6). Percentages 1.95/2.44/2.27%, width 5 base=var=15.02. Note the flag was applied to qwen35.hip TU (qwen35_unroll200.o), not every TU, which is the expected scope for the translation unit tested."
+ },
+ "R12#15": {
+  "ref": "R12#15",
+  "verdict": "confirmed",
+  "note": "confirmed. Source clr-e03e4f3: flags.hpp:189-190 default 16 KiB, rocsettings.cpp:66 threshold=flag*KiB, rocblit.cpp:1670,1807,2218, device.cpp:1111-1113 only resets non-HIP default; device.h:18 setenv(...,'64',0) before HIP init and user value wins (flags.cpp:143-149/167); commit 1749b3b exists. Standalone 4/16 KiB (8.19/9.80 vs 14.69/17.20us), in-stream 8/24/32/64 KiB (4.88/7.24/8.93/15.24 vs 7.40/8.71/9.33/14.34us) and tiny D2H (2.5-3.0 vs 4.45-4.95 for 32B-4KiB) match logs; engine vbench values match within max 0.47% (19.27 vs 19.18), not +/-0.3% exactly. Main result holds."
+ },
+ "R14#6": {
+  "ref": "R14#6",
+  "verdict": "confirmed",
+  "note": "confirmed. env.md:52 G9_KV=f16; kv_rb_=512 B (f16) vs 272 B (q8_0) at qwen35.hip:2525-2527; 10 QSA layers x 2(K,V) x 2 kv heads x 512 B = 20,480 B/token; HELIOS int8 10,560 B/token (architecture-spec.md:272,822; RT-09 errata:75-77) -> 1.94x; q8_0 10,880 B/token -> 1.03x. Exact VRAM 17,163,091,968 B = 15.984375 GiB matches CE-06; q8_0 disables the f16 GEMM prefill attention at qwen35.hip:3266. Nuances: q8_0 row reduction 512->272 is 53.1% (not exactly half), indexer keys are separate, CE-06 is a VRAM erratum not itself the KV gate."
+ },
+ "R06#5": {
+  "ref": "R06#5",
+  "verdict": "confirmed",
+  "note": "confirmed. gdn_core.cuh:17 GDN_Q=4, HS=128 -> GDN_QC=32, GDN_THREADS=128 (model.hpp:52); 4 blocks per head (512 threads total), atomicAdd at :197, last block does gated RMS norm from global scratch (:193-218); profiling 90.1 ms/2484 calls = 36.27 us. Fork k_gdn_head is one 512-thread block per v head (qwen35.hip:246-256,411-419); commit 5c1b0aa says identical output but ~1.3% slower (UD 38.6->38.1, Huihui 35.3->34.8); d6d69f0 prefetch 20.9->19.7 us/call."
+ },
+ "R14#13": {
+  "ref": "R14#13",
+  "verdict": "confirmed",
+  "note": "confirmed with caveats. Qwen4 MTP width 6 (mtp_head.cpp:88-96 raises head-file depth 3->6 when gap>0 and G9_MTP_JOINT/G9_MV_NC6), NMAX=24/BMAX=8/VMAX=6 (qwen35.h:83,110,112; qwen4_batch.inc:121-136 S*C<=VMAX) bound a pass to <=24 cols; --slots parser unbounded (g9-server.cpp:2497; only Inkling caps 8 at 2524) and no auto-plain above 8 (next_round 1351-1374); no DFlash2 admission check; LookupCtl MIN=6 (spec_ctl.h:170), anchor=2 (213-215,289), G9_VERIFY_N=24 (env.md:183) allows 23 drafts vs HELIOS <=15 multi, copy-proposal min 12; release disables SpecCtl via mtp_settings (mtp_head.cpp:104-105 s.spec=false) and DraftStop uses logistic thresholds (spec_ctl.h:110-124). Fork MTP KV is split across cards: 1024 B/position/card = 2048 B total (HELIOS charges 2048 on one MTP stage)."
+ },
+ "R01#7": {
+  "ref": "R01#7",
+  "verdict": "overstated",
+  "note": "overstated. Shapes/bytes confirmed: attn_q 17,825,792/2=8,912,896 B, k/v 557,056 B each, indexer.k_proj 524,288 B, total 10.55 MB; row groups 64+4+4+2=74, parts=2 -> k_mv9<1,2><<<(74,2),256>>>; yf pre-tag skips k_mv9_y; k_idx_raw<<<1,128>>> plus k_idx_pool every 4th; k_attn_prep grid (9,1), 256; k_attn_split<8><<<(1,16),256>>>; combine<1,16><<<(8,4),1024>>>; out_attn 4.46 MB; KV 1024 B/key; partials 132 KB. Corrections: attention layer is 11 launches, not 10, because out_attn also launches k_quantize_q8_1 before mv_q8 (qwen35.hip:3014-3015,3152,3159; mv9_q8_on(Wo,1) false); grid (1,16) only for graph bucket nch=16 (end<=512), grows to 32/48/64/80; q_proj not launched only while pbase+nt<=2051."
+ },
+ "R03#8": {
+  "ref": "R03#8",
+  "verdict": "confirmed",
+  "note": "confirmed with one citation fix. Upstream 331ddb9 rs_out.inc:1-17 describes one launch per card joining inputs and exchanging output halves; :42-43 uses __builtin_amdgcn_sdot4 directly (would need g9_sdot4 on gfx900); upstream-pin rs_out.inc:163 requires G9_RS_OUT set; a63a659 made it default off. Fork's G9_RS_KO is default-on for Qwen4 MoE, cuts ssm_out/attn_output by columns and sums partials (qwen35.hip:3101-3104,3118-3122, rs_ksum 3090), env.md:203 documents +5-6% and 180 MB/card less. Caveat: e72765e is the G9_RS_GDN round-2 verdict, not G9_RS_OUT; it does not support the rs_out text-diff claim."
+ },
+ "R05#12": {
+  "ref": "R05#12",
+  "verdict": "confirmed",
+  "note": "confirmed. ninfer-all docs/qwen4-drafting.md:23-26 lists --adaptive-mtp, several requests, host/disk experts, several devices, streamed MTP KV and wider lookup rounds as separate steps. docs/server-drafting.md:13-27 prices verification width from measured round times at each width/batch; :109-124 describes a per-batch-count gate switching rounds/plain by measured tokens/time; mtp_adaptive.h:26-58 MtpAdaptiveSignal, :635 MtpPackedPlanner, :919 BatchSpeculationGate. Engine g9-server.cpp:1351-1374 next_round returns TURNS unconditionally for one active slot (no lone-slot cost gate), measured PLAIN/TURNS/PAIR; G9_SLOT_SCHED and G9_SPEC_ADAPT env.md:159,149; SPEC-02 priority 73 in workflow/backlog.json. G9_SPEC_ADAPT itself is acceptance-based depth 1/2."
+ },
+ "R07#9": {
+  "ref": "R07#9",
+  "verdict": "overstated",
+  "note": "overstated. Recomputed/read spec_arith_r07.out:116-120: w*=3/4/8/12 at p=.60/.75/.85/.95, cols 4/5/9/13, tok/s 152.0/198.7/253.6/395.5; LKMAX=4 losses -1.2/0/+4.7/+25.5%; LKFIRST=7 -0.3% at .85 and -11.3% at .95; defaults g9-server.cpp:916 LKMAX=4, :926 LKFIRST=7, :921 NV=24, g9-gen.cpp:351 NL=4. Wrong: w=23 losses are -57.9/-48.6/-34.1/-8.4% at p=.60/.75/.85/.95, i.e. range 8.4-57.9%, not 16-58%. Also under release config (--mtp auto + head file, spec_on=false) SpecCtl ngk=0 so the LKMAX=4 lookup is inactive."
+ },
+ "R08#15": {
+  "ref": "R08#15",
+  "verdict": "overstated",
+  "note": "overstated. Correct: gemm_i8_default false on gfx900 (gemm.hip:1418-1423), dq_supported includes Q4_K/Q5_K/Q6_K/IQ4_XS (373-381), k_dq/k_dqt have Q6_K (134-140,410-421), only Q8_0 v4 has k_dq_q8v4 (398); dense prefill GDN/attention/mixers use mvm/run_multi with dq_supported (qwen35.hip:2985-3010,3227,3663; qwen4_hcpf.inc:66,84,86); G9_GEMM_PROF/SYNC exist. 22.8% Q6_K vs Q8_0 byte arithmetic is right. Wrong: Qwen4 prefill output head does NOT call mvm/Gemm::run_multi: q4_prefill calls q4_body(...,mode=2) with lm=false (qwen35.h:415, qwen4_host.inc:719) and computes the head via mv(...,1) (qwen4_host.inc:729) / mv(...,k<=24) (722-724), a matvec path. qwen4_hcpf.inc:73-78 is wrong (check at 66, run_h at 84/86). Main conclusion holds."
+ },
+ "R09#15": {
+  "ref": "R09#15",
+  "verdict": "overstated",
+  "note": "overstated. ts_payload: TsComm::F16=2 on gfx900 (tsplit.inc:250-255), rs_h16 (qwen35.hip:3086-3088), G9_HC_X16=1 (qwen4_hcpf.inc:72); pcie_r09.out 8KiB 5.216, 4KiB 4.924, 2KiB 4.171, 1KiB 3.915 us; 0.29us*80=23.2us=0.26% of 8.94ms, weighted ~0.15% score. 160 MiB->80 MiB each way for 80 block sums is right. But flags: 80 exchanges x 1024 pieces = 81,920 flags; halving bytes does not halve flags unless pieces are merged (512 pieces), so 40,960 is an unstated design assumption; and measured 0.387ms/2MiB gives ~15.5ms saved, not 11-13ms. Main conclusion (payload halving done; decode payload cut little; int8 only remaining large cut) holds."
+ },
+ "R12#16": {
+  "ref": "R12#16",
+  "verdict": "confirmed",
+  "note": "confirmed. Local ROCR snapshot: util/flag.h:174-175 default HSA_ENABLE_SDMA_HDP_FLUSH true; amd_blit_sdma.cpp:168-175 hdp_flush_support_ for major>=9 non-XGMI; :327-333 and :380-388 reserve/insert BuildHdpFlushCommand (:1080-1085) before copy. out3_hdp0.txt:15,17,19,21 deltas 10.053/14.870/24.048/157.194us vs out3_base 9.332/14.339/23.899/156.217us exactly; no gain. The 1 MiB H2D 158.47 vs 158.09us are medians of three interleaved out2i_hdp0/out2i_base runs, not the cited out_hdp0/out_usessh0/out_base_b lines; usessh0 is a duplicate HDP_FLUSH=0 arm; evidence URL is malformed."
+ },
+ "R13#15": {
+  "ref": "R13#15",
+  "verdict": "confirmed",
+  "note": "confirmed. bench/README.md:715 (commit 0cb5ad4) gives 64-chunk prefill KLD 0.017222+-0.000524 vs 16-chunk 0.018312 (delta 0.00109 = 36.3% of KLD_STEP 0.003); bench/README.md:686,716 gives 16-chunk decode 0.016890 on d9d3359; docs/verification.md:78-88 gives Wave 9 143172f 4x512 decode 0.026472 and prefill 0.018088. forge/config.py:29 KLD_CHUNKS=12, forge/host.py:357 builds kldbase --chunks 12, forge/bench.py:252-255 uses same base. Correction: 0.01689 is in bench/README.md, not docs/verification.md (which has 0.026472). Slice-dependence conclusion holds."
+ },
+ "R01#1": {
+  "ref": "R01#1",
+  "verdict": "wrong",
+  "note": "wrong. Per-layer counts mostly verify but the 322.5 total omits one launch per attention layer: out_attn calls mv with ao_ while q8_src_=xn_ (qwen35.hip:3014-3015,3152,3159; mv9_q8_on(Wo,1) false), so k_quantize_q8_1 launches before mv_q8; attention layer is 11 fixed launches, not 10. Correct total 332.5 = 30x7 + 10x11 + 2.5 pool + 3 PLE extras + 1 output mixer + 1 copy + 2 lm + 1 bcast + 2 PLE key/value; graph = 321.5, outside = 11 (layer0 7 + k_hc_post 1 at qwen4_host.inc:601 + bcast 1 + PLE kv 2); DEC-07 bound ~0.50 ms, not 0.47; commit(1) after forward_n launches k_gdn_commit + k_ple_hist. Digest ~390 still not reproduced."
+ },
+ "R03#6": {
+  "ref": "R03#6",
+  "verdict": "confirmed",
+  "note": "confirmed. Upstream a235e97 rs_pf.inc: CAP=8 MiB, up to 8 pieces, two streams, pinned host buffers hb[2][2] = 2 sets x 8 MiB per card, VRAM out/in 8 MiB each = 16 MiB/card, no v_dot4, bytes-only identical; upstream-pin rs_pf.inc:63 requires G9_RS_PF non-zero (a63a659 set default off), while upstream docs/env.md:192 still says default 1; only hooks TsComm::join (qwen4_rsplit.inc:630-631). Fork defaults G9_RS_KO/FFN_COL/SHX on for Qwen4 MoE; prefill uses sum/sum_own -> k_ts_suml (lbuf/lflg) or k_ts_xch (qwen4_hcpf.inc:89,94, tsplit.inc:325-341), join callers only for KO/FFN_COL off or rs_out_i8 (qwen35.hip:3109,3129,3141,3169,3365,3582). PF-03 targets join."
+ },
+ "R06#4": {
+  "ref": "R06#4",
+  "verdict": "overstated",
+  "note": "overstated. MI-Scream profiling gfx900-profiling.md:258: k_moe_rows_w+_d 274.7 ms/6,924 calls = 39.67 us; p100_moe_rows.cuh:386-400 has 32-lane layout and T_Q6_KH 106-byte half-block repack (1696 B row=26.5 lines, scream-qwen4-gfx900:683-701 unmeasured/misaligned); fork rs k_ffn/k_ffm one 64-block launch (RS_G=64), Q6_K 210 B block, packed dots, L2 order; commit 67210a6 k_ffn 85->78 us/layer, 518386d k_ffm 1-col FFN 2.47 ms/pass, 3/4/5 cols 4.49/5.11/5.87 ms/pass. Wrong: 122.6/151.5/157.8 us/layer is k_ffn from f5e4c4b, not k_ffm; k_ffm 3/4/5 cols are ~112/128/147 us/layer."
+ },
+ "R08#7": {
+  "ref": "R08#7",
+  "verdict": "confirmed",
+  "note": "confirmed. udq4_tensors.json hc Q8_0 bytes: 40 layers x 4 matrices = 359,301,120 B + output_hc_down/up 4,456,448 B = 363,757,568 B = 0.36376 GB; hc_attn_up+hc_ffn_up = 2x89,128,960 = 178.26 MB (0.17826 GB). Q8_0->Q6_K ratio 0.77206 saves 40.63 MB/card = 0.102 ms at 398.15 GB/s (0.20 ms at 200 GB/s); all four 82.92 MB/card = 0.208 ms / 0.41 ms; 81 mixer calls (2x40+output_hc); mirrored per tsplit.inc:436-454. Local UD-IQ4_XS/UD-IQ3_S headers have hc_attn_up/hc_ffn_up Q6_K and down_inject Q8_0, UD-Q8_K_XL up BF16/down Q8_0. Good."
+ },
+ "R12#23": {
+  "ref": "R12#23",
+  "verdict": "overstated",
+  "note": "overstated. Graph capture default per card (qwen4_graph.inc:68-76,93-98; qwen4_host.inc:618-624 layer0 plain then layer1.. graph; commit 143172f 9.07->8.94ms etc.) and topk_rows/hipEventSynchronize mechanics confirmed. But topk_enqueue launches 2 k_topk + 2 D2H copies per rank (qwen35.hip:4258-4270), so across both ranks 4 launches + 4 copies + 2 syncs, not 2 launches/2 copies; microbench 4B delta 4.345us (2 copies ~5-9us), launch_streamsync 8.535us -> ~13-19us/call; g9-gen calls topk_rows 2-3x per MTP cycle -> ~27-57us, not 20-30us; weighted 60% score is ~0.18-0.38% not 0.1-0.3%. q4_stage syncs for both embed and PLE upload. Baseline 8.97/9.04 confirmed."
+ },
+ "R02#12": {
+  "ref": "R02#12",
+  "verdict": "overstated",
+  "note": "overstated. FLOP arithmetic confirmed: 2048 chunk nk=2048 rows=16384 -> 34.36 GFLOP/layer/card vs 8.59+17.18=25.77 (+33.3%), 85.9 GFLOP/card over 10 layers =1.41% of 6080.7 GFLOP/card; tb=2048>nt so no causal tiling; exchange bytes/token linear (mixer 0.5ntE fp16, sums spt, whole R fp32). Wrong: flags per token are NOT halved (k_ts_xch/k_ts_suml one flag per 1024-float piece; pieces double with nt, flags/token constant); whole-R xch uses 2 launches at nt=1024 vs 4 at nt=2048 (TSL_FLOATS=2^21), so not uniformly ~161 launches halved; softmax exp count unchanged (valid keys only), only rectangular S/P traffic and zero-fill grows 33%. Conclusion CFG-06 +4% unsupported holds."
+ },
+ "R08#18": {
+  "ref": "R08#18",
+  "verdict": "overstated",
+  "note": "overstated. Arithmetic mostly correct: 243.8 MB/token = 0.306 ms at 796.3 GB/s = 3.37% of 9.09 ms (110 tok/s, other machine/250W/x16); 6.62% of 3.68 GB traffic; 0.6*3.37%=2.02% score; pure-bandwidth 0.2438/(3.68-0.2438)=7.10% decode *0.6=4.26% score. Mixer up 0.102 ms -> 0.7-1.3% score; LM head Q5_K 0.089 ms (33.8 MB/card at 378 GB/s) -> 0.59%, Q4_K 0.174 ms -> 1.14%; VRAM drops 91.4/30.5/33.8/40.6 MB/card. Wrong: '(all four 82.9 MB/card)' is misplaced/wrong; the four listed drops sum to 196.3 MB/card, while 82.9 MB/card is the saving of all four mixer matrices to Q6_K (R08#7)."
+ },
+ "R07#16": {
+  "ref": "R07#16",
+  "verdict": "confirmed",
+  "note": "confirmed with minor precision. GGUF metadata: output.weight [2048,248320] Q6_K=417,177,600 B (0.417 GB; 1680 B/row), head ruby.mtp.draft_vocab=65536 (and depth=3, gap=4.0). 65536/248320=26.39% -> 0.1101 GB total, 0.05505 GB/card, 0.146 ms at 378 GB/s/card; 32768 saves 0.073 ms; other ~0.83 ms is guess; spec_arith_r07.out:235-245 shows 0.84/0.82/0.81 pp break-even at p=.75/.85/.95, so claim's 0.82-0.84 misses the 0.81 at p=.95. earlier-findings.md:11 / ruby-gfx900.md:34 match; qwen4_host.inc:786-793 is the non-row-split reduced-vocab path (row split uses 781-785/rs_lm)."
+ },
+ "R10#14": {
+  "ref": "R10#14",
+  "verdict": "confirmed",
+  "note": "confirmed. Arithmetic checked: 3x8 tiles of 96x64 = 288/260=1.108 (10.8% padding); 128-row tile 384/260=1.477; 192 threads=12 row groups x16 token groups; 8x4=32 outputs=16 half2 acc; 32 fp32 fold sums; LDS=2*(96*16*2+64*16*2)=10,240 B; W row stride 260 halfs=520 B not 16-B aligned; 128 threads*16B=2 KiB. Per 32-k branch: 512 v_pk_fma_f16, 48 ds_read_b128 (768 B), ~6 global loads, 2 barriers, ~40 waitcnt, 794 insts, ~17 KB; grid 3x8x8=192; 80-84 VGPR -> 3 waves/SIMD, 4 blocks/CU; VALU 131,072 FLOP/(542*4 cyc)=60.5 FLOP/cyc/SIMD -> 17.0 TF/s at 1.10 GHz; 13.03/1.108=11.8 and 15.22/1.108=13.7; 6.49 TF/s current, 12-13 TF/s saves 25.0-27.2 ms=1.71-1.87% pp2048."
+ },
+ "R12#0": {
+  "ref": "R12#0",
+  "verdict": "confirmed",
+  "note": "run/runtime.json and results/host.json:64-67 record native /home/user/therock-gfx900/.../_rocm_sdk_devel. out_base_a.txt:38-40 shows drv=rt=71460850 and libamdhip64.so.7; log_rt4_dd0.txt:17-18 shows ROCclr 1b2a555677/HIP 7.14.60850. The lib dir has libhsa-runtime64.so.1.21.0 (probe maps the .so.1 name). forge/config.py:26 names 6.3.4-complete and forge/host.py falls back; docker info and /opt/rocm fail now; forge.log:42,78,87 log the native fallback."
+ },
+ "R14#16": {
+  "ref": "R14#16",
+  "verdict": "confirmed",
+  "note": "host.json:19,32 caps 150W/max260; config.env:9 POWER_CAP_W=170; docs/decisions.md D-11 and architecture-spec CE-09 (300W provision, 150-220W unverified, >=1h soak) confirmed. README.md:55 reports 477W peak combined (=238.5W/card, 59% over150); :59/:255 250W unlock+vega10_avfs_keep; mtp-head.md:67-69 190W MI50. Native runtime confirmed; HELIOS:1175 R8 -52.11% residual confirmed."
+ },
+ "R02#2": {
+  "ref": "R02#2",
+  "verdict": "confirmed",
+  "note": "qwen35.h:34 prefill_chunk=1024; q4_prefill makes two 1024 chunks. GGUF idx_topk=2048, compress/pool=4 -> lim=2051; both chunks <=lim, so q4_attn (qwen4_qsa.inc:827-830) returns false; layer_attn:3230 then takes dense gemm_->attn :3266 (kvq8 false). hcp_on (qwen4_hcpf.inc:61-66) true at nt1024: lbuf set, 512>mv_cols=24 (qwen35.h:268), gemm, Q8_0 hc down/up dq_supported, gfx900 int8_path false. q4_host.inc:545 q4_body_pf mixes half tokens/card; Half sets spt (q4_hcpf.inc:73-77,89), shared expert splits at layer_moe nt/2>mv_cols; pp8192 third chunk pbase2048 crosses lim."
+ },
+ "R04#10": {
+  "ref": "R04#10",
+  "verdict": "confirmed",
+  "note": "git ls-remote and local refs confirm main 8c872e7 (Dec14), row-split d3361a3 (Dec7), row-split-ship 3a1a09e (Dec8), both ancestors, no tags; Reed-Schimmel fork pushed Dec8. Live GitHub issue #1 (open, 2 comments): tyrvidarBUB Dec16 05:31Z 170W WX9100 link; nateriveramusic Dec17 13:01Z two WX9100-BIOS MI25s fault prefill at150W, clean at125W with memclk800 on Qwen4 UD-Q4_K_XL 131k, ~1050 tok/s prefill and mid-90s decode, firmware caps170W."
+ },
+ "R07#3": {
+  "ref": "R07#3",
+  "verdict": "confirmed",
+  "note": "Parsed /home/user/ruby red/assets/mtp-Qwen4-35B-A3B-1207-Q8_0.gguf: ruby.mtp.depth=3, gap=4.0, draft_vocab=65536. mtp_head.cpp:89-95 raises depth to6 because G9_MV_NC6 and G9_MTP_JOINT default on; mtp_settings sets s.spec=false; spec_ctl.h init sets ngk=0 when adapt false and depth fixed; DraftStop defaults pmin0.5 pdrop0.3, on with joint, Dmax6. launch.json has --mtp auto, mtp=mtp (12-07 head), G9_RSPLIT=0,1, G9_KV_HOST=1. Server long lookup LKFIRST=7, LKWIDE=24, run up to 23, lk_on default."
+ },
+ "R10#0": {
+  "ref": "R10#0",
+  "verdict": "confirmed",
+  "note": "gpu_r10_rerun.out:51-71 (2026-12-19T21:21:59Z): f16 17.66 TF/s at6144x1024x2048, 17.31 at248320x1024x2048, f32 9.50; bench_gemm.out:3 f16 17.97/f32 9.57; r10_analysis.txt:4 shows MT128x128x16 engine pp2048 60 calls 89.168ms 1546.2 GFLOP 17.34 TF/s. Kernel is Cijk_Ailk_Bljk_HB_MT128x128x16_SN; r10_tensile_meta HH library HPA False = fp16 accumulate."
+ },
+ "R11#13": {
+  "ref": "R11#13",
+  "verdict": "confirmed",
+  "note": "mv_gfx900.hip:226 returns4 for NT<=4 else3; mv_fast.inc:10/601 G9_FAST_WPE=4/G9_FASTN_WPE=2; mmqk_pk.inc:109,172 waves_per_eu(2). Compared mv_wpe2/wpe6 kstats vs mv_base2: 25 changed (VGPR +1..2; k_mv9<24,2>82->83, <16,1>74->75, spills unchanged); 43 changed at wpe6, k_mv9<21,2>79/0/25176->40/218/29100 scratch216, <15,2>73/0/18664->40/211/23720 scratch320."
+ },
+ "R12#12": {
+  "ref": "R12#12",
+  "verdict": "overstated",
+  "note": "flags.hpp:181-183 default1/device-scope when possible; device.cpp:1104 fenceScopeAgent_=AMD_OPT_FLUSH. out_optflush0 vs baselines: launch nop9.177 vs8.788(A)/8.392(B), evsync9.114 vs8.386/8.235, graph22 74.817 vs52.378/51.954, graph100 276.510 vs162.954/162.395 (+44%/+70%). But spin+copy is mixed (other_stream +~1us, same_stream often faster) and 32KB/128KB/256KB copies are faster ~1us; only 4B..16KB copies are ~1.1us slower. Quoted base values mix base_a and base_b."
+ },
+ "R13#10": {
+  "ref": "R13#10",
+  "verdict": "confirmed",
+  "note": "forge/bench.py:290-309 scores first _NUM after split('Answer:')[-1], ignores finish_reason/max_tokens700; judge_gsm8k:314-319 uses acc_pct difference<=GSM8K_DROP_PP and prints lost/won without using them. Campaign 631-639 runs gsm8k for quant or accuracy; 743 audits every AUDIT_EVERY=6 (982). docs/spec.md:70 2pp over200=4 items; 5 lost fails, 24 lost+20 won=+2.0pp passes. gates_demo rerun: all200 int, answer_in_question21, echo_first_right7, 'She sells 9 eggs...' False. Confirmed."
+ },
+ "R14#14": {
+  "ref": "R14#14",
+  "verdict": "confirmed",
+  "note": "k_gdn_head_n (qwen35.hip:437-470) keeps state m and conv st in registers, writes S only in PF mode, saves ks/vs/gs plus qkvs rows; commit_col/commit (4082-4125) call k_gdn_commit only for a accepted tokens with same math/lane order. check-widths.log has 20 lines, widths1..24 all 0 differ PASS. Arithmetic exact: 1024+2048+32+6144=9248 floats/token/layer; x30x4B=1,109,760B=1.058MiB/card, 2.117 both=2.56x0.827637MiB. NM24 buffers 50.8MiB both cards; fit.cpp fixed omits gsv_/qkvs_."
+ },
+ "R14#9": {
+  "ref": "R14#9",
+  "verdict": "confirmed",
+  "note": "Core violations confirmed: CheckpointStore::alloc_host hipHostMallocs (ckpt.cpp:51-60), budget 4GiB/n_slots (g9-server:431-434), reached from S.ck->save in read; ConvArchive::take hipHostMallocs 32MiB chunks (ckpt.h:135, ckpt.cpp:194-214, needs --chat-resume/G9_CHAT_RESUME_MB). q4_rsplit lazily allocates q.d router BF16 (:1201), shx (:1229), fmb (:1254); qwen35 mpin (:4276-4281); state_regions:4054-4066 has ssm/conv+hpend+pconv only, no MTP KV/DFlash2 ring. Caveats: tbp/htb (qwen4_host:106-114,165-170) and tsb are debug-only G9_HCF_TS/G9_FFN_TS; mpin only split prefill; arch default off. HELIOS startup-only rule spec:195,752 confirmed."
+ },
+ "R14#3": {
+  "ref": "R14#3",
+  "verdict": "confirmed",
+  "note": "fit.cpp only sums weights/fixed/ctx using device_free/total from hipMemGetInfo (device.hip:5-24), SPARE512MiB+MISC384MiB (fit.cpp:12-15); no node0 MemAvailable/TTM/KFD/tenant/page-table/NUMA/runpm reads (device.h reads gtt sysfs only for HSA_USERPTR default). host.json:52 runpm=-1 vs spec §6.2/G-HW-11:1321 runpm=0 (CE-07 is SMU-22). No watchdog/supervisor/quarantine in engine src/tools; no SDMA ordering/soak check. Evidence's 'node0 free 42964 MB' is not in current host.json:6 (62723 MB free)."
+ },
+ "R02#3": {
+  "ref": "R02#3",
+  "verdict": "confirmed",
+  "note": "layer_gdn_pf (qwen35.hip:3660-3716) merges local attn_qkv(4096)+attn_gate(2048) rows, K2048 -> one rocBLAS fp16 GEMM (gfx900 i8 default false, gemm.hip:1418-1428) with k_dq_q8v4 on sdq, k_f2h4 input, k_h2f_split output. Per layer/card 25.77+8.59=34.36 GFLOP, x30=1030.8. Q8_0 weights 12.58M ->13.37MB read+25.17MB fp16 write; ssm_out4.46+8.39MB; x30 totals 401+755+134+252=1.54GB. alpha/beta Q8_0 raw; scan 16 heads x128x128; rs_h16 comm_->sum half uses k_ts_xch spt (tsplit.inc:316-322). Arithmetic exact."
+ },
+ "R04#11": {
+  "ref": "R04#11",
+  "verdict": "confirmed",
+  "note": "Cloned tfagnart c81ff0c (commits Dec17-19): README targets Qwen4-35B-A3B IQ3_XXS on Ryzen5 5600X+RX Vega56 8GiB; --hip loads only IQ3_XXS experts 980MiB + Q6_K head398MiB (rest CPU), 185-token test 5.77->8.36 prefill/5.06->6.93 decode with --hip/-DGFX900_HIP and 6 CPU threads; VEGA.md table HIP118.81/142.18/163.08 prefill and17.17/18.62/18.80 decode with partial offload. Live GitHub API Strata PR#8616 (created Dec7, closed Dec11, Vega56 gfx900 Qwen4 UD-IQ3_XXS) gives 36.6/39.4 decode,462.8/546.6 4K/16K prefill on GPU0; body says neutral expert profile, not literally 'expert offload' (must be inferred on 8GB card). No two-MI25 competitor found."
+ },
+ "R05#8": {
+  "ref": "R05#8",
+  "verdict": "confirmed",
+  "note": "g9-server: next_round returns TURNS when act.size()==1 and mt nonempty (:1351-1374); decode_round TURNS calls mtp_cycle per mt slot then plain (:1376-1430); PAIR uses mtp_pair/verify_batch (uniform C with filler, :1154-1188; qwen4_batch.inc:121-136). lk_run (:940-967) and dfl_cycle (:1046-1078) set keep_pairs=true; own/stash/feed_pairs move S.ph/S.pt between slot hb and model hbuf (:1138-1222). SPEC-01 backlog priority88 targets device next draft. Gating list (one slot/no keep_pairs/no DFlash2/no lookup/greedy) is design condition, not yet enforced."
+ },
+ "R08#6": {
+  "ref": "R08#6",
+  "verdict": "overstated",
+  "note": "Bytes/times verified: udq4 output.weight Q6_K 417.18MB, 12.7% of 3.2803GB/token; half208.6MB/card; 5a5d470 half-rows574->552us=378GB/s/card; Q5_K saves67.54MB (0.085ms@796.3,0.089@378/card), Q4_K131.11MB(0.165/0.174), IQ4_XS147.01MB(0.185/0.194). Headers: UD Q4_K_XL/Q4_K_S/Q3_K_XL/IQ4_XS/IQ4_NL/IQ3_S output Q6_K; Q4_K_M/Q5_K_*/Q6_K Q8_0 (so 'every 3-6 bit' is contradicted, but none below Q6_K). Final sentence wrong for current trunk: lm9 supports widths1..16 once and splits17..24 into two passes (mv_gfx900.hip:453-468, rs_lm:4334-4336), not ROW cmax4."
+ },
+ "R09#6": {
+  "ref": "R09#6",
+  "verdict": "confirmed",
+  "note": "k_ts_suml waves0-1 write/2-3 read, done[pr] gate own writer (tsplit.inc:88-151); k_ts_xch waves0-1/2-3 (155-215). pcie_r09.out: xch fp16 2MiB 0.387ms=5.42GB/s each way; xch fp32 4MiB0.678=6.19; suml fp16 4MiB0.723=5.80; nonoverlap sum fp32 4MiB1.203=3.49 (1.77x). Default row split G9_RS_KO/FFN_COL=1: out_gdn/out_gdn_f/out_attn use rs_ksum (:3101,3118,3150); all join sites are fallback !rs_kcut/!fcol/rs_out_i8/ffn_dense_rs; profile prefill2048 has no k_rs_join. PF-03 targets upstream join path, not this."
+ },
+ "R10#8": {
+  "ref": "R10#8",
+  "verdict": "confirmed",
+  "note": "gpu_r10_rerun.out:3-13,22-23,34: check N=67 nt=130 gives max diff265 and 1093/69680 bad outputs; hk64 slower every shape (0.744 vs0.458ms N260 nt512; 0.612 vs0.316 bench_kc N260 nt512 kc1024; 1.154 vs0.826 N1024). bench_hk2.hip:84 is 128-thread 64x64; metadata vgpr82 lds4096; analysis code5632B, loop488inst/256fma. N=260 is padded to (260+63)/64*64=320 rows, 1.23x."
+ },
+ "R11#12": {
+  "ref": "R11#12",
+  "verdict": "overstated",
+  "note": "JSON comparisons: q_relax 75 changed, total code3298660->3298360, vspill992->973, sspill980->983; hot k_attn_split2<6,false,1,4/5>, rs::k_ffm, k_gdn_pf_pre3, k_qsa_topk_r<16> unchanged; k_qs_score<4,4,1> sgpr57->100/sspill+3. q_noresched 86 changed; k_attn_split2<6,true,1,4> vspill86->103, code32852->33136 (+284B, not +1KB); k_q4_down type14/8 154->145 spills, code24832->24720 (-112B, not -1.3KB), while another k_q4_down variant gains spills. q_nopostra total+11644B (+11.4KiB) same spills; q_nomisched total+9276B, vspill992->1143, k_attn_split2<6,true,1,5>317->425."
+ },
+ "R13#5": {
+  "ref": "R13#5",
+  "verdict": "confirmed",
+  "note": "g9-kld prints Mean KLD %.6f, Same top %.3f%%, PPL %.4f (g9-kld.cpp:132-134); judge_kld exact compares parsed floats (kld,top1,ppl) abs<1e-9 (forge/bench.py:258-266), which tests rounded print equality. 0.0015/3060=4.9e-7<5e-7; gates_demo rerun prints 0.0264721/0.0264719 both0.026472 and exact-1e-6 fails; 3060=12*(512-1-256). g9-vbench.cpp:98-113 compares forward_n to same-build decode: P=64 prefill,N=48 decode, 48 cols, context112."
+ },
+ "R14#11": {
+  "ref": "R14#11",
+  "verdict": "confirmed",
+  "note": "g9_dot.h emulates sdot4/fdot2 on gfx900 with allowed ops (asm v_mul_i32_i24_sdwa/v_add3_u32/v_sad_u8/perm/__mul24/sbfe) and calls builtins only when G9_HAS_DOT non-gfx900. CMake gfx900 target, G9_GFX900, -ffp-contract=off for decode/forward; rocBLAS REQUIRED. gemm.hip v_pk_fma_f16 k_gemm_hk chunking and env.md:106 KLD0.00082->0.00088 confirmed. No in-tree per-HSACO manifest/forbidden-op check found; rocBLAS/Tensile hot path (spec5.1 forbids) opaque, no VGPR report."
+ },
+ "R06#9": {
+  "ref": "R06#9",
+  "verdict": "overstated",
+  "note": "SWITCHES.md:158/169-170 and GUIDE.md:74-76 confirm FNX_POOL_SPIN_MS100 (sleep wakes50-100us), NUMA ring/experts off/no gain without CPU path, P100_DMA hang, queues16 HSA error. gfx900-profiling.md:27-35,114-142,230-241 confirm rocprofv3 works/rocprof-compute refuses gfx900, _Exit blocks CSV; clean-exit fixes finalization only, it does NOT fix the documented prompt-path ring deadlock (profiling.md:50) - claim conflates them. Fork device.h:15-38 sets blit64/HSA_USERPTR conditionally; tsplit TsWorker spins2ms:383-401; run.sh core0/memlock; host.json NUMA0."
+ },
+ "R06#1": {
+  "ref": "R06#1",
+  "verdict": "confirmed",
+  "note": "Commit 51f5b40 gives 33.7->29.1us/call; R11 q_base stats k_q4_hcf<3> 123VGPR/0 spills. bc08083 gives k_hcw<1..4> 512 threads/60 blocks, 16.6/17.8/19.0/20.0KB,110-113 VGPR,no spills; packed dots/g9_code_pf/g9_lsync in qwen4_mixn.inc. MI-Scream README/profiling: 320-thread/128VGPR/0 spill T3 exact66.4us(float61.8), T1 38.7us in hc_bench at125W; hc.cuh grid one block/CU,112 down shares walked. Caveat: fork29.1us is author's box (250W context), MI-Scream125W PER720; no same-rig comparison."
+ },
+ "R01#9": {
+  "ref": "R01#9",
+  "verdict": "confirmed",
+  "note": "q4_moe_rs/k_ffm dispatch default FFM=1 confirmed (qwen4_rsplit.inc:1241-1259); q4_moe_rs called for rs nt1 (qwen35.hip:3354). Exact bytes: routed8*(2*294,912 gate/up +360,448 down)=7,602,176; shared half gate/up1,114,112+down half-columns557,056=1,671,168; router+shexp BF16 257*2048*2=1,052,672; total10,326,016/card/layer*40=413,040,640B. Minor typo: gate/up is 589,824B not 589,816B (stated total still exact). Router loop n=b*8+wave (33/64 blocks); gate/up36 items; down288/512 wave tasks; 2 gbar, pair flags, 32 even blocks*256B=8KiB each way+32 flags."
+ },
+ "R03#10": {
+  "ref": "R03#10",
+  "verdict": "confirmed",
+  "note": "Upstream-pin rs_ffn3.inc:1-18 bit-identical/2 grid barriers; :200-202 direct __builtin_amdgcn_sdot4(0x01010101...); upstream qwen4_rsplit.inc:736 default off; a63a659 verdict slower/text differs. Commit29d7fe6 k_ffn2 off by default/slower; digest ruby-gfx906.md:22 quotes112.7 vs132. Fork k_ffn is different: 64 blocks RS_G, rolled kq_sb_r with g9_sdot4 (:86-125), G9_RS_ORD(default1), G9_RS_FFN_COL/fcol, G9_RS_SHH, g9_code_pf, G9_FFN_TS (:1216-1262). Rule-out supported."
+ },
+ "R05#13": {
+  "ref": "R05#13",
+  "verdict": "confirmed",
+  "note": "q4_prefill calls q4_mtp n=P per chunk (q4_host.inc:679-684,730); pm default1024 -> pp8192 8 chunks, q4_mtp allows max(NMAX,pm) (:746) and runs full layer_attn/layer_moe (:771). Server passes mtp_d>0 (g9-server:766-779). Ninfer executor:10520/10543 calls mtp_catch_up, 12050+ calls mtp_pass(...,false), 11682 kv_only=!drafting&&!(cache&&mtp_expert_layer()); when kv_only skips qsa_output/mtp_leave; with expert cache mtp_leave routes only (still no expert matmuls), so 'appends KV/indexer, skips attention output and MoE' holds on the no-cache/device-fit case."
+ },
+ "R08#3": {
+  "ref": "R08#3",
+  "verdict": "confirmed",
+  "note": "udq4_tensors.json: 30 attn_qkv_gate Q8_0 [2048,12288] total802,160,640B; token bytes denominator3.2803GB (ceilings_udq4.json) ->24.5%. Q6_K bytes619,315,200 (-182.85MB,-22.8%,0.230ms@796.3GB/s,5.57%); Q5_K519.05MB(0.356ms,8.63%); Q4_K424.67MB(0.474ms,11.51%); IQ4_XS401.08MB(0.504ms,12.23%). Headers: UD-Q5_K_M attn_qkv_gate Q6_K; UD-IQ4_XS/IQ3_S Q5_K; UD-Q4_K_XL/S/Q3_K_XL/Q4_K_M/Q5_K_S/X_Q6_K/IQ4_NL all Q8_0 (never Q4_K or below). Unsloth docs KLD: U5KM0.0292,U5KXL0.0278,IQ4XS0.0532,IQ4NL0.0474,IQ3S0.0664,Q3KXL0.0569. Split fields read once aggregate."
+ },
+ "R09#2": {
+  "ref": "R09#2",
+  "verdict": "confirmed",
+  "note": "q4_body decode rows run ts_sum which is no-op for rs_ (qwen35.hip:2353-2356); the 40 k_ts_sum come from rs_ksum in out_gdn/out_gdn_f/out_attn (one per layer). k_ffm nt1 fcol:32 even blocks each write64 fp32=256B to pinned rbuf, set/wait one agent-scope flag, add peer (qwen4_rsplit.inc:1044-1075,1225-1259). 8KiB each way per layer x40=320KiB; plus 40 k_ts_sum 8KiB each way=640KiB total each way (1.25MiB link/card); flags per layer 32+8=40 x40=1600 each way. Arithmetic verified."
+ },
+ "R10#2": {
+  "ref": "R10#2",
+  "verdict": "confirmed",
+  "note": "r10_analysis/tensile_meta: MT128x128x32 73VGPR,32768B LDS,48504B code (>32KB); loop2516inst/2048fma; engine pp2048 20 calls/card/run=10 attn layers*2 chunks,14.77TF/s vs MT128x128x16 60 calls=30 GDN*2 chunks,17.34TF/s. MT128x64x16 TT8x4,43VGPR,14336B LDS,17180B, loop794inst/512fma(64.5%),96 ds_read_b64,40 waitcnt,2 barriers; 162 calls,13.03TF/s. MT128x128x16 loop1024 fma/32 accum=32 k-steps/loop consistent with DepthU16x2; DepthU/unroll label itself inferred from metadata/loop count, not printed."
+ },
+ "R12#17": {
+  "ref": "R12#17",
+  "verdict": "confirmed",
+  "note": "ROCR source 637eaec: flag.h:95-106,114-115,198-199; amd_gpu_agent.cpp:733-743 (0x3fffff for gfx900 minor0 except stepping10),980-986 rec eng requires major9 minor>=4,1028-1033 gang,1120-1135/2354 peer,2340-2352 force_sdma_size; amd_blit_sdma.cpp:674-685 wait-idle spin before doorbell. Bench outputs vs base_a: sdmaidle, force_sdma0(d2d4K11.835 vs11.905;1M16.553 vs16.528), copyov0, sdmagang0, receng0, peerdma0 all launch/graph/copy within host/run noise; no uniform gain."
+ },
+ "R13#16": {
+  "ref": "R13#16",
+  "verdict": "confirmed",
+  "note": "forge/bench.py:157-167 loops reps=3 over prompts; bench.json reps3, code2 prompts, prose2, edit1, median over6/6/3 rates; detail per-rep not inspected by gate (:218). g9-server stops at shared prefix L (S.cur vs T) and reuses/restores checkpoints (:697-750); server reports prompt_n-n_reused (:3019-3021); measure uses predicted_n/predicted_ms only. After rep0 cache warm, candidate cache/checkpoint changes can shift conditions; one prompt's regression can be half-hidden in 6-rate median. Confirmed."
+ },
+ "R01#8": {
+  "ref": "R01#8",
+  "verdict": "confirmed",
+  "note": "Derived launch shapes check out for graph-pass nt5 at n_past~400: nkv=1,CH=32,q4g_nch=16 -> k_attn_split_b<8><<<(1,16,5),256>>>80 blocks; 13 active key chunks/token, partials5*13*8*258*4=536,640B(~0.54MB,0.512MiB; claimed ~0.52MB). k_idx_raw<<<5,128>>>, qsa_index graph k_idx_pool<<<(5+3)/4,128>>>=2 blocks (qwen4_host:527-529); k_attn_prep<<<(8+1,5),256>>>45 blocks; k_attn_combine_b<<<(8,4,5),1024>>>; k_mv9<5,2><<<(74,2),256>>> (q64+k4+v4+kproj2=74rg,parts2); out_attn k_quant_yf<<<40,256>>> + mv9<5,1><<<(32,1),512>>>4.46MB; sum_own8x256 sends/recvs16/24KiB; KV~5*400*1024B=2MB."
+ },
+ "R03#9": {
+  "ref": "R03#9",
+  "verdict": "confirmed",
+  "note": "Upstream-pin rs_fold.inc:1-12/114 folds k_rs_join into one-column k_mv_fast, block0 join then VRAM flag, other blocks wait then k_mv_fast; requires G9_RS_FOLD set. b7c86bd bit-identical/40 fewer launches; a760237 default off until build/test; a63a659 text differs. Fork default G9_RS_KO=1 and G9_RS_FFN_COL=1 take rs_ksum branches in out_gdn/out_gdn_f/out_attn (qwen35.hip:3101,3118,3150), join call sites are fallback !rs_kcut or !fcol; fork mv path is mv_gfx900/mv9, different from upstream k_mv_fast. Rule-out supported."
+ },
+ "R07#7": {
+  "ref": "R07#7",
+  "verdict": "confirmed",
+  "note": "spec_arith_r07.out:97-109 sweep pmin0.40..0.75 with pdrop0.3,Dmax6: mean losses pmin.40 -2.63, .50 -2.03(default), .55 -1.94(best), .60 -2.81, .62 -2.94. At p=.60: .40 -2.9%, .60 -2.9%; at p=.75: .40 -0.7%, .60 -3.5%, .62 -3.5%; at p=.85: .60 0.0%, .62 -3.4%. pmin=.60 at p=.60 is not < pmin so still drafts; CFG-09(.4)/CFG-10(.6) scalar tickets in backlog. Cost table measured at250W author box, so exact losses may differ at this rig's150W."
+ },
+ "R08#14": {
+  "ref": "R08#14",
+  "verdict": "confirmed",
+  "note": "model.cpp:20-111 Weights::load + pick_layout/v4_pack; repack.cpp:122-151; R4 list is src/core/repack.h:37-56 (claim's src/kernels path wrong), IQ3/IQ2 only, not Q8_0. Quantize README warning found at /home/user/llama.cpp/tools/quantize/README.md:54; quantize_row_q6_K exists in ggml. Router F32->BF16 exact copy exists at qwen4_rsplit.inc:1194-1206 but is lazy at first q4_moe_rs call, not load-time; PLE/indexer savings0.08ms/pass from R08 ceilings. Load-time double-quant loss/feasibility remains unmeasured (claim labels it likely/guess)."
+ },
+ "R13#0": {
+  "ref": "R13#0",
+  "verdict": "confirmed",
+  "note": "forge/bench.py:188-225 uses max_rounds2, early cut round0, break mean>=2gain or mean<0, accept mean>=log1.005, mean-SE>0 and worst metric>=-1% (-3% if gain>=5%). Rerun run/scratch/R13/ab_sim.py gives exact quoted accepts: sigma.005 0.029/0.498/0.975; sigma.01 0.171/0.474/0.773; sigma.015 0.234/0.420/0.616. CV 0.7-1.3% is from fork bench/README.md:696-698 (author's machine, not this rig); host.json caps150W confirmed. Note actual accept also requires worst-metric bound, omitted from claim summary."
+ },
+ "R03#1": {
+  "ref": "R03#1",
+  "verdict": "confirmed",
+  "note": "upstream-pin rs_gdn.inc:266-269 rs_gdn_on default on (G9_GDN_PF=0 disables); P=4 for H<=16 (:281-283) -> H16*4=64 blocks; f6160c8 message 131.9->134.6 tok/s same text (+2.0%). sdot4 builtin at :85 needs g9_sdot4 on gfx900; fork gdn_head_body:296 and qwen4_dec:38-58 already use g9_sdot4. Fork rs_config halves ssm heads/inner (tsplit.inc:465-467): H=16,Hk=8, still k_gdn_head<<<H,512>>>16 blocks (qwen35.hip:3192-3200). Traps verified: rsg_ lazy alloc:294-296, join ends mv_q8 rsj_.p:319-326, fork out_gdn/rs_kcut:3101/3118, TsComm lacks fl()/dfl and has sq<Q4Step::seq>; G9_Q4_GRAPH uses QInt par/half. Port notes valid."
+ },
+ "R02#8": {
+  "ref": "R02#8",
+  "verdict": "confirmed",
+  "note": "rig-facts.md:10-12: GPU0 root x8, 6.90/7.08 GB/s (copy-engine-off5.70/6.48); GPU1 x16 13.51/14.13. 394MiB=413.14MB; /6.90=59.9ms, 338MiB=354.4MB/6.9=51.4ms; /2.3GB/s=179.6ms vs compute floor 2997.4GFLOP/16.41=182.7ms (~188ms at pp2048 chunk2). qwen4_rsplit.inc:1123-1124 comment confirms kernel writes host at a third link rate. k_ts_xch/suml on main stream with flag spins, serialized with compute; symmetric bytes mean x8 card sets pace and GPU1 spins at flags. CFG-01 swaps ranks only; x8 card still transfers 394MiB each way, so no prefill fix."
+ },
+ "R08#12": {
+  "ref": "R08#12",
+  "verdict": "overstated",
+  "note": "KLD table deltas 0.0014/0.0058/0.0095 and docs/spec.md:69 limits verified; expert reductions 570.4MB/805.3MB/620.8MB (17448 vs18254;15519 vs16140 excluding blk.40 MTP experts) confirmed. But it omits token_embd changes: UD-Q5_K_M token_embd Q5_K vs UD-Q5_K_XL Q6_K (-67.54MB), UD-IQ4_XS Q5_K vs IQ4_NL (+63.57MB, IQ4_XS better), UD-IQ3_S Q5_K vs IQ4_NL (+63.57MB, better), so (a) 'all other dense tensors match' is false and (b)/(c) bounds are not clean for listed changes alone. Quant limits are in forge/config.py QUANT_KLD_STEP/TOTAL (.004/.010), not config.env KLD_STEP/TOTAL (.003/.006). lm-head below Q6_K loss remains unmeasured."
+ }
+}

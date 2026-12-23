@@ -1,0 +1,719 @@
+{
+ "reviewer": "engine",
+ "verdict": "Engine review round 2 (trunk e02a9b2, 2026-12-20). /var/lib/study/HALT is still latched ('2026-12-19T21:50:21Z 0000:09:00.0 mem unreadable') and ./hg9 status warns gpu_halt: no GPU measurement was possible, so every gain below is source/arithmetic or another rig's number, labelled. CPU-only work can proceed now: T-140/T-146/T-157/T-159/T-160/T-136/T-148/T-149/T-150/T-152/T-155/T-153.\n\nAll round-1 engine findings stand, amended: (1) M4 is mistargeted: DEC-02 (k_ffn bypassed; plain runs k_ffm), DEC-05 (active mixers 0 vspill; only non-default G9_HC_P=0 spills), DEC-06 (gqa=8 never launches k_attn_split2<6>; active kernels 0 vspill), PF-03 (TsComm::join never called with default rs_ko/rs_fcol) must be dropped or retargeted; workflow's votes on them (95/88/78/83) contradict its own findings and the source. (2) q4_prefill splits n into ceil(n/1024) balanced chunks: scored prompts are 2,167 tokens = 3x~722 and 10,300 = 11x~936 (CFG-06 G9_PCHUNK=2048 gives 2x1084 and 6x1717); T-108/T-114/T-125/T-126/T-127 still use P=1024 arithmetic and research line 309 says 8 pair passes. (3) Release config runs the head file's depth 6/gap 4/vocab 65536 with the controller off and DraftStop active; CFG-11 is a no-op; a cycle can take 7 host top-k rounds (14 rank syncs); SPEC-01 and T-115 are one lever; T-119 then T-118 first. (4) No gate exercises q4_mtp pairs/drafts/verify, QSA >2051 tokens, host-KV misses, 14 of 24 widths or sampled MTP; hg9 exact uses P=64 prefill with mtp_pairs=false. Add ENG2-01/ENG2-02 and T-135/T-151/T-134/T-154. (5) T-148 must guard inner part() calls and label outer ts_sum/LM head; flipping kind[i] alone still mislabels exchanges. (6) T-149 should port upstream-pin a14ed03's G9_SPLIT_CANCEL handshake, not design a new callback. (7) T-131 cannot be an agent ticket (edits forge/): vote 0; controller must fix profiler.py; T-157 is the executable workaround. (8) Keep hardware H1-H7 and quant Q0-Q9: ceilings use nominal 16.41 TF/s and unique 3.2803 GB/token; measured 17.66 fresh/17.34 in-engine and traffic 3.52-3.76 GB/token give a ~212-226 tok/s stream floor; record 150 W, 82/87/97 C, 13.97 GiB/card.\n\nWhere others are wrong: kernel finding 6/T-145 why cite k_ffm<Q5_K,Q5_K,3> (30,652 B/6 vspill) as the 17-layer active template; GGUF parse gives 16 layers Q4_K/Q5_K, 16 Q5_K/Q6_K, 8 Q4_K/Q6_K, and Q5_K/Q5_K is blk.40 only (not loaded with --mtp-file); active FM3 is 27,884-29,384 B, 0-2 vspill. Hardware F10 says no kernel poll limit, but tsplit/q4_rsplit flag waits have 30 s wall-clock limits; T-132 hung >560 s anyway, so the rule plus host timeout and hang attribution are still needed. Workflow W0-W4/W16-W19 confirmed: release.full_gate passes a failing tag, KLD compares candidate to itself, A/B threshold is -0.5%/1 round, ready<8 blocks all agent tickets, HALT lease never expires, and adjudication maxItems 70/60 cannot hold 95 open tickets and 66 blocker/major findings.",
+ "findings": [
+  {
+   "severity": "blocker",
+   "where": "/var/lib/study/HALT; T-140/T-142/T-143/T-135; forge/gpu.py:401-410; forge/campaign.py:938",
+   "problem": "All GPU work is blocked: /var/lib/study/HALT contains '2026-12-19T21:50:21Z 0000:09:00.0 mem unreadable', run/STATUS.txt says WARNING gpu_halt, counters are thermal_trips=2, reboots=1 of 2, cap 150 W, and the 21:50 trip followed GPU1 reset with VRAM lost/SMU failure. No engine-GPU ticket can be measured or gated; workflow's stall is real: Lease resets t0 while HALT exists, and campaign.py:938 starts agent tickets only while ready<8, with 18 ready config/host tickets and 0 implementers at 01:27-01:39.",
+   "fix": "Owner clears HALT only; run read-only T-140 first and require its health/sensor/BDF audit before any lease. While HALT stands execute CPU-only tickets: T-157, T-146, T-159, T-160, T-136, T-148, T-149, T-150, T-152, T-155, T-153, T-144. Keep PF-02/T-119/T-124 at the top of the GPU queue. Record HALT, 150 W, 82/87/97 C, 1 reboot left in docs v2.",
+   "evidence": "cat /var/lib/study/HALT; run/STATUS.txt:8; run/state/campaign.json counters={gated:4,thermal_trips:2,reboots:1}; run/logs/forge.log:146-180; forge/gpu.py:401-403; forge/campaign.py:938."
+  },
+  {
+   "severity": "blocker",
+   "where": "docs/build-plan.md:23-32,34-50; DEC-02/05/06/PF-03; reviews/r1-workflow.json votes",
+   "problem": "M4/M5 still rank mistargeted ports and workflow voted them high: DEC-02 targets k_ffn but G9_RS_FFM=1 makes plain decode run k_ffm (FM1 22.2-22.8 KB, 0 vspill); DEC-05's clang-17 spills are gone on native clang 23 in active mixers (k_hcw<1..4> 16,808-20,660 B, k_hcfn/k_hcx/k_q4_hcf<3> 0 vspill; only G9_HC_P=0's k_q4_hcdown_p<1,2> spills 138); DEC-06 names k_attn_split2<6> launched only for gqa=6, while Qwen4 gqa=8 runs k_attn_split<8>/<b,8> with 0 vspill; PF-03 ports TsComm::join, never called with default rs_ko/rs_fcol (xch/suml already overlap). Workflow's votes DEC-02 95, DEC-03 92, DEC-05 88, DEC-06 78, PF-03 83, PF-04 86, QNT-02 68 contradict its own findings 5/10/12 and the source; the +60% product double counts.",
+   "fix": "Freeze M4 until docs v2. Drop DEC-02 (T-105), QNT-01, DEC-05, DEC-06, PF-03 (T-109); retarget PF-04 to T-128/T-130 with <=1.5-2% score; rewrite build-plan v2 and note workflow's early-port votes are superseded.",
+   "evidence": "qwen4_rsplit.inc:1241-1263; qwen4_host.inc:47,87; qwen35.hip:3247; qwen4_qsa.inc:586,856; tsplit.inc:414-445; run/scratch/review-kernel/kstats_qwen35.json; reviews/r1-workflow.json ticket_votes."
+  },
+  {
+   "severity": "major",
+   "where": "T-145, T-103, T-105; kernel review finding 6; qwen4_rsplit.inc:756-761,895-940; GGUF parse",
+   "problem": "Kernel finding 6 and T-145's why call k_ffm<Q5_K,Q5_K,3> (30,652 B, 6 vspill, 77 sspill) the 17-layer active template. Parsing UD-Q4_K_XL shows the 40 main layers are 16 layers gate/up Q4_K + down Q5_K, 16 Q5_K + Q6_K, 8 Q4_K + Q6_K (blk.40 is Q5_K/Q5_K and is not loaded with --mtp-file). Active FM3 code is <Q4_K,Q5_K,3> 28,364 B 2 vspill/57 sspill, <Q5_K,Q6_K,3> 29,384 B 0/63, <Q4_K,Q6_K,3> 27,884 B 0/45; all exceed g9_code_pf<27>. The 6-vspill figure is real but on the unused blk.40 template.",
+   "fix": "Retarget T-145/T-103/T-105 arithmetic to the three active pairs; T-145 (split the shared Q8_0 chunk out of the FM template, which is common to all three) is still the right first step, before T-103/T-105 add code. Correct kernel finding 6 and T-145's why in docs v2; keep the T-145 title pair Q4_K/Q5_K as one active pair.",
+   "evidence": "GGUF parse: Counter({('Q4_K','Q5_K'):16, ('Q5_K','Q6_K'):16, ('Q4_K','Q6_K'):8}) main 40 layers; blk40 {gate/up Q5_K, down Q5_K}; kstats_qwen35.json code/vspill for all four FM3 templates; qwen4_rsplit.inc:756; baseline server log:18 'the built-in head is not loaded'."
+  },
+  {
+   "severity": "major",
+   "where": "qwen4_host.inc:703-733; T-108/T-114/T-125/T-126/T-127; research/RESEARCH.md:309; PF-02",
+   "problem": "q4_prefill splits n into ceil(n/G9_PCHUNK=1024) balanced chunks: pp2048 (prompt 2,167) is 3 chunks of 722/723 and pp8192 (10,300) is 11 chunks of 936/937 (baseline server log 43-49); CFG-06 G9_PCHUNK=2048 makes 2 chunks of 1084/1083 and 6 of 1717/1716. T-108/T-114/T-125/T-126/T-127 compute P=1024 (32 MiB ts_h, 16 MiB whole-R, 56 MiB/chunk) and research line 309 claims 8 pair passes for pp8192. Every chunk re-dequantizes weights, runs q4_mtp over all P pairs, and pp2048's last chunk (pbase 1444, end 2167 > lim 2051; nt>NMAX so s0=0) sends all 722 tokens through QSA selection.",
+   "fix": "Make PF-02 and T-119 profile the release server path at 2167 and 10300 tokens with MTP pairs, QSA, host KV and checkpoint on; gate CFG-06 first and recompute every prefill MTP ticket's bytes/gain for the measured P (722/936 vs 1084/1717); correct research line 309 and ticket texts; do not accept ticket arithmetic tied to P=1024 without recomputing.",
+   "evidence": "qwen4_host.inc:703-733; qwen4_qsa.inc:830,848; baseline server log:43-49 prompts 627..2169, 10279/10300; research/RESEARCH.md:309 'pp8192 does 8 pair passes'; qwen35.h:34 prefill_chunk=1024."
+  },
+  {
+   "severity": "major",
+   "where": "mtp_head.cpp:86-106; spec_ctl.h:49-57,105-123; g9-server.cpp:841,1003-1016,1093,1102-1117; baseline log:4-5",
+   "problem": "With --mtp auto and the 12-07 head file the release server logs depth 6, gap 4, draft vocab 65536, controller off: SpecCtl adapt=0, vfix=65536, vcut=0, so G9_SPEC_VOCAB/G9_NGRAM are inactive and CFG-11 is a no-op. DraftStop is active (a=.83,b=.50,cap=10,pmin=.5,pdrop=.3, logistic fit from other cards). A cycle runs catch-up+draft0, up to 5 single-pair m.mtp steps, each followed by draft()->topk_rows (2 launches+2 D2H+sync per rank), verify, then settle topk_rows(D+1): up to 7 host rounds / 14 rank syncs; the 22-kernel draft step is not graph-captured. SPEC-01 and T-115 are the same lever; the device embed table (+272.8 MiB/card) is not in fit; sampled MTP top_k=0 does D+1 full-vocab row_to_host syncs in settle.",
+   "fix": "Correct env.md/spec v2, drop CFG-11; run T-119 profile then T-118 G9_SPEC_TRACE before SPEC-01/T-115/SPEC-02; merge SPEC-01 and T-115 into one acceptance with one wait per round, T-136 fit first, bounded waits, greedy exact then sampled; do not double-count their gains; T-150 handles sampled batching.",
+   "evidence": "baseline server log:4-5; mtp_head.cpp:86-106; spec_ctl.h:49-57,80-123; g9-server.cpp:841,1005-1016,1093,1102-1117; qwen35.hip:4234-4270,4335-4355; text.cpp:283-284; forge/release.py:100."
+  },
+  {
+   "severity": "major",
+   "where": "docs/spec.md:61-76; forge/bench.py:21,237-284; forge/config.py:29-30; forge/release.py:110-135; g9-kld.cpp:51; g9-vbench.cpp:94-115",
+   "problem": "Gates do not cover the release path: KLD is 12 chunks at n_ctx 512, load_mtp=false, prefill_chunk 512, QSA off and host KV off; widths check runs g9-vbench --check with P=64 prefill (mtp_pairs=false), forward_n 1..24, MTP off, only 10 widths (1,2,3,4,5,6,8,12,16,24) yet is labelled '1 to 24'; q4_mtp pairs/drafts and verify are never checked. Quant roles/T-124 use --chunks 4 and 0.026472/0.0181 while the gate uses 12 chunks and baseline 0.027525/0.030889 and limits QUANT_KLD_STEP/TOTAL .004/.010 in forge/config.py:30, not config.env. release.full_gate calls judge_kld(c,k,k,...) so step is always 0, A/B accepts score>-0.5% in 1 round with no by_metric/texts_equal, and prints 'passes of 1 to 24 columns'.",
+   "fix": "T-154 calibrate 4 vs 12 chunks and retire 4-chunk figures; T-135 probe 24 widths + 64K host-KV; T-151 add QSA/host-KV and sampled parity; ENG2-01 adds q4_mtp pair/draft/verify parity. Correct spec v2 KLD wording, roles/implementer-quant.md, and recommend controller fix release.full_gate, width labels and gate extension (T-160 documents).",
+   "evidence": "forge/bench.py:21,237-256,266-284; forge/config.py:29-30; config.env:32-33 (no QUANT keys); baseline.json baseline_kld {decode 0.027525, prefill 0.030889}; g9-kld.cpp:51 load_mtp=false/prefill_chunk=512; g9-vbench.cpp:97-114; roles/implementer-quant.md:7; forge/release.py:118-131."
+  },
+  {
+   "severity": "major",
+   "where": "qwen35.hip:3040-3100,3091-3170; qwen4_host.inc:556-625; PROFILE.md:5-21; T-148",
+   "problem": "G9_PARTS buckets are wrong: PartProf charges the interval ev[i-1]->ev[i] to kind[i]; inner part(POTHER/PJOIN) calls in rs_ksum/out_gdn/out_attn split the GDN/attention body so its compute is charged to 'other' and the outer PGDN/PATT bucket goes negative (-0.011/-0.004 ms at width 1), while outer ts_sum exchanges land in the next part's bucket (mixers/other); the LM head runs after the last event and is outside the sum. Width 1: other 3.650 of 8.662 ms (42%).",
+   "fix": "Amend T-148's how: depth-guard or remove inner part() calls inside labelled sections AND add explicit part() boundaries around outer ts_sum, PLE and LM head; attribute to the part that just ended (or record kind on entry). Verify GDN/attention >0, no negative bucket, sum within 5% of g9-vbench at widths 1,5,8 before sizing DEC-03/T-152/T-104.",
+   "evidence": "qwen35.hip:3040-3100,3091-3170; qwen4_host.inc:556-625; results/profile/PROFILE.md:6-12; T-148 text."
+  },
+  {
+   "severity": "major",
+   "where": "g9-server.cpp:449-451,538-589,764-815; qwen35.hip:2529,3722-3724; upstream-pin a14ed03; T-149",
+   "problem": "Server cancel is only checked in emit(); read/feed runs to completion. Release has n_slots=1 so yield_fn is not installed; under row split pf_yield returns immediately when comm_ is non-null. A client disconnect during a 30K-196K prompt keeps both cards busy until prefill ends; --slots>1 serializes because row split disables overlap. Upstream-pin 2.1.3 already fixes this in a14ed03 (G9_SPLIT_CANCEL): at each chunk start rank0 asks split_stop and posts pf_dec (go/stop) to rank1 via pf_arr; on stop split_edge saves a checkpoint (G9_READ_KEEP) and both throw the same n_past; ts_run closes the handshake so rank1 does not wait 30 s; upstream stopped a 22K read that took 14.8 s. My r1 T-149 how proposed a new callback design; this is better.",
+   "fix": "Amend T-149 to port a14ed03's split_stop/split_edge/pf_dec/pf_arr handshake and wire g9-server cancel/gone_edge (including non-stream and /v1/messages), keep G9_SPLIT_CANCEL=0 fallback; add disconnect tests at 2K/32K via T-134; document row-split two-slot serialization in spec v2; keep no new sync on the non-cancel path.",
+   "evidence": "git -C run/engine show a14ed03 --stat and full diff (chunk-start handshake, 22K/14.8 s note); g9-server.cpp:449-451,538-589,764-815; qwen35.hip:2529,3722-3724; baseline server log:21 '1 slots, mtp 6'."
+  },
+  {
+   "severity": "major",
+   "where": "docs/spec.md:88; fit.cpp:39-97,107-124,233; baseline server log:6,13,21; T-136/T-142/T-137/T-139",
+   "problem": "Memory contract is not enforceable: fit.cpp computes per_token/state/row/fixed from full c0 config (only weights halved), uses KV_SLOTS 8192 while qsa_slots() is 12288, omits the 11.52 GB PLE mmap, host KV 2.8 GB/rank/slot (5.54 GB machine-wide at 196K), checkpoints 4 GiB/slot and page tables; it prints 17.1 of 17.1 GB free while the server logs VRAM 15.0 of 17.2 GB in use (13.97 GiB, ~2.05 GiB free). Spec says 14.2 GiB/card and 55 GiB free, but node0 is 61.25 GiB free under a 51.77 GiB plan cap, TTM 60.75 GiB/card, KFD 114.1/118.1 GiB; host memory is uncached (PLE cold page up to 19.7 ms, host-KV miss ~165 us/token); 0.8 GiB/card delta is not gated. T-136/T-137/T-139 files carry forbidden run/engine/ prefixes; T-139 is ready priority 0 with dangling depends R14-01 and G9_KV=q8_0/G9_KV_HOST=0 could run before fit is fixed.",
+   "fix": "Fix spec v2 memory section with rig numbers and host ledger; run T-136 before SPEC-01/T-115/SPEC-04/CFG-06/T-139 and T-142 alongside for the observed 196K ledger; T-137 admission after; hold T-139 until T-136+T-142 and repair its depends and files; recommend controller add a gate VRAM<=0.8 GiB/card check.",
+   "evidence": "fit.cpp:39-97,107-124,233; baseline server log:6,13,21; results/host.json:6,52; run/engine/src/models/qwen4-35b-a3b/qwen4_qsa.inc:547,606,636-652; T-139 config_patch; T-136/T-137/T-139 files."
+  },
+  {
+   "severity": "major",
+   "where": "forge/profiler.py:61-76,96-108; results/profile/PROFILE.md:67-76; T-131/T-157/T-158; docs/agents.md:36-37",
+   "problem": "Profile/kstats are unusable and mislead tickets: hg9 kstats prints '0 kernels, 0 listed' because bare llvm-readelf fails on LLVM 23 without an absolute argv[0]; T-131 asks an agent to edit forge/profiler.py and cli.py, which roles/_common forbids. The decode profile runs g9-gen -f kld-text.txt (34,068 B) without --ctx, defaults ctx 4096 and exits, leaving four roclr blit kernels in PROFILE.md; hg9 profile decode has the same omission. Prefill profile is g9-gen --pp 2048 (MTP off, 2x1024 chunks, 3 runs), not the scored server path.",
+   "fix": "Vote T-131 0 and escalate to controller/owner as a one-line absolute-path fix; T-157 publish the trunk kernel table via existing .co files or hg9 cpu (CPU-only, works under HALT); T-158 re-measure a valid decode trace with --ctx 16384 and release env; mark PROFILE.md decode invalid and label prefill g9-gen caveats in docs v2; do not size DEC-02/05/06/T-104/T-121/T-128 from the broken kstats/profile.",
+   "evidence": "forge/profiler.py:61-76,96-108; results/profile/PROFILE.md:67-76; results/profile/profile.json decode1 kernels copyBuffer/fillBufferAligned total 6.64 ms; bench/prompts/kld-text.txt 34068 B; roles/_common.md; T-131/T-157/T-158."
+  },
+  {
+   "severity": "major",
+   "where": "docs/spec.md:23-32,40,88; results/ceilings.json; forge/gguf.py:92-133; hardware F1-F7; quant Q1/Q7",
+   "problem": "Ceilings and memory/thermal text are other-machine or nominal: prefill 5,479 uses 16.41 TF/s (1.0 GHz nominal) while R10 measures 17.66 TF/s fresh and 17.34 in-engine (5,896 tok/s with the same 5.99 GFLOP/token, which is a hardcoded default in gguf.py:118, not computed from the GGUF); spec's 245/400/510 disagree with ceilings.json 242.8/389.7/493.5; ceilings count unique 3.2803 GB/token including dead blk.40 (48.8 MB/token), counting mirrored tensors once and ignoring v4 padding (+84 MB); actual read is ~3.52-3.76 GB/token (3.76 incl state) giving a 212-226 tok/s stream floor; MTP ceilings assume 85% expert reuse, 4.5% draft bytes and constant p; the separate 12-07 MTP head (915 MB, all Q8_0) is in no ledger; spec says 25.6% is 'a third', 14.2 GiB/card, 170 W and 85/90/100 C vs rig 13.97 GiB, 150 W, 82/87/97 C, 1 reboot left.",
+   "fix": "In docs v2 use ceilings.json numbers labelled as model estimates, or recompute with measured sustained rate and actual traffic incl. mirrors/padding/state/MTP head/excluding blk.40; cite 150 W, effective trips and trip history; ask controller to fix gguf.py ceilings; T-153 publishes the ledger, T-141 measures sustained TF/s.",
+   "evidence": "forge/gguf.py:92-133; results/ceilings.json by_class/types; research/RESEARCH.md:106-117,216-241,288; results/host.json:19,32; baseline server log:6,21; quant review Q1/Q7; hardware review F1-F7."
+  },
+  {
+   "severity": "major",
+   "where": "docs/decisions.md:18-20; docs/spec.md:36-41; docs/build-plan.md:39-42; QNT-01/QNT-02/T-124/T-121/T-122/T-123",
+   "problem": "D-03 says one model while LANE_QUANT=1 and every quant ticket needs a registered derivative GGUF and a model change; spec says the dense path 'sits at Q8_0 or floats' but the mixers are already Q8_0 (160 tensors, 0.3638 GB of 0.3723 class; only blk.40 hc is Q5_K), so QNT-01 (+5%, 12/8-bit from floats) is premise-false and 12-bit is 1.41x larger; QNT-02 duplicates T-121 and proposes --allow-requantize double quantization although local BF16 + Unsloth imatrix exist. T-124 is priority 0, uses 4 chunks/wrong baseline and lacks depends from T-121/122/123; T-121/T-123 list forbidden forge/gguf.py and nonexistent tools/quantize/quantize.cpp; no per-class ledger; T-152 exact unpadding (83.6 MB/token) and the T-1xx research tickets are missing from build-plan.",
+   "fix": "Amend D-03: UD-Q4_K_XL stays baseline identity, quant lane may ship one registered byte-preserving KLD-gated derivative revertible by config. Drop QNT-01/QNT-02. Order T-153/T-154 -> T-124 at 12 chunks -> T-155 variants -> T-152/T-121 -> T-122 -> T-123/IQ; fix ticket files/depends (T-159); rewrite spec lever list and build-plan quant order.",
+   "evidence": "GGUF parse mixer types (160 Q8_0, 83 F32, 6 Q5_K); ceilings.json hc Q8_0 0.3638; research/R08.json R08#1,#13,#14; T-124 how '--chunks 4', 0.026472/0.0181; T-121 files forge/gguf.py+tools/quantize/quantize.cpp; git cat-file -e hg9/trunk:tools/quantize/quantize.cpp fails."
+  },
+  {
+   "severity": "major",
+   "where": "docs/spec.md:69-76; forge/bench.py:266-284; T-124/T-154; quant Q8",
+   "problem": "Expected per-class KLD deltas (attn_qkv_gate <=0.0014, guesses 0.0005-0.002, head 0.001-0.006) sit at or below metric noise: spec.md:76 says one reordered fp32 sum moves KLD by a few thousandths, slice dependence is 0.00109 (R13#15), and the quant step limit is 0.004. judge_kld uses only mean KLD and top-1; PPL/median/p99/max are discarded and PPL is near-blind (R08#11); GSM8K has 4-item (2 pp) resolution and no long-prompt gate for quant tickets; published Unsloth KLDs are whole-model in another harness contaminated by experts/token_embd.",
+   "fix": "Spec v2 should treat KLD as a whole-model drift bound: T-124 at 12 chunks with paired repeats and V0 control, judge single changes only above noise, record PPL/median/p99/max, require paired GSM8K lost/won and a long prompt for the first accepted quant ticket; T-154 calibrates the 4-vs-12 slice and roles/implementer-quant.md is corrected.",
+   "evidence": "docs/spec.md:69-76; forge/bench.py:266-284; research/R13.json R13#4/#15; research/R08.json R08#11-12 and verification R08#12; T-124/T-154 texts."
+  },
+  {
+   "severity": "major",
+   "where": "forge/release.py:143-172,110-135; forge/campaign.py:546-576,938,1120-1129; forge/gpu.py:401-410; workflow/schemas/adjudication.json",
+   "problem": "Controller defects touch the engine release: release.final treats a non-empty full_gate dict with ok=False as success and stages/serves it, walks only 5 tags; full_gate A/B accepts score>-0.5% in 1 round ignoring by_metric/texts_equal and calls judge_kld(c,k,k,...) (step always 0); code_review returns None on reviewer failure and develop treats it as no blocking issue; ready<8 blocks all agent tickets (18 ready config/host, 0 implementers, early DEC/PF never started); API refusal at prepare crash-loops; Lease resets timeout while HALT exists so deadline release can block forever; adjudication schema backlog maxItems 70/decisions maxItems 60 vs 95 open tickets and 66 blocker/major findings in round 1.",
+   "fix": "Record as controller/owner recommendations (agents must not edit forge/): require res['ok'], walk all green tags, use bench.ab acceptance/per-metric/texts rules, fail or retry failed code review, remove ready<8, make HALT deadline-aware, catch ApiDown; raise adjudication maxItems before adjudication or it fails 3 repairs; spec v2 must describe actual release criteria and T-160 documents the defects.",
+   "evidence": "forge/release.py:110-135,143-172; forge/campaign.py:546-576,938,1120-1129; forge/gpu.py:401-410; workflow/schemas/adjudication.json maxItems 70/60; run/STATUS.txt 18 ready/0 implementing; my count of round-1 blocker+major findings = 66."
+  },
+  {
+   "severity": "major",
+   "where": "run/state/campaign.json tickets; roles/_common.md; research/R11.json; workflow F11-F15",
+   "problem": "Ticket hygiene/order blocks a safe build loop: forbidden or missing paths in T-121/T-123 (forge/gguf.py, tools/quantize/quantize.cpp), T-124 (forge/bench.py, forge/gguf.py), T-131/T-133 (forge/), T-136..T-139 (run/engine/ prefix); dangling depends silently ignored by tickets.py:101-104 for T-109 (R02-XCH-BLKS), T-115 (R05-01), T-126 (R09-01), T-130 (R10-02), T-139 (R14-01) while T-139 is ready at priority 0; 13 cost-L tickets vs 150-min agent timeout; heavy file overlap (qwen35.hip 16, qwen4_host.inc 13, qwen4_rsplit.inc 12, g9-server.cpp 11); no ccache on the rig (run/ccache 60K), baseline build 27 min dominated by mv.hip ~26 min, while docs claim builds take minutes/are prebuilt and six implementers not ten.",
+   "fix": "T-159 audits/normalizes files, depends, kind/lane and size before work starts; hold T-139 until T-136+T-142; sequence same-file tickets and bundle mv.hip/mv_row touches (T-121/T-123/T-156) with rebuild cost named; split L tickets into S/M stages; recommend controller install ccache or share build objects; docs v2 state the real build cost and 10 implementers.",
+   "evidence": "campaign.json ticket files/depends; git cat-file -e hg9/trunk:tools/quantize/quantize.cpp fails; forge/tickets.py:101-104; roles/_common.md; `command -v ccache` empty, du run/ccache 60K; research/R11.json R11#16 (08:59-09:26 build, mv.hip ~1538 s); docs/build-plan.md:58-59."
+  },
+  {
+   "severity": "major",
+   "where": "T-108/T-114/T-111/T-125/T-126; qwen4_host.inc:742-793; g9-vbench.cpp:97-114; T-151/T-134",
+   "problem": "MTP ticket overlaps and exactness are unresolved: T-111 and T-125 both skip ts_h (T-125's all-pointer-source design subsumes T-111's hbuf_/mtph_ plus prefill hcat_/hpend_); T-126 also removes ts_h for prefill pairs; summing them double counts. T-108 (exact=false) and T-114 (exact=true) are the same KV-only catch-up idea and disagree on exactness; switching last-column computation to a one-column path can change fp32 sum order, and the gate never runs q4_mtp pairs (g9-vbench --check: P=64 prefill with mtp_pairs=false, forward_n only). No existing ticket tests q4_mtp prompt pairs, draft0 np>1, verify columns or h-broadcast skipping bitwise.",
+   "fix": "Merge T-111 into T-125 and pick one of T-108/T-114; mark T-114 non-exact until proven and do T-125 first; new ENG2-01 measures q4_mtp pairs/draft0/verify parity vs trunk/one-token and sampled MTP on/off; add MTP-on cases to T-151/T-134; recompute all five tickets' bytes/gains on actual chunk sizes (722/936 or CFG-06 1084/1717).",
+   "evidence": "qwen4_host.inc:742-793,752; g9-server.cpp:1005-1020; g9-vbench.cpp:97-114; T-108/T-114/T-111/T-125/T-126 texts; kernel review finding 10; research/RESEARCH.md:309,320."
+  },
+  {
+   "severity": "major",
+   "where": "tsplit.inc:32-35,63-66,121-124,186-189,291; qwen4_rsplit.inc:36-39,52-55,477-480,727-730,741-744,1064-1067; T-132; hardware F10",
+   "problem": "Hardware finding 10 says docs/code have no bounded poll limit; in fact tsplit/q4_rsplit flag waits already have 30 s wall_clock limits ('never hang the card'), and TsComm sets limit=30 s. Yet T-132's rolled-kernel swap hung pp4096 >560 s vs 2.52 s baseline, so the hang is outside or defeats those waits (swapped binary or host harness) or the timeout only sets err without stopping the peer; one of two reboots is already used and the default hg9 lease can hold a wedged GPU for 10 min. The rule and host-side timeout are still missing from spec/workflow.",
+   "fix": "Keep a spec/workflow rule: every cross-card wait/device chain needs a bounded deadline that reports and stops both ranks, and every trial binary runs under an explicit host timeout; T-132 must attribute the pp4096 hang with an unchanged-.co control and per-family timeouts, and a health check follows any timeout; correct hardware F10 wording in v2.",
+   "evidence": "tsplit.inc:32-35,63-66,121-124,186-189,291; qwen4_rsplit.inc:36-39,52-55,477-480,727-730,741-744,1064-1067; T-132 why/how/risks; run/STATUS.txt counters reboots=1; hardware review F10."
+  },
+  {
+   "severity": "major",
+   "where": "g9-server.cpp:764-815; src/core/ckpt.cpp; bench prompts; T-134/T-151/T-135",
+   "problem": "Prompt-cache and checkpoint reuse is a core serving path with no parity probe: the release server saves/restores checkpoints and reuses prefixes (baseline log: 'prompt 79 (78 reused)', '10300 of 10300 tokens ... differs from slot 0's chat (10280 tokens) from token 27 on'), and the edit metric (weight 0.05) relies on it. T-134 covers single-request API/stream/sampled/2-slot, T-151 compares QSA/host-KV logits, T-135 widths and a needle prompt; none compares a cached/checkpoint-restored continuation to a cold server, so stale row-split/host-KV/MTP slot state (pt/hb/mtp_n) could change text only in multi-turn or edit use.",
+   "fix": "New ENG2-02: on trunk release env compare greedy continuation after prefix reuse/checkpoint restore at 2K, 32K and 64K, and after a mid-prefill disconnect (once T-149 lands), against a cold server with the same full prompt; include --slots 2; fold into T-134 if adjudicator prefers one live-server ticket.",
+   "evidence": "g9-server.cpp:764-815,1212-1220,1500-1520; baseline server log:42-49; T-134/T-135/T-151 texts; forge/release.py:87-102 soak (no multi-turn prefix case)."
+  },
+  {
+   "severity": "minor",
+   "where": "docs/build-plan.md:21,56-59; run/state/campaign.json CFG-02..12; research/RESEARCH.md:431-449",
+   "problem": "Remaining config/plan mismatches: CFG-11 G9_SPEC_VOCAB=65536 is a no-op under the 12-07 head (controller off, vcut=0); CFG-02/03 G9_RS_DMA is read only in TsComm::join which default rs_ko/rs_fcol never calls (R09#7); CFG-04 G9_TS_G=128 is measured exact no-op, CFG-05 512 slower; CFG-07 HSA_ENABLE_INTERRUPT=0 no pass change; CFG-08 HIP_FORCE_DEV_KERNARG=1 reported no-op on gfx900; CFG-09/10 scalar pmin mixed; T-107 G9_TS_LONG=64 slower (0.422 vs 0.387 ms); docs still say six implementers vs directive's 10.",
+   "fix": "Prune these no-op config tickets before gate time (they are ready and consume GPU turns), keep CFG-06 (G9_PCHUNK=2048) first and feed its chunking into PF-02; defer CFG-09/10 until T-119; fix implementer count in build-plan v2.",
+   "evidence": "mtp_head.cpp:86-106; spec_ctl.h:49-57; qwen4_rsplit.inc:1123-1140; tsplit.inc:335,419-430; research/RESEARCH.md:376-379,431-449,526-528; docs/directive.md:43; docs/build-plan.md:58."
+  }
+ ],
+ "ticket_votes": [
+  {
+   "id": "DEC-02",
+   "priority": 0,
+   "gain_pct": 0.0,
+   "confidence": 0.95,
+   "note": "DROP/superseded by T-105. Trunk plain decode nt=1 runs k_ffm (G9_RS_FFM=1 default; active FM1 code 22,248-22,816 B, 0 vspill), not k_ffn; k_ffn runs only G9_RS_FFM=0 or the Q8_0 head FFN. Clang-17 code/spill premise does not hold on native clang 23; workflow's priority 95 is wrong."
+  },
+  {
+   "id": "PF-02",
+   "priority": 95,
+   "gain_pct": 0.0,
+   "confidence": 0.95,
+   "note": "Do first once HALT clears; blocked now. Must profile the release server path at 2,167 tokens (3 chunks of ~722/723 at G9_PCHUNK=1024; 2x1084 after CFG-06) and 10,300 (11x~936; 6x1717 after CFG-06), with MTP pairs, QSA on the last pp2048 chunk (pbase 1444+722>2051), host KV and checkpoint on; separate compute, exchange, peer wait and idle. Also fix profiler commands (T-158) and gate CFG-06 first."
+  },
+  {
+   "id": "DEC-03",
+   "priority": 55,
+   "gain_pct": 0.7,
+   "confidence": 0.45,
+   "note": "Real but smaller than 2.5%: upstream 131.9->134.6 tok/s is +2.0% plain = +0.4% score at plain weight 0.20 (+1.2% if all decode widths). k_gdn_head<128,1,true> 79 VGPR/0 spill/7,236 B, grid 16 blocks of 512 (16/64 CUs), state 2 MiB/layer/card; upstream uses __builtin_amdgcn_sdot4 (absent on gfx900) so port with g9_sdot4 and fixed 0..3 reduction order, verify widths 1..24. Profile after T-148."
+  },
+  {
+   "id": "QNT-01",
+   "priority": 0,
+   "gain_pct": 0.0,
+   "confidence": 0.95,
+   "note": "DROP as written: mixers are already Q8_0 (GGUF parse: 160 Q8_0 tensors; ceilings hc Q8_0 0.3638 of 0.3723 GB); 12-bit is 1.41x larger; only blk.40 hc is Q5_K. Also kind=code/lane=quant would bypass quant KLD/GSM8K gates (workflow correct). Real levers: T-152 exact unpadding, T-122 up Q6_K."
+  },
+  {
+   "id": "DEC-05",
+   "priority": 0,
+   "gain_pct": 0.0,
+   "confidence": 0.95,
+   "note": "DROP. Premise is stale clang-17 spills. Native clang 23 kstats: active mixers k_hcw<1..4> 16,808-20,660 B/0 vspill, k_hcfn<2..16> 17.5-20.3 KB/0, k_hcx<4..12> 15.0-24.1 KB/0, k_q4_hcf<3> 10,488 B/0; only k_q4_hcdown_p<1,2> spills (138 vspill, 23,068 B) and G9_HC_P defaults 0. Real mixer levers are T-104/T-117 occupancy, T-152 and T-144 prefetch."
+  },
+  {
+   "id": "DEC-01",
+   "priority": 25,
+   "gain_pct": 0.2,
+   "confidence": 0.3,
+   "note": "Tiny experiment, not a 1% lever. Upstream a1c5286 G9_RS_BAL measured traced -0.15 ms/token but untraced flat 131.3->131.6 tok/s and MTP4 flat; b3aadab turned it off by default (upstream-pin qwen35.hip:2682 requires G9_RS_BAL set, while upstream env.md still says default 1). Fork TsWorker spins 2 ms/yield then waits. Only if threads are pinned to separate node0 physical cores; a spinning core costs energy on a 150 W rig."
+  },
+  {
+   "id": "SPEC-01",
+   "priority": 70,
+   "gain_pct": 1.5,
+   "confidence": 0.35,
+   "note": "Largest MTP engine lever but L and same lever as T-115: merge/sequence and never add gains. Cycle: up to 6 single-pair m.mtp steps + verify + settle = 7 host topk rounds / 14 rank syncs; draft step 22 kernels not graph-captured. Needs +272.8 MiB/card device embed table in T-136 fit, bounded waits, greedy first; T-119 profile then T-118 trace before building."
+  },
+  {
+   "id": "PF-04",
+   "priority": 50,
+   "gain_pct": 1.5,
+   "confidence": 0.3,
+   "note": "Cap at ~1.5% score, not 8%: all HB+HK+HSS dense FP16 GEMMs are 311.9 ms/card/run of the ~1,544 ms pp2048 wall (R10#13); even 17.66 TF/s everywhere saves ~90 ms/card (~2.3% score max). Measured rate is already 17.66 fresh/17.34 in-engine, so 14 TF/s is not the gap; T-128 is the concrete first step (k_gemm_hk 54.4 ms/card, 6.49 TF/s), T-130 pins rocBLAS solutions. After PF-02/T-146; no new hand GEMM without PF-02 showing a shape >15% wall."
+  },
+  {
+   "id": "PF-01",
+   "priority": 45,
+   "gain_pct": 0.4,
+   "confidence": 0.4,
+   "note": "seed/pf-att exists (merged trunk) and affects QSA prompt attention k_qs_e2/v2 only: pp2048 last chunk (all 722 rows QSA) and pp8192 chunks 2..11 (9/11 chunks) = most prefill work, exact same sum order. Never ran on this rig; needs T-151 QSA parity (KLD at ctx512 never enters QSA) and width check doesn't reach QSA. Gain ~0.3-0.5% score, S."
+  },
+  {
+   "id": "PF-03",
+   "priority": 0,
+   "gain_pct": 0.0,
+   "confidence": 0.95,
+   "note": "DROP/merge into T-109. As written ports upstream rs_pf/TsComm::join, never called with default G9_RS_KO/G9_RS_FFN_COL (rs_ko/rs_fcol on for Qwen4 MoE). Default comm_->sum/xch use k_ts_suml/xch which already issue writes and reads in one launch; measured two-stream copy at 2 MiB each way is only 12.7% faster (0.338/0.210 vs 0.387 ms), capping the gain at ~0.4% score, not 3%."
+  },
+  {
+   "id": "DEC-04",
+   "priority": 18,
+   "gain_pct": 0.15,
+   "confidence": 0.3,
+   "note": "Bulk halves/peer copies must be dropped: 16 MiB hipMemcpyPeer 4.54/3.80 GB/s, peer reads 3.06/3.14, writes 6.28/5.21 vs host x8 6.90/7.08 and x16 13.51/14.13 GB/s; P2 layout timed out 180 s. Only small flags/writes can win: 8 KiB decode P1 5.166 us vs 5.216 us host with A=GPU0/B=GPU1, but 6.078 us (+16.5%) reversed; after CFG-01 rank0=GPU1 so upstream's B=rank1/A=rank0 is the slower orientation. Scope to flags in the measured-faster orientation, bounded timeout/fallback and soak; <=0.3% score."
+  },
+  {
+   "id": "DEC-06",
+   "priority": 0,
+   "gain_pct": 0.0,
+   "confidence": 0.95,
+   "note": "DROP/re-scope. Named k_attn_split2<6,false,1,3/2/5> launches only when n_head/n_head_kv==6 (qwen35.hip:3247); Qwen4 is gqa=8 and qwen4_qsa.inc:586 throws unless gqa=8. Row split runs k_attn_split<8> 125 VGPR/0 spill/10,200 B, k_attn_split_b<8> 126/0/10,396 B, k_qsa_score_b<4> 143/0/7,044 B: all 0 vspill on clang 23. (k_attn_split2<6,true,1,3> has 16 vspill but is never launched.)"
+  },
+  {
+   "id": "DEC-07",
+   "priority": 30,
+   "gain_pct": 0.35,
+   "confidence": 0.25,
+   "note": "Fewer launches: decode-graphs.md gfx900 stream gap 2.05 us vs graph 1.50 us; plain pass ~332-390 kernels/card, so max saving ~0.5-0.6 ms of 9.0 ms (~1% score max if all gaps vanish). Dependent-phase fusion costs the same ~1.5 us in-kernel barrier; only independent neighbours help. Must keep graph shape/G9_GRAPH_CHECK; profile decode invalid until T-158. Low priority."
+  },
+  {
+   "id": "DEC-08",
+   "priority": 40,
+   "gain_pct": 0.5,
+   "confidence": 0.32,
+   "note": "Fused GDN draft check (upstream b9953d8/9271139, k_rsg_ver2): upstream +1.7% MTP prose on MI50 = ~0.7% score max. Fork nt>=2 already uses G9_GDN_COLS=2 three-launch prompt path (qwen35.hip:3626); fusing first into second saves ~1 launch/layer x30 ~45 us of a verify (~0.3% score). Needs DEC-03/verification at widths 2..8 with hg9 exact; keep low."
+  },
+  {
+   "id": "SPEC-02",
+   "priority": 50,
+   "gain_pct": 0.6,
+   "confidence": 0.35,
+   "note": "Premise wrong for release: --mtp auto + 12-07 head gives spec_on=false, controller off, DraftStop pmin=.5/pdrop=.3 depth 6, draft_vocab 65536; SpecCtl adaptive depth/G9_SPEC_VOCAB inactive. Needs T-119 measured draft cost and T-118 trace first; T-118 covers both DraftStop and SpecCtl. Do not count SPEC-02 and T-118 separately."
+  },
+  {
+   "id": "PF-05",
+   "priority": 45,
+   "gain_pct": 1.2,
+   "confidence": 0.3,
+   "note": "Routed experts in prefill: one matmul an expert, rows grouped. Routed experts ~1,030.8 GFLOP/card/chunk; mmqk_pk inner loop 32 pk_mad vs ~40 other (~44% math, unverified ISA -> T-146). Needs PF-02 and a crossover measurement of tokens/expert; exact=false, L. Could be large but unproven; keep below T-106/T-128."
+  },
+  {
+   "id": "QNT-02",
+   "priority": 0,
+   "gain_pct": 0.0,
+   "confidence": 0.95,
+   "note": "DROP/merge into T-121: same GDN attn_qkv_gate+ssm_out Q6_K idea. Quant review right that it proposes --allow-requantize double quantization from Q8_0 while local BF16 (112.8 GB) + Unsloth imatrix exist. T-121 is the cleaned ticket after T-124/T-155."
+  },
+  {
+   "id": "INF-01",
+   "priority": 0,
+   "gain_pct": 0.0,
+   "confidence": 0.95,
+   "note": "DROP as written: already true. This rig runs native TheRock HIP 7.14.60850/clang 23; baseline and trunk build with $ROCM_PATH; results/host.json runtime native; Docker/ROCm 6.3.4 absent. D-13's container premise is superseded; if anything remains it is a build-flag search with no claimed gain."
+  },
+  {
+   "id": "SPEC-03",
+   "priority": 5,
+   "gain_pct": 0.1,
+   "confidence": 0.25,
+   "note": "Prompt lookup up to 31 drafts: NMAX 24->32 touches buffers/graphs/fit; R07#11 shows w=31 loses 17-21% at p=.95 and 2.35-6.91% at p=.98 vs w=19, wins only near p=.99; changes blocks. Low priority, needs T-136 fit; keep as optional edit-path experiment."
+  },
+  {
+   "id": "SPEC-04",
+   "priority": 25,
+   "gain_pct": 0.8,
+   "confidence": 0.2,
+   "note": "DFlash2 drafter beside row split: drafter GGUF is not on the rig; row split refuses DFlash2; memory uses wrong 14.2 GiB baseline and ledger is broken (T-136). Needs model acquisition, T-136, T-134 parity and T-151; L with low confidence. Keep low."
+  },
+  {
+   "id": "T-106",
+   "priority": 68,
+   "gain_pct": 1.5,
+   "confidence": 0.38,
+   "note": "Exact pre-unpack q8_1 into mmqk_pk even/odd layout once a row. Kernel review: proposed 136 B record doubles activation bytes/VGPR vs 72 B row; TB=4 needs ~128 VGPR and spills. Use TB=2 and split weight q[] build into two ib halves (16 pk2 live), or a k_swiglu_q8 that writes packed records directly; cap 1.5-2.0% until isolated k_mmqk_lp timing proves >=1.3x. Needs T-146 ISA audit and PF-02; prefill lane."
+  },
+  {
+   "id": "T-108",
+   "priority": 52,
+   "gain_pct": 0.8,
+   "confidence": 0.4,
+   "note": "exact=false; overlaps T-114 (same KV-only catch-up; merge, pick one, do not double count). Chunk arithmetic wrong: pp2048 3x722/723, pp8192 11x936/937 (not P=1024/8 passes; CFG-06 -> 2x1084/6x1717). Runs full blk40 over all P prompt pairs; skipping earlier outputs must keep last-column sum order and MTP KV/indexer rows; verify with ENG2-01."
+  },
+  {
+   "id": "T-111",
+   "priority": 25,
+   "gain_pct": 0.3,
+   "confidence": 0.35,
+   "note": "Overlaps T-125: both skip the MTP h ts_h exchange; T-125's all-pointer-source design subsumes T-111's hbuf_/mtph_ plus prefill hcat_/hpend_. Merge T-111 into T-125 and do not count both. exact; S; wait for T-125."
+  },
+  {
+   "id": "T-103",
+   "priority": 65,
+   "gain_pct": 0.7,
+   "confidence": 0.55,
+   "note": "High confidence exact: width 5 has NS=2 chunks, re-reading shared expert 1,671,168 B/layer/card = 66.85 MB/pass (2.75% of width-5 stream; ~0.39 ms = 0.5-0.7% score; widths 6-8 more). Do T-145 first to move the shared Q8_0 chunk out of FM3 (active FM3 code 27,884-29,384 B, 0-2 vspill), then chunk-union with rolled group loop; keep all four TG/TD instantiations <32 KB."
+  },
+  {
+   "id": "T-101",
+   "priority": 55,
+   "gain_pct": 0.35,
+   "confidence": 0.55,
+   "note": "Cheap exact: router rows map to blocks 0..32 (n = b*8+wave, 33/64 CUs) and blocks 0..63 all hit gbar anyway; rewrite n = wave*G + b so all 64 blocks cover the 257 rows. 42.1 MB/card at ~0.20 vs 0.106 ms; ~0.3-0.4% score. Verify unchanged sum order (row-independent) and G9_GRAPH_CHECK."
+  },
+  {
+   "id": "T-112",
+   "priority": 35,
+   "gain_pct": 0.15,
+   "confidence": 0.3,
+   "note": "Port upstream c477177 upload staging under row split: fork mtp_upload uses direct pageable hipMemcpyAsync for n>NMAX when split_=0 (8 MiB/chunk, 192 KiB at 24 rows); upstream removed 53 HSA registrations but measured same 120.2 tok/s. Potential compaction-pause robustness only; check with T-113 before/after. Gain ~0.2%, not 0.7% claimed; exact; S."
+  },
+  {
+   "id": "T-114",
+   "priority": 52,
+   "gain_pct": 0.8,
+   "confidence": 0.4,
+   "note": "Overlaps T-108 (same KV-only catch-up; merge, pick one). exact=true is unproven: skipping attention output/MoE on non-last columns and changing the last column's kernel can change fp32 sum order; hg9 exact never runs q4_mtp pairs (P=64 prefill with mtp_pairs=false). Mark non-exact until ENG2-01 parity + acceptance trace; T-125 (simpler exact) first. Correct chunks to 722/936 (or 1084/1717)."
+  },
+  {
+   "id": "T-121",
+   "priority": 65,
+   "gain_pct": 1.4,
+   "confidence": 0.45,
+   "note": "GDN attn_qkv_gate + ssm_out Q6_K saves 243.8 MB/token = 0.306 ms/pass at 796 GB/s (32.6% of token bytes), realistic ~1.2-1.5% score. Needs T-124 12-chunk KLD, T-155 byte-preserving variant from BF16+imatrix, and a new v4 Q6_K matvec (K=2048/4096, NT 1..24); output.weight stays ROW for lm9. Fix files: remove forge/gguf.py and nonexistent tools/quantize/quantize.cpp (T-159). KLD-gated."
+  },
+  {
+   "id": "T-122",
+   "priority": 45,
+   "gain_pct": 0.7,
+   "confidence": 0.4,
+   "note": "hc up (attn+ffn) Q6_K saves 40.63 MB/card = 0.102 ms ceiling at 398 GB/s/card (~0.2 ms at current ~200 GB/s/card mixer rate; ~0.5-0.85% score). Needs Q6_K decoder in k_hcw/k_hcfn/k_hcx/k_q4_hcf/k_q4_hcdown (K=256, one 53-word block, <32 KB) and T-124 KLD; Unsloth ships hc up Q6_K only in low UD types. Do T-152 exact unpadding first."
+  },
+  {
+   "id": "T-144",
+   "priority": 60,
+   "gain_pct": 0.4,
+   "confidence": 0.4,
+   "note": "Size g9_code_pf budgets to actual code: k_hcw<1..4> 16,808-20,660 B vs HCW_KB=15 (15,360); k_hcx<4..12> 15,000-24,052 vs HCX_KB=14; k_hcfn 17.5-20.3 KB vs 17; active k_ffm FM1/2/3 21,800-29,384 B vs 20/23/27 KB (FM3 active pairs are Q4_K/Q5_K, Q5_K/Q6_K, Q4_K/Q6_K). Exact, S, CPU-only build; use T-157 kstats; do early to help hot kernels."
+  },
+  {
+   "id": "T-125",
+   "priority": 55,
+   "gain_pct": 0.5,
+   "confidence": 0.45,
+   "note": "Skip MTP h ts_h broadcast for all pointer sources (hcat_/hpend_/hbuf_/mtph_) with ts_h fallback for unknown hb; subsumes T-111. Actual prefill pairs are P~722/936 -> 22.6/29.3 MiB each way (not 32 MiB for P=1024), giving ~0.3-0.6% score; decode draft calls save 32 KiB/pair. exact; verify pointer-source coverage and keep whole() exchange before pairs. Do before T-108/T-114; recompute after CFG-06."
+  },
+  {
+   "id": "T-102",
+   "priority": 60,
+   "gain_pct": 0.8,
+   "confidence": 0.45,
+   "note": "One-column gate/up has 36 items on blocks 0..35 of 64; spread the 288 waves over all 64 blocks (k_ffm already launches RS_G=64, barrier uses gridDim.x so safe). 233.3 MB/card at 36/64 CUs ~1.05 vs 0.586 ms -> ~0.46 ms = 5% of width-1 pass (~1% score plain only). Exact; verify widths 1..24 and G9_GRAPH_CHECK; small M."
+  },
+  {
+   "id": "T-109",
+   "priority": 30,
+   "gain_pct": 0.35,
+   "confidence": 0.35,
+   "note": "Replaces PF-03; retarget to default k_ts_xch/k_ts_suml (join never called with defaults). Two-stream copy at 2 MiB each way is only 12.7% faster (0.338/0.210 vs 0.387 ms) capping ~0.4% score at P=1024 (~0.3% at actual chunks); needs T-143 SDMA event-wait resolution and bounded timeout; fix dangling depends R02-XCH-BLKS (T-159); T-107 G9_TS_LONG=64 already measured slower. Low priority."
+  },
+  {
+   "id": "T-147",
+   "priority": 50,
+   "gain_pct": 0.3,
+   "confidence": 0.35,
+   "note": "k_router_gemm<32,32,true> prefill: 240 calls/card, 108.96+106.60 ms = 215.6 ms of 7,982 ms kernel time (2.7%) at ~454 us/call. 32x32 with RN=RT=2 gives 4 outputs/thread, LDS-bound (4 LDS/4 fmaf, 71 VGPR). Add exact FP32 tiles <32,64>,<64,32>,<64,64> chosen by nt so >=64 blocks (nt=512 -> 32x64 = 64 blocks) and same per-output sum order. S, exact; gain ~0.3-0.5%."
+  },
+  {
+   "id": "T-105",
+   "priority": 55,
+   "gain_pct": 0.5,
+   "confidence": 0.45,
+   "note": "Correct retarget of DEC-02: apply readfirstlane/SGPR/rolled column-loop techniques to default k_ffm (plain runs successful FM1 <Q4_K,Q5_K,1> 22,800 B, <Q5_K,Q6_K,1> 22,816 B, <Q4_K,Q6_K,1> 22,368 B, all 0 vspill and already <32 KB). Gain smaller than DEC-02's claim (~0.5%); exact; do after T-145 code headroom; verify kstats all instantiations (T-157)."
+  },
+  {
+   "id": "T-118",
+   "priority": 55,
+   "gain_pct": 0.6,
+   "confidence": 0.35,
+   "note": "Column/rate-aware DraftStop/SpecCtl depth and stop rule: first collect G9_SPEC_TRACE on release server bench prompts (code/prose/edit). Derived 2.9-11.5% losses use t_draft=.98 ms from a 250 W x16 machine; release uses DraftStop (not SpecCtl); scalar pmin CFG-09/10 mixed. Trace-replay before build; keep outputs identical (only picks drafts); expected ~0.5-0.8% score if code+prose improve ~1.5-2%. After T-119."
+  },
+  {
+   "id": "T-128",
+   "priority": 62,
+   "gain_pct": 0.5,
+   "confidence": 0.4,
+   "note": "Rewrite k_gemm_hk (mixer down K=8192,N=260) at 96x64, 192 threads, TT8x4, DepthU16 double-buffered: current 85 VGPR/10,240 LDS/7,324 B code, 6.49 TF/s, 54.4 ms/card/run = 3.73% of pp2048 wall; Tensile TT8x4 reaches 13-15 TF/s. Saving ~25 ms/card/run = ~1.7% wall -> ~0.5-0.7% score (R10: +0.65%). Same 256-k fp32 folds for exactness; gemm.hip only, no mv.hip rebuild. Highest-confidence prefill kernel ticket."
+  },
+  {
+   "id": "T-152",
+   "priority": 65,
+   "gain_pct": 0.5,
+   "confidence": 0.5,
+   "note": "Exact zero-KLD byte win: v4 layout pads hc down_inject N=260 to 5x64=320 rows (repack.cpp:44), so every token reads 60 dead rows/layer: 40 layers x2 matrices x60x8192x34/32 B = 41.78 MB/card/pass = 83.56 MB/token = 0.105 ms at 398 GB/s/card (up to 0.21 ms at ~200 GB/s/card mixer rate). More than lm head Q5_K and exact; pack 4x64 + 4-row tail or mask superblock reads; touches repack/model/dec/mixn/host/hcpf. Raise priority."
+  },
+  {
+   "id": "T-115",
+   "priority": 45,
+   "gain_pct": 1.0,
+   "confidence": 0.35,
+   "note": "Same lever as SPEC-01 (merge/sequence, do not add gains). Chain a lone-slot MTP round on device: acceptance->follow->drafts with one round-boundary wait; needs +272.8 MiB/card device token_embd table in T-136 fit, bounded waits/no device spin hang, greedy first then sampled fallback, G9_MTP_CHAIN=0 fallback. L; depends R05-01 dangling -> fix to T-119/T-136; acceptance must keep same tokens text and trace drafts/cycle."
+  },
+  {
+   "id": "T-116",
+   "priority": 25,
+   "gain_pct": 0.4,
+   "confidence": 0.3,
+   "note": "Draft cheap: draft vocab fixed 65536 cannot draft ids>=65536 (rare code identifiers/names); 512 BF16 rows=2 MiB/card; ninfer-all +1.7% on 14 prompts on RTX5090 (other machine). Draft proposals don't change greedy output (verify full vocab) but Q6_K dequant rounding must match device; ring update host cost; +2 MiB fit. Low priority after T-124/T-121/T-152."
+  },
+  {
+   "id": "T-117",
+   "priority": 30,
+   "gain_pct": 0.5,
+   "confidence": 0.3,
+   "note": "Same k_hcw up-half occupancy as T-104; T-104 exact 64-block is simpler and first. T-117's 2-lane/row split changes K=256 sum order -> not exact, KLD-gated; needs private g9_hcw_arrive counter (grid barrier counter off a multiple of 60 hangs) and enough waves (64 blocks x128 threads gives only 1 wave/SIMD on 2 of 4 SIMDs; use >=128 blocks or 256 threads). Drop 1.5% estimate to ~0.5%."
+  },
+  {
+   "id": "T-123",
+   "priority": 35,
+   "gain_pct": 0.45,
+   "confidence": 0.3,
+   "note": "LM head output.weight Q6_K->Q5_K saves 67.5 MB = 0.085 ms ceiling / 0.089 ms measured (~0.3-0.5% score; Q4_K more but unknown KLD). No UD recipe below Q6_K so KLD unpublished; T-124 + T-155 first. Extend lm9_pack/lm9/lm9_ok to Q5_K/Q4_K for NT 1..24, <32 KB; touches mv_gfx900.hip+mv_row.inc (long rebuild). Fix files (T-159). KLD-gated."
+  },
+  {
+   "id": "T-145",
+   "priority": 55,
+   "gain_pct": 0.4,
+   "confidence": 0.4,
+   "note": "HOLD with corrected evidence: split the shared-expert (Q8_0) chunk out of the FM template before T-103/T-105 add code. Active FM3: <Q4_K,Q5_K,3> 28,364 B/2 vspill/57 sspill (16 layers), <Q5_K,Q6_K,3> 29,384 B/0/63 (16), <Q4_K,Q6_K,3> 27,884 B/0/45 (8); all exceed g9_code_pf<27>. The why's <Q5_K,Q5_K,3> 30,652 B/6 vspill/77 is blk.40 only (not loaded with --mtp-file) — correct the why; keep title pair Q4_K/Q5_K. Compile shared path as rolled FM=1 or separate kernel with seq accounting."
+  },
+  {
+   "id": "T-127",
+   "priority": 35,
+   "gain_pct": 0.35,
+   "confidence": 0.35,
+   "note": "Token-parallel PLE in prefill: drop whole-R xch and halve duplicated PLE GEMMs/8 MiB pemb_ H2D; exchange only 9 conv-history rows (288 KiB). Actual saving per chunk: whole xch P/2*HW*4 each way = 11.3 MiB at P=722, 15.3 at 936, 16 at 1024 (not 16 MiB for all chunks) + ~3-6 ms compute = ~0.3-0.5% score; exact requires bit-identical conv history and pcp_ state across chunks; verify multi-chunk + decode after prefill."
+  },
+  {
+   "id": "T-130",
+   "priority": 28,
+   "gain_pct": 0.3,
+   "confidence": 0.3,
+   "note": "After T-129 measure rocBLAS solution headroom: max ~0.4-0.5% score if HB 129.2 ms and attention PV 24.2 ms find faster indices; deterministic fallback and env gate; non-exact (solution/sum order) needs KLD. depends R10-02 dangling -> T-129; fix files to gemm.hip + docs/env.md (ok); low priority after T-129."
+  },
+  {
+   "id": "T-126",
+   "priority": 25,
+   "gain_pct": 0.4,
+   "confidence": 0.35,
+   "note": "Token-parallel MTP prefill pairs on row split: overlaps T-125 (removes ts_h for prefill pairs) and T-111; do not double count; large change touching MTP KV/indexer, boundary h row, PLE hpend_/mtph_ state; L. Actual chunks P~722/936, not 1024. depends R09-01 dangling. Sequence after T-125/T-127 and CFG-06; require ENG2-01/acceptance trace."
+  },
+  {
+   "id": "T-104",
+   "priority": 55,
+   "gain_pct": 0.5,
+   "confidence": 0.4,
+   "note": "k_hcw up half runs only blocks 0..31 of 60; up weights 178.5 MB/card/pass (44.5% of mixer stream), ceiling ~0.45 ms of ~9 ms (~5% plain -> ~1% score if bandwidth-bound; kernel review caps ~0.4-0.7% score). Traps: k_hcw's grid barrier shares g9_hcfn_arrive with 60-block k_hcfn, so 64 blocks break target=(a/G+1)*G -> add private g9_hcw_arrive; up kernel with 64 blocks x128 threads has too few waves -> >=128 blocks or 256 threads. Exact only dead-block remap."
+  },
+  {
+   "id": "T-156",
+   "priority": 20,
+   "gain_pct": 0.4,
+   "confidence": 0.25,
+   "note": "Attention Q/K/V/out Q6_K with mixed-type attn_mv9: saves 66.03 MB/token = 0.083 ms/pass; graph replay 1.62 us/xk makes unfused fallback ~0.045-0.05 ms, not 0.09, so mixed launch is best. T-124 V3 + T-121 v4 Q6_K matvec first; attention Q6_K only at UD-IQ3_S in Unsloth (whole-model KLD 0.0664 vs BF16) -> risk high; L, low priority."
+  },
+  {
+   "id": "T-113",
+   "priority": 45,
+   "gain_pct": 0.0,
+   "confidence": 0.65,
+   "note": "Cheap: scan existing logs for G9_SLOW_MS first (CPU-only now), then run release-config bench with G9_SLOW_MS=1 and sample KFD evicted_ms/compaction pauses; kcompactd queue stops 0.4-0.6 s were on another machine (urani-dev) and would distort 0.5% A/B; rules in/out sysctl workaround and T-112. No code change."
+  },
+  {
+   "id": "T-119",
+   "priority": 88,
+   "gain_pct": 0.0,
+   "confidence": 0.95,
+   "note": "Prerequisite for SPEC-01/SPEC-02/T-115/T-118. hg9 profile decode is broken (profiler.py lacks --ctx); run g9-gen release model/12-07 head --mtp auto with G9_MTP_PROF=1 on code/prose/long prompts and g9-server with G9_SRV_PROF=1; deliver phase table (draft body, draft lm_head/topk, verify body/lm/topk, commit+host) summing to measured cycle; report actual draft step (0.98 ms is other machine). Blocked only by HALT."
+  },
+  {
+   "id": "T-124",
+   "priority": 82,
+   "gain_pct": 0.0,
+   "confidence": 0.9,
+   "note": "Quant blocker held: prerequisite for T-121/122/123/155/156. Fix how to use run/kld/Qwen4-35B-A3B-UD-Q4_K_XL-12.kldbase with --chunks 12 and baseline results/baseline.json 0.027525/0.030889; delete 4-chunk/0.026472/0.0181 and config.env reference (QUANT limits in forge/config.py:30). Run T-154 first/alongside; V0 control, paired repeats, PPL/median/p99/max, GSM8K + long prompt; 6-8 variants CPU quant then g9-kld GPU. Fix files (T-159)."
+  },
+  {
+   "id": "T-129",
+   "priority": 58,
+   "gain_pct": 0.0,
+   "confidence": 0.85,
+   "note": "Prerequisite T-130: 5 dense/attention shapes miss 17.3-17.7 TF/s total 129.2 ms/card/run; attention PV 24.2 ms at 5.32 TF/s; HH 102 solutions all GSU1, HS_HPA 21 GSU>1. Measure rocBLAS solution-index headroom per shape on this 150 W rig (after HALT); no code change; guides T-130."
+  },
+  {
+   "id": "T-131",
+   "priority": 0,
+   "gain_pct": 0.0,
+   "confidence": 1.0,
+   "note": "DROP as an agent ticket (escalate to controller/owner): asks to edit forge/profiler.py+cli.py, which roles/_common.md and the campaign rules forbid and which lie outside the engine worktree. The bug is real and urgent (bare llvm-readelf fails on LLVM 23; absolute $ROCM_PATH/llvm/bin/llvm-readelf restores 266/104/83 kernels). Controller should fix profiler readelf resolution; T-157 is the executable CPU-only workaround. Kernel's priority 82 and my r1 90 target the outage but the wrong actor."
+  },
+  {
+   "id": "T-132",
+   "priority": 50,
+   "gain_pct": 0.0,
+   "confidence": 0.85,
+   "note": "Safety/isolation before any rolling ticket: global --pragma-unroll-threshold=200 cut 202 KB/438 spills, bit-exact width 5, no gain and ~2% regression widths 4/8; swapping all rolled kernels into g9-lab hung pp4096 >560 s vs 2.52 s baseline. Attribute hang with unchanged-.co control and per-family timeout; note existing 30 s flag-wait limits did not prevent >560 s hang; only 1 reboot left; wrap trial binaries in host timeout; close or scope."
+  },
+  {
+   "id": "T-133",
+   "priority": 65,
+   "gain_pct": 0.0,
+   "confidence": 0.9,
+   "note": "Cheap S, high value once GPU/NUM free: calibrate A/B noise from baseline runs[0..2] and gate logs (SE 0.724 on CFG-01 +1.084%; 0.5% threshold and 1-round early stop uncalibrated at 150 W). Files list forge/bench.py/campaign.py — analysis only, write to results/; if code edit needed it is controller-owned. Informs every accept/reject."
+  },
+  {
+   "id": "T-134",
+   "priority": 55,
+   "gain_pct": 0.0,
+   "confidence": 0.85,
+   "note": "Time live-server parity smoke (stream vs non-stream, /v1/messages, sampled temp/seed determinism, 2-slot concurrency; reuse tests/api.py/soak.py) with short ctx and hg9 lease; add cancel-during-prefill (after T-149) and folded ENG2-02 prompt-cache/checkpoint parity. Covers features gates miss; S; after HALT; coordinate with T-135/T-151 to avoid duplicate server runs."
+  },
+  {
+   "id": "T-135",
+   "priority": 60,
+   "gain_pct": 0.0,
+   "confidence": 0.85,
+   "note": "Gate blind spots: width check is 10 of 24 widths at 112 tokens (P=64, MTP off); host-KV cache slots cover 49,152 tokens while long prompt is ~30-33K. Run all 24 widths and 64K needle with default and G9_KV_SLOTS=4096 (force host-miss path); also measured g9-vbench --check doesn't enter QSA (>2051) — fold T-151's QSA logits comparison into the same server turn to avoid duplicate 64K prefill. After HALT; S."
+  },
+  {
+   "id": "T-136",
+   "priority": 85,
+   "gain_pct": 0.0,
+   "confidence": 0.9,
+   "note": "Required before SPEC-01/T-115/SPEC-04/CFG-06/T-139/T-121: fit.cpp uses full c0 config (only weights halved), defaults KV slots 8192 vs qsa_slots()=12288, omits PLE 11.52 GB mmap, host KV 2.8 GB/rank/slot (5.54 GB machine-wide), checkpoint pool 4 GiB/slot, page tables; logs 17.1/17.1 GB free vs runtime 15.0/17.2 GB used (13.97 GiB, 2.05 GiB free). Fix per-card accounting with rs_config(c), S=qsa_slots(), host ledger; fix files from run/engine/ prefix to worktree-relative; code, CPU build only, do early."
+  },
+  {
+   "id": "T-137",
+   "priority": 40,
+   "gain_pct": 0.0,
+   "confidence": 0.85,
+   "note": "Enforce HELIOS startup admission and startup-only host pools (BDF/link width/NUMA/runpm=0, TTM 60.75 GiB/card, node0 51.77 GiB plan cap, PLE/host-KV/checkpoints at startup); after T-136; M; files run/engine prefix wrong (T-159). Robustness/no score; keep below score tickets."
+  },
+  {
+   "id": "T-138",
+   "priority": 12,
+   "gain_pct": 0.0,
+   "confidence": 0.45,
+   "note": "Low: gemm_i8_default false on gfx900; forcing G9_GEMM_I8=1 uses emulated sdot4/3 instructions per byte, likely slower than fp16 rocBLAS; env.md:94 wrong. ISA manifest audit useful but belongs with T-146; non-exact; needs HALT; keep low/drop if queue long."
+  },
+  {
+   "id": "T-140",
+   "priority": 88,
+   "gain_pct": 0.0,
+   "confidence": 0.95,
+   "note": "Read-only, no GPU lease, do immediately: HALT latched 2026-12-19T21:50:21Z '0000:09:00.0 mem unreadable'; mi25-watchdog active; 2 trips, 1 of 2 reboots used, cap 150 W; GPU1 reset logged VRAM lost/SMU failure. Audit sensors/labels/BDF/link width/NUMA/runpm/dmesg before any GPU lease; prerequisite for every GPU ticket and for telling owner what to clear."
+  },
+  {
+   "id": "T-141",
+   "priority": 55,
+   "gain_pct": 0.0,
+   "confidence": 0.75,
+   "note": "After HALT+health: measure sustained dual-card FP16 GEMM rate, clocks and 1 Hz edge/junction/mem/power on R10 shapes and pp8192 at 150 W; R10 fresh 17.66 TF/s vs 17.34 in-engine; ceilings use nominal 16.41; after two thermal trips sustained rate/thermal margin unknown. Needed for ceilings and PF-04/T-128/T-130 ranking; bounded and stop 5 C before 82/87/97 C."
+  },
+  {
+   "id": "T-142",
+   "priority": 58,
+   "gain_pct": 0.0,
+   "confidence": 0.85,
+   "note": "After HALT+health: measure 196K release-config VRAM (hipMemGetInfo/metrics) and node0 host ledger (VmRSS/VmPin/smaps, node0 MemAvailable, KFD stats) with PLE mmap 11.52 GB, host KV 2.8 GB/rank/slot (5.54 GB machine-wide), checkpoints 4 GiB/slot; baseline log 15.0/17.2 GB used vs fit 17.1/17.1 free. Feeds spec v2 memory section and T-136/T-139/CFG-06. S."
+  },
+  {
+   "id": "T-143",
+   "priority": 38,
+   "gain_pct": 0.0,
+   "confidence": 0.65,
+   "note": "Resolve SDMA event-wait behavior for 2-16 MiB two-stream exchanges with 30 s timeout and health check: rig-facts says event-wait copies crawl; R12#4 only tested 8-64 KB in-stream; T-109/PF-03 rely on copy-engine two-stream; two-stream copy only 12.7% faster capping T-109 ~0.4%. After HALT; couples with T-109."
+  },
+  {
+   "id": "T-146",
+   "priority": 75,
+   "gain_pct": 0.0,
+   "confidence": 0.9,
+   "note": "CPU-only, no GPU lease, works under HALT: use run/scratch/review-kernel/{qwen35,gemm,mv_gfx900}.co or rebuild via hg9 cpu; llvm-objdump -d --mcpu=gfx900; count VALU/SALU/LDS/global/waitcnt per inner loop for k_ffm active pairs, k_ffn<Q8_0,Q8_0>, k_hcw<1..4>, k_hcx<4,12>, k_hcfn, k_mmqk_lp<Q4_K/Q5_K,16,4>, k_mmqk_lp6<16,4>, k_gemm_hk, k_router_gemm<32,32,true>. T-106/T-103/T-105/T-102/T-128 instruction premises depend on it; do now."
+  },
+  {
+   "id": "T-148",
+   "priority": 72,
+   "gain_pct": 0.0,
+   "confidence": 0.9,
+   "note": "Profile fix needed before sizing GDN/attention/mixer: PROFILE width1 gdn -0.011, attention -0.004, other 3.650/8.662 ms (42%). Cause: PartProf attributes ev[i-1]->ev[i] to kind[i]; inner part(POTHER/PJOIN) in rs_ksum/out_gdn/out_attn charges compute to other, outer ts_sum lands in next part's bucket (mixers/other), LM head after last event excluded. Amend how: depth-guard inner part() in labelled sections AND add boundaries for outer ts_sum/PLE/LM head; verify positive buckets and sum match at widths 1,5,8. Exact debug-only; code S."
+  },
+  {
+   "id": "T-149",
+   "priority": 55,
+   "gain_pct": 0.0,
+   "confidence": 0.9,
+   "note": "Amend how: port upstream-pin a14ed03 G9_SPLIT_CANCEL instead of new callback design. At each chunk start (not first) rank0 calls split_stop() and posts one go/stop word pf_dec to rank1 via pf_arr; stop waits rank1 at same start, runs split_edge()/gone_edge checkpoint (G9_READ_KEEP), both throw same n_past; ts_run Close handles throws so rank1 doesn't wait 30 s; G9_SPLIT_CANCEL=0 fallback. Upstream stopped a 22K read that took 14.8 s. Wire g9-server cancel for non-stream and messages; add disconnect tests 2K/32K via T-134; exact; robustness, no score."
+  },
+  {
+   "id": "T-150",
+   "priority": 30,
+   "gain_pct": 0.0,
+   "confidence": 0.75,
+   "note": "Sampled MTP top_k=0: Sampler k_need_=0 when temp>0 and top_k 0 or >64 (soak sends temp .7 top_p .9 without top_k); settle target() calls row_to_host per row D+1 times, each full 248,320-float D2H per rank + sync via rs_row. Batch D+1 rows into pinned per-slot buffer, one stream sync per rank, same sampler math/accept rules; greedy/top_k>0 unchanged; +<=8 MiB/slot pinned allocated at slot creation. Add same-seed sampled MTP on/off text parity (T-151/ENG2-01). No benchmark score gain; serving/soak correctness and latency."
+  },
+  {
+   "id": "T-151",
+   "priority": 55,
+   "gain_pct": 0.0,
+   "confidence": 0.85,
+   "note": "Release-path QSA/host-KV parity probe: no gate exercises QSA selection (>2051; scored pp2048 2167, pp8192 10300) or host-KV miss (>49,152; long prompt only ~30-33K); KLD ctx512 MTP off/QSA+host-KV off; widths 112 tokens. Probe 2200/4096 logits QSA vs G9_QSA_DENSE, 60K with G9_KV_SLOTS=4096 vs default (and VRAM ref if fits) with host-KV time, sampled MTP on/off same-seed text. Extends T-135; merge 64K run to save GPU time; <=10 GPU min; calibrate tolerance on trunk first."
+  },
+  {
+   "id": "T-153",
+   "priority": 68,
+   "gain_pct": 0.0,
+   "confidence": 0.95,
+   "note": "CPU-only now: publish measured per-class quantization ledger and corrected read bytes (script outside forge; parse UD main + 12-07 MTP head; split vs mirrored from tsplit.inc:436-451, v4 padding n_rg=(N+63)/64, experts scaled 8/256, dead blk.40 excluded; include PLE/indexer/router/state and MTP head row). Gives GB/token, ms/pass at 398.15/796.3 and effective rates, expected KLD with source, kernel needed, template support. Prevents another QNT-01; feeds spec v2/T-121/122/123/152."
+  },
+  {
+   "id": "T-154",
+   "priority": 65,
+   "gain_pct": 0.0,
+   "confidence": 0.95,
+   "note": "Calibrate KLD at 12-chunk gate slice and retire 4-chunk: run g9-kld 12-chunk kldbase at --chunks 4 and --chunks 12, decode+prefill, >=2 repeats each in one short hg9 turn; compare to results/baseline.json baseline_kld (0.027525/0.030889) and docs 0.026472/0.0181; record mean KLD/top1/PPL, slice delta and repeat noise; update roles/implementer-quant.md and T-124. Needs GPU after HALT; no code change."
+  },
+  {
+   "id": "T-155",
+   "priority": 45,
+   "gain_pct": 0.0,
+   "confidence": 0.75,
+   "note": "CPU-only tool: build byte-preserving dense Q6_K/Q5_K GGUF variants from local BF16 (REVISION 3260a77d) + UD-Q4_K_XL copied tensors (same 912 names; keep UD layout for non-targets incl. [2048] shexp vs BF16 [2048,1]); one artifact per variant for T-121/122/123/156; avoids spending +0.004/+0.010 KLD budget on unrelated experts/token_embd and avoids double quant (QNT-02). depends T-124; ~36 GB/variant (408 GB free); M."
+  },
+  {
+   "id": "T-157",
+   "priority": 85,
+   "gain_pct": 0.0,
+   "confidence": 0.95,
+   "note": "Executable substitute for T-131, CPU-only now under HALT: use existing run/scratch/review-kernel/{qwen35,gemm,mv_gfx900}.co or rebuild device-only with hg9 cpu + build.ninja flags; invoke $ROCM_PATH/llvm/bin/llvm-readelf (absolute path fixes LLVM 23 argv[0] failure) and publish trunk e02a9b2 table of code/VGPR/vspill/SGPR/sspill/LDS for every active instantiation (incl. all three active k_ffm TG/TD pairs; do not treat blk.40-only Q5_K/Q5_K as active). Fix files list (it is a report, not engine edits). Unblocks T-144/T-146/T-103/T-105/T-128/T-121."
+  },
+  {
+   "id": "T-158",
+   "priority": 62,
+   "gain_pct": 0.0,
+   "confidence": 0.95,
+   "note": "Re-measure decode kernel profile with valid context: forge/profiler.py runs g9-gen -f kld-text.txt (34,068 B) -n 64 without --ctx; g9-gen default ctx 4096 fails and PROFILE.md's decode table is four roclr blit kernels (total 6.64 ms). Run trunk binaries with G9_RSPLIT=1,0 G9_KV_HOST=1 --ctx 16384 --temp 0 --mtp 0 --mtp-file none under rocprofv3 via hg9 gpu --max 600; aggregate with profiler.kernel_table; compare total kernel ms with g9-vbench width 1 (~9.0 ms). Needs HALT clear; write results/profile/PROFILE.md (measure ticket, no engine edit)."
+  },
+  {
+   "id": "T-159",
+   "priority": 82,
+   "gain_pct": 0.0,
+   "confidence": 0.95,
+   "note": "Read-only, CPU-only now under HALT: audit all open tickets for paths/depends/kind/lane/size/exactness. Confirmed: T-121/T-123 forge/gguf.py + missing tools/quantize/quantize.cpp; T-124 forge/bench.py+gguf.py+missing quantize.cpp; T-131/T-133 forge files; T-136/T-137/T-138/T-139 run/engine/ prefixes; dangling depends T-109 R02-XCH-BLKS, T-115 R05-01, T-126 R09-01, T-130 R10-02, T-139 R14-01; T-139 ready priority 0 despite 'only after fit' hook; QNT-01 kind=code/lane=quant (drop); 13 cost-L vs 150 min; T-145 why wrong pair; heavy file overlap. List fixes for adjudicator; do before implementation starts."
+  },
+  {
+   "id": "T-160",
+   "priority": 75,
+   "gain_pct": 0.0,
+   "confidence": 0.9,
+   "note": "Read-only reproduction, CPU-only now under HALT: forge/release.py:143-172 treats non-empty ok=False dict as success and walks only 5 tags; full_gate:110-135 uses judge_kld(c,k,k) (step always 0), A/B >-0.5% 1 round no by_metric/texts_equal, label '1 to 24 columns'; forge/gpu.py:401-410 Lease resets t0 while HALT exists so deadline release can block forever; campaign.py:938 ready<8 and 546-576 code_review None. Write scratch harness/report with exact patches for owner (agents must not edit forge/); run tests/test_units.py; fold into REPORT/ENGINE evidence."
+  }
+ ],
+ "new_tickets": [
+  {
+   "id": "ENG2-01",
+   "title": "MTP path parity probe: q4_mtp prompt pairs, draft0 and verify logits vs trunk/one-token",
+   "kind": "measure",
+   "lane": "spec",
+   "exact": true,
+   "expected_gain_pct": 0,
+   "confidence": 0.85,
+   "cost": "S",
+   "files": [
+    "tools/g9-vbench.cpp",
+    "tools/g9-gen.cpp",
+    "src/models/qwen4-35b-a3b/qwen4_host.inc"
+   ],
+   "depends": [],
+   "priority": 60,
+   "source": "review:engine:r2",
+   "why": "hg9 exact / gate_widths runs g9-vbench --check with P=64 prefill (m.prefill(T,P,false), mtp_pairs=false) and forward_n widths 1..24 with MTP off. It never exercises q4_mtp prompt pairs, draft0 catch-up with np>1, the draft top-k chain or verify under the server, yet MTP decode is 40% of the score and T-114 claims exact=true, T-125/T-126/T-111/T-116/T-150 rely on MTP parity. g9-server.cpp:1005-1020 and qwen4_host.inc:742-793 show batch sizes and sum orders differ between prompt pairs and one-token calls; no gate would catch a drift in draft acceptance or hidden state.",
+   "how": "Add a check mode to g9-vbench (or a scratch probe) using the release model + 12-07 head with G9_RSPLIT=1,0 G9_KV_HOST=1: (a) 64- and 722-token prompt first-token logits and greedy continuation vs saved trunk-e02a9b2 reference; (b) q4_mtp(np>1 pairs, want_logits=false) followed by a last-pair logits call vs one-pair call at the same position (bitwise logits and copy of last h); (c) draft logits at depths 1..6 in one depth-6 cycle vs six separate depth-1 calls with identical prefix/state; (d) verify forward_n(D+1) logits columns D=1..6 vs sequential forward_n(1) (bitwise). On the server, two sampled replies temp 0.7 top_p 0.9 fixed seed 64 tokens with MTP on vs off must have equal text. Reset model between cases; run under hg9 gpu --max 300; store reference hashes/logits.",
+   "accept": "Report table (case, prompt/chunk len, columns, max abs logit delta, bit-equal yes/no, greedy text equal yes/no, seconds); covers q4_mtp pairs P=64/722, draft0 np>1 vs np=1, depth 1..6 draft chain, verify D+1 1..6, sampled on/off text; total GPU time <=300 s; frozen trunk reference saved.",
+   "risks": "Runs only after HALT clears and T-140/T-141 health audit; MTP ref computations must not leave dirty state (reset/checkpoint between cases); different kernel paths (batched vs one-token) may legitimately differ in fp32 sum order, so separate bitwise expectations (forward_n widths are already gate-proven bitwise) from tolerance-based last-logit deltas; do not change trunk code for the probe."
+  },
+  {
+   "id": "ENG2-02",
+   "title": "Prompt-cache and checkpoint parity: multi-turn/edit prefix reuse equals cold server at 2K-64K",
+   "kind": "measure",
+   "lane": "quality",
+   "exact": false,
+   "expected_gain_pct": 0,
+   "confidence": 0.85,
+   "cost": "S",
+   "files": [
+    "tools/g9-server.cpp",
+    "src/core/ckpt.cpp",
+    "tests/api.py"
+   ],
+   "depends": [],
+   "priority": 55,
+   "source": "review:engine:r2",
+   "why": "The release server reuses prefixes and checkpoints (baseline server log: 'prompt 79 (78 reused)', '10300 of 10300 tokens ... differs from slot 0's chat (10280 tokens) from token 27 on'; g9-server.cpp:764-815 calls ck->prefill/save/restore and edit_checkpoint). The edit metric has weight 0.05 and multi-turn is a primary use, but no gate or ticket compares a cached/checkpoint-restored continuation against a cold server: T-134 covers single-request API/stream/sampled/2-slot, T-151 compares QSA/host-KV logits, T-135 widths/needle. Stale row-split/host-KV/MTP slot state (cur, pt, hb, mtp_n) would change text only in use.",
+   "how": "Under hg9 gpu --max 300 start trunk server with release env (G9_RSPLIT=1,0 G9_KV_HOST=1, ctx 196608, --mtp auto): (1) multi-turn chat A (2K) then follow-up B reusing prefix; restart server and send A+B as one cold prompt; compare greedy B text exactly. (2) at 32K and 64K prompts, follow with an edit request (a changed line near start/middle) and compare to a cold server on the full edited prompt. (3) after T-149 lands, stream a 32K prompt, disconnect mid-prefill, then send the same prompt again and compare greedy reply to cold. (4) repeat (1) with --slots 2 and alternating requests. Record prompt_n, reused tokens, checkpoint/restore log lines, hash of replies.",
+   "accept": "Table per case: prompt tokens, reused tokens, checkpoint/restore lines, cold vs warm greedy text equal yes/no (bitwise), wall seconds; <=300 s GPU lease; any mismatch includes token ids and command line; no engine change.",
+   "risks": "Use temperature 0 and identical prompt/message serialization cold vs warm; 64K prefill takes ~40-100 s and pinned host RAM at 150 W (see T-135/T-142), so run one server at a time and watch thermal abort; do not run before HALT clears; stop server cleanly to release lease; if adjudicator prefers, fold into T-134 rather than duplicate server starts."
+  }
+ ]
+}

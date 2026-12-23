@@ -1,0 +1,384 @@
+=== Pre-check 08:00:18 ===
+HALT: absent
+115000000
+115000000
+active
+=== 08:00:18 supervised q4b02 probe ===
+
+[exit 0, 2 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-080018-47504.log]
+Verified both loaded paths on this boot. No model started.
+=== 08:00:21 supervised q4b02 a boundary --yes ===
+ready 44.6
+512 1.2
+513 0.9
+514 1.03
+1024 1.56
+1025 1.51
+2048 2.37
+8192 7.71
+27823 24.72
+549 0.97
+549 0.2
+1025 0.87
+549 0.2
+[exit 0, 89 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-080024-48372.log]
+=== 08:01:54 supervised q4b02 b boundary --yes ===
+ready 19.5
+512 0.7
+513 0.64
+514 0.66
+1024 0.93
+1025 0.79
+2048 1.71
+8192 7.25
+27823 25.51
+549 0.68
+549 0.16
+1025 0.61
+549 0.16
+[exit 0, 60 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-080159-61390.log]
+=== 08:03:00 supervised q4b02 c boundary --yes ===
+ready 19.5
+512 0.63
+513 0.6
+514 0.6
+1024 0.85
+1025 0.84
+2048 1.56
+8192 6.6
+27823 22.93
+549 0.62
+549 0.16
+1025 0.56
+549 0.16
+[exit 0, 57 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-080306-70791.log]
+=== 08:04:03 supervised q4b02 d boundary --yes ===
+ready 19.5
+512 0.62
+513 0.59
+514 0.59
+1024 0.85
+1025 0.83
+2048 1.56
+8192 6.63
+27823 23.0
+549 0.61
+549 0.16
+1025 0.56
+549 0.16
+[exit 0, 57 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-080408-79384.log]
+=== 08:05:05 supervised q4b02 e boundary --yes ===
+ready 20.5
+512 0.59
+513 0.58
+514 0.54
+1024 0.88
+1025 0.83
+2048 1.58
+8192 7.0
+27823 24.56
+549 0.58
+549 0.11
+1025 0.51
+549 0.11
+[exit 0, 60 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-080511-88102.log]
+=== 08:06:10 supervised q4b02 f boundary --yes ===
+ready 20.5
+512 0.61
+513 0.59
+514 0.55
+1024 0.88
+1025 0.83
+2048 1.58
+8192 7.06
+27823 24.85
+549 0.59
+549 0.11
+1025 0.51
+549 0.11
+[exit 0, 60 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-080616-97368.log]
+=== 08:07:16 supervised q4b02 f0 boundary --yes ===
+ready 21.0
+512 0.61
+513 0.59
+514 0.54
+1024 0.88
+1025 0.81
+2048 1.55
+8192 6.97
+27823 24.41
+549 0.59
+549 0.11
+1025 0.5
+549 0.11
+[exit 0, 60 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-080722-106361.log]
+=== 08:08:21 run_q4 q4b02 q4-safe boundary ===
+ready 20.5
+512 0.57
+513 0.59
+514 0.57
+1024 0.86
+1025 0.79
+2048 1.51
+8192 6.67
+27823 23.21
+549 0.58
+549 0.11
+1025 0.49
+549 0.11
+[exit 0, 58 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-080824-115329.log]
+=== 08:09:22 run_q4 q4b02 f0 full --trial abba1 ===
+ready 20.6
+code 0 0 207.43
+code 0 1 222.3
+code 0 2 222.17
+code 1 0 249.57
+code 1 1 260.22
+code 1 2 259.17
+prose 0 0 151.19
+prose 0 1 160.5
+prose 0 2 160.64
+prose 1 0 127.81
+prose 1 1 135.37
+prose 1 2 135.24
+edit 0 0 404.25
+edit 0 1 412.1
+edit 0 2 414.81
+pp512 0 0 1118.53
+pp512 0 1 1117.76
+pp512 0 2 1150.29
+pp512 0 3 1159.29
+pp2048 0 0 1214.48
+pp2048 0 1 1220.93
+pp2048 0 2 1212.84
+pp2048 0 3 1216.36
+pp8192 0 0 1149.0
+pp8192 0 1 1146.62
+[exit 0, 125 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-080925-123698.log]
+=== 08:11:30 run_q4 q4b02 q4-safe full --trial abba1 ===
+ready 21.1
+code 0 0 221.15
+code 0 1 225.01
+code 0 2 223.5
+code 1 0 263.37
+code 1 1 263.72
+code 1 2 263.79
+prose 0 0 163.77
+prose 0 1 163.49
+prose 0 2 163.91
+prose 1 0 135.57
+prose 1 1 135.65
+prose 1 2 135.7
+edit 0 0 413.09
+edit 0 1 419.01
+edit 0 2 421.39
+pp512 0 0 1159.65
+pp512 0 1 1183.53
+pp512 0 2 1173.78
+pp512 0 3 1189.73
+pp2048 0 0 1259.17
+pp2048 0 1 1267.8
+pp2048 0 2 1250.09
+pp2048 0 3 1258.56
+pp8192 0 0 1204.3
+pp8192 0 1 1203.77
+[exit 0, 122 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-081135-141837.log]
+=== 08:13:38 run_q4 q4b02 q4-safe full --trial abba2 ===
+ready 21.1
+code 0 0 220.94
+code 0 1 225.38
+code 0 2 225.51
+code 1 0 263.22
+code 1 1 263.58
+code 1 2 264.01
+prose 0 0 163.93
+prose 0 1 163.97
+prose 0 2 164.13
+prose 1 0 135.97
+prose 1 1 135.94
+prose 1 2 135.91
+edit 0 0 412.33
+edit 0 1 420.08
+edit 0 2 424.12
+pp512 0 0 1167.65
+pp512 0 1 1192.05
+pp512 0 2 1208.05
+pp512 0 3 1195.99
+pp2048 0 0 1283.23
+pp2048 0 1 1268.38
+pp2048 0 2 1266.42
+pp2048 0 3 1264.2
+pp8192 0 0 1206.65
+pp8192 0 1 1208.34
+[exit 0, 122 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-081343-159560.log]
+=== 08:15:45 run_q4 q4b02 f0 full --trial abba2 ===
+ready 20.6
+code 0 0 218.43
+code 0 1 223.03
+code 0 2 222.47
+code 1 0 260.52
+code 1 1 259.57
+code 1 2 258.56
+prose 0 0 160.3
+prose 0 1 160.8
+prose 0 2 160.75
+prose 1 0 135.45
+prose 1 1 135.3
+prose 1 2 135.31
+edit 0 0 407.04
+edit 0 1 412.95
+edit 0 2 414.7
+pp512 0 0 1143.91
+pp512 0 1 1150.64
+pp512 0 2 1157.07
+pp512 0 3 1154.8
+pp2048 0 0 1212.87
+pp2048 0 1 1220.09
+pp2048 0 2 1212.9
+pp2048 0 3 1211.82
+pp8192 0 0 1150.95
+pp8192 0 1 1149.22
+[exit 0, 123 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-081548-176832.log]
+=== SCORECARD ABBA COMPARE ===
+{
+  "trials": [
+    "q4b02-f0-full-abba1",
+    "q4b02-q4-safe-full-abba1",
+    "q4b02-q4-safe-full-abba2",
+    "q4b02-f0-full-abba2"
+  ],
+  "gain_pct": 2.226,
+  "log_se_x100": 0.472,
+  "change_pct": {
+    "plain": -2.474,
+    "code": 2.487,
+    "prose": 2.895,
+    "edit": 1.702,
+    "pp512": 3.741,
+    "pp2048": 4.033,
+    "pp8192": 4.945
+  },
+  "speed_pass": false,
+  "output_differences": 0,
+  "prompt_n_differences": 0
+}
+=== 08:17:52 run_q4 q4b02 f0 coding --trial ab1 ===
+ready 21.0
+coding greedy code_lru: 170.52 tok/s ttft=0.175s n=256
+coding greedy edit_patch: 157.97 tok/s ttft=0.212s n=256
+coding greedy tool_call: 225.08 tok/s ttft=0.386s n=84
+coding sampled_topk20 code_lru: 168.78 tok/s ttft=0.138s n=256
+coding sampled_topk20 edit_patch: 149.68 tok/s ttft=0.192s n=256
+coding sampled_topk20 tool_call: 240.09 tok/s ttft=0.336s n=101
+coding sampled_fullvocab code_lru: 103.94 tok/s ttft=0.158s n=256
+coding sampled_fullvocab edit_patch: 103.62 tok/s ttft=0.204s n=256
+coding sampled_fullvocab tool_call: 134.35 tok/s ttft=0.336s n=74
+fresh_prefill 2048: 1352.47 tok/s (1.514s) reused=0
+fresh_prefill 8192: 1181.6 tok/s (6.933s) reused=0
+fresh_prefill 32768: 1132.73 tok/s (28.928s) reused=0
+ctx64k cold: pp=1096.3 tok/s decode=202.7 tok/s
+ctx64k append +31: reused=65535/65567 fresh=32
+ctx64k append +128: reused=65598/65695 fresh=97
+ctx64k append +512: reused=65726/66207 fresh=481
+[exit 0, 138 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-081755-194583.log]
+=== 08:20:12 run_q4 q4b02 q4-safe coding --trial ab1 ===
+ready 20.5
+coding greedy code_lru: 181.19 tok/s ttft=0.167s n=256
+coding greedy edit_patch: 166.55 tok/s ttft=0.199s n=256
+coding greedy tool_call: 233.18 tok/s ttft=0.344s n=84
+coding sampled_topk20 code_lru: 176.45 tok/s ttft=0.134s n=256
+coding sampled_topk20 edit_patch: 156.31 tok/s ttft=0.191s n=256
+coding sampled_topk20 tool_call: 237.55 tok/s ttft=0.327s n=101
+coding sampled_fullvocab code_lru: 112.13 tok/s ttft=0.156s n=256
+coding sampled_fullvocab edit_patch: 107.38 tok/s ttft=0.194s n=256
+coding sampled_fullvocab tool_call: 127.03 tok/s ttft=0.329s n=74
+Traceback (most recent call last):
+  File "/home/user/helios900/helios-g9/antigravity_qwen4/coding_suite.py", line 366, in <module>
+    main()
+    ~~~~^^
+  File "/home/user/helios900/helios-g9/antigravity_qwen4/coding_suite.py", line 353, in main
+    run_suite(port, out, log)
+    ~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/home/user/helios900/helios-g9/antigravity_qwen4/coding_suite.py", line 231, in run_suite
+    r = post_json(
+        port,
+        "api/generate",
+        {"model": "hg9", "prompt": prompt, "raw": True, "stream": False, "options": {"num_predict": 16, "temperature": 0}},
+    )
+  File "/home/user/helios900/helios-g9/antigravity_qwen4/coding_suite.py", line 107, in post_json
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/urllib/request.py", line 187, in urlopen
+    return opener.open(url, data, timeout)
+           ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/urllib/request.py", line 487, in open
+    response = self._open(req, data)
+  File "/usr/lib/python3.14/urllib/request.py", line 504, in _open
+    result = self._call_chain(self.handle_open, protocol, protocol +
+                              '_open', req)
+  File "/usr/lib/python3.14/urllib/request.py", line 464, in _call_chain
+    result = func(*args)
+  File "/usr/lib/python3.14/urllib/request.py", line 1350, in http_open
+    return self.do_open(http.client.HTTPConnection, req)
+           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/urllib/request.py", line 1325, in do_open
+    r = h.getresponse()
+  File "/usr/lib/python3.14/http/client.py", line 1459, in getresponse
+    response.begin()
+    ~~~~~~~~~~~~~~^^
+  File "/usr/lib/python3.14/http/client.py", line 336, in begin
+    version, status, reason = self._read_status()
+                              ~~~~~~~~~~~~~~~~~^^
+  File "/usr/lib/python3.14/http/client.py", line 305, in _read_status
+    raise RemoteDisconnected("Remote end closed connection without"
+                             " response")
+http.client.RemoteDisconnected: Remote end closed connection without response
+Traceback (most recent call last):
+  File "/home/user/helios900/helios-g9/recovery/guard.py", line 127, in main
+    snapshot(f)
+    ~~~~~~~~^^^
+  File "/home/user/helios900/helios-g9/recovery/guard.py", line 114, in snapshot
+    print(json.dumps(dict(time=time.time(), links=widths, cards=sensors())), file=f, flush=True)
+                                                                ~~~~~~~^^
+  File "/home/user/helios900/helios-g9/recovery/guard.py", line 70, in sensors
+    busy=int(read(dev / "gpu_busy_percent")),
+             ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/helios900/helios-g9/recovery/guard.py", line 28, in read
+    return p.read_text().strip()
+           ~~~~~~~~~~~^^
+  File "/usr/lib/python3.14/pathlib/__init__.py", line 789, in read_text
+    return f.read()
+           ~~~~~~^^
+OSError: [Errno 16] Device or resource busy
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/home/user/helios900/helios-g9/recovery/guard.py", line 156, in <module>
+    main()
+    ~~~~^^
+  File "/home/user/helios900/helios-g9/recovery/guard.py", line 148, in main
+    require(final == initial, "AER counters changed")
+    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/helios900/helios-g9/recovery/guard.py", line 24, in require
+    raise RuntimeError(reason)
+RuntimeError: AER counters changed
+[exit 1, 50 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-082018-214353.log]
+Traceback (most recent call last):
+  File "/home/user/helios900/helios-g9/antigravity_qwen4/run_q4.py", line 214, in <module>
+    main()
+    ~~~~^^
+  File "/home/user/helios900/helios-g9/antigravity_qwen4/run_q4.py", line 203, in main
+    sp.run(
+    ~~~~~~^
+        [HG9, "gpu", "--max", limit, "-e", "RECOVERY_STRICT=1", "--", "python3", "-u", str(HERE / "guard.py"), tag, *cmd],
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<2 lines>...
+        check=True,
+        ^^^^^^^^^^^
+    )
+    ^
+  File "/usr/lib/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '[PosixPath('/home/user/helios900/helios-g9/bin/hg9'), 'gpu', '--max', '2400', '-e', 'RECOVERY_STRICT=1', '--', 'python3', '-u', '/home/user/helios900/helios-g9/recovery/guard.py', 'q4b02-q4-safe-coding-ab1', 'python3', '-u', '/home/user/helios900/helios-g9/antigravity_qwen4/coding_suite.py', '/home/user/helios900/helios-g9/run/wt/recover-q4-safe/build/bin/g9-server']' returned non-zero exit status 1.

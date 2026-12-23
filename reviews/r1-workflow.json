@@ -1,0 +1,776 @@
+{
+ "reviewer": "workflow",
+ "verdict": "Round 1 workflow review, 2026-12-20 01:27Z. The campaign is stalled with a working baseline: /var/lib/study/HALT has been latched since 2026-12-19T21:50:21Z, HOST-01 has waited in the gate lease since ~21:18, and Lease resets its timeout while HALT exists, so the build loop cannot finish and release.full_gate would block forever (no REPORT.md/service); recover() also probes the GPUs and reboots despite HALT. Even after HALT clears, the build loop cannot start any of the 55 queued tickets because 18 ready config/host tickets trip the undocumented `ready < 8` agent-admission condition at campaign.py:938; zero implementers are running. In 16.8 h there is one accept (CFG-01). The documents also promise controller behavior that does not exist: release can ship a full-gate failure (release.py:171) and its full_gate is weaker than spec; code review is silently skipped when the reviewer fails; an API refusal at prepare crash-loops the service; the width gate checks 10 widths, not 1..24; the decode profile and hg9 kstats are broken on native TheRock 7.14 (no Docker, no ccache: every candidate build ~27 min); the release gate walks only 5 tags; memory/env-switch requirements are unenforced. Backlog defects: QNT-01 is kind=code/lane=quant and falsely claims mixer weights are floats (they are Q8_0); T-131 asks agents to edit forge/; T-136..139 use run/engine/ paths; three depends ids are dangling and silently ignored (T-139 already ready); 13 cost-L tickets exceed the 150-min agent limit; 16 tickets share qwen35.hip and 12 share qwen4_rsplit.inc with no serialization; interrupted worktrees/commits are wiped on restart; adjudication.backlog maxItems=70 can reject a valid ranking of 55+ queued tickets. Recommended: owner/controller fix the blockers (HALT deadline path, release ok check, ready<8, code-review failure, API-down prepare, profiler/kstats, ccache), documents v2 to describe native 7.14 and exact gates, adjudicator drops/deferrals below. I drew no GPU time and did not touch HALT.",
+ "findings": [
+  {
+   "severity": "blocker",
+   "where": "forge/release.py:143-172",
+   "problem": "release.final can stage and serve a tag whose full gate failed: full_gate returns a non-empty dict with ok=False, the loop continues, and `if not res: raise` treats that dict as success, so staging/serving/report happen anyway. It also tries only the 5 newest accepted tags plus baseline (`tags[:5]`), not the next older green tag as docs/workflow.md:26 and spec.md:96-98 describe.",
+   "fix": "Require res and res['ok'] before staging; walk all accepted green tags and fail loudly only when none passes; align docs. Controller code is fixed for agents, so record as owner/controller recommendation.",
+   "evidence": "forge/release.py:147 tags = ...[:5] + baseline; 151-170 loop; 168 `if res[\"ok\"]: break`; 171 `if not res: raise`; 172 continues staging even when res['ok'] is False."
+  },
+  {
+   "severity": "blocker",
+   "where": "forge/campaign.py:938 (build loop)",
+   "problem": "Agent tickets start only while len(by_status('ready')) < 8. The 20 config/host tickets need no agent and become ready in seconds, so at 01:27 state has 18 ready and 55 queued with 0 implementing: early DEC-02 (priority 95), DEC-03, DEC-04 and seed branch PF-01 never started after baseline (the 10:06 agents have no result.json). Agents are idle and the GPU consumes only cheap config candidates; docs/build-plan.md:58 and workflow.md:37 claim implementers work in parallel.",
+   "fix": "Remove the ready<8 condition from agent admission, or count only agent-authored ready tickets / implement a gate-aware cap; ensure early tickets start right after baseline as workflow.md:10 states. If a cap is intended, document it. Recommendation to controller owner.",
+   "evidence": "forge/campaign.py:938 `while agents_ok and ... len(b.by_status(\"ready\")) < 8`; run/STATUS.txt 01:27: 1 accepted, 1 gating, 55 queued, 18 ready; state ready = CFG-02..12, HOST-02..04, T-107/110/120/139; 1219-100649-DEC-* dirs have no result.json."
+  },
+  {
+   "severity": "blocker",
+   "where": "forge/gpu.py:401-410; forge/release.py:114,143-172; forge/campaign.py:1011-1026",
+   "problem": "The HALT latch stalls the campaign forever: /var/lib/study/HALT exists since 2026-12-19T21:50:21Z, HOST-01 has sat in gating/Lease since ~21:18 (run/gpu.want='gate HOST-01'), and Lease resets t0 while HALT exists so wait_s never expires. At the deadline release.full_gate takes a gate lease and blocks forever, so REPORT.md and the service never happen, contradicting directive.md:61 that the last green state is released. recover() also runs rocminfo and reboots while HALT is latched (events 21:51/21:52), contradicting directive.md:45 'no GPU work starts'.",
+   "fix": "Make HALT deadline-aware: never start GPU probes or reboots while HALT exists; when build_until passes or a release lease cannot be obtained, write REPORT.md and stage/serve the last green state without a new GPU gate (owner decision); document. Recommendation to controller owner.",
+   "evidence": "/var/lib/study/HALT present (mtime Dec19 23:36, content 21:50:21Z 0000:09:00.0 mem unreadable); run/gpu.want='gate HOST-01'; state flags gpu_halt, HOST-01 gating; events 21:50 thermal-trip, 21:51 gpu-check, 21:52 reboot; gpu.py:401-402,410; campaign.py:1011-1026."
+  },
+  {
+   "severity": "major",
+   "where": "forge/campaign.py:546-576",
+   "problem": "code_review() returns None both for config-only candidates (intended skip) and when the code-reviewer agent fails, times out, or returns invalid output. develop() treats rv=None as no blocking issue and marks the candidate ready, so a code ticket can reach the gate with no code review; spec.md:64 lists Code review as a gate.",
+   "fix": "Distinguish config-only skip from a failed review: retry, send back, or fail the ticket when a code diff's review result is None/not ok. Recommendation to controller owner.",
+   "evidence": "forge/campaign.py:569-570 only_config_changed -> None; 566-576 `return q.data if q.ok else None`; 546-556 only checks rv if truthy; 555 `if not back:` sets ready."
+  },
+  {
+   "severity": "major",
+   "where": "forge/campaign.py:1120-1129,1096-1101; forge/agent.py:290-309",
+   "problem": "If the model API refuses at prepare, _wait_api waits 6 h then raises ApiDown; run() catches Exception, logs crash and returns 1; systemd Restart=on-failure restarts and waits another 6 h, forever. Baseline bringup (which needs no agents) never starts, contradicting directive.md:61 'the loop finishes without agents'. ApiDown raised during a step() healer in bringup likewise marks the baseline failed.",
+   "fix": "Catch ApiDown in prepare/step: set no_agents, leave the runner unusable, and continue with baseline and fallback documents. Update directive/workflow. Recommendation to controller owner.",
+   "evidence": "forge/campaign.py:1123-1128 probe() then `if not ok: self.runner._wait_api(...)`; 1096-1101 except Exception -> return 1; systemd/hg9-root:83 Restart=on-failure; agent.py:308-309 raise ApiDown after API_WAIT_HOURS."
+  },
+  {
+   "severity": "major",
+   "where": "forge/profiler.py:96-108; docs/agents.md:36; ticket T-131",
+   "problem": "`hg9 kstats` silently returns '0 kernels, 0 listed' on this rig: profiler.kstats invokes bare llvm-readelf and LLVM 23 in TheRock 7.14 exits rc 1 without an absolute argv[0] path. docs/agents.md:36 advertises the command and DEC-02, DEC-05, T-104, T-105, T-121 and T-128 depend on kstats; T-131 asks an agent to edit forge/profiler.py and forge/cli.py, forbidden by roles/_common and its own how. Kernel tickets cannot verify spills/code size.",
+   "fix": "Recommend controller resolve readelf to an absolute path via ROCM_PATH/llvm/bin or shutil.which; until fixed, documents must warn and a measure ticket should publish the table with an absolute path. Drop/replace T-131.",
+   "evidence": "forge/profiler.py:96 default readelf='llvm-readelf', 98/108 subprocess.run([readelf,...]); research/R11.json claim and direct test (PATH -> 0 kernels, absolute -> 266/104/83); RESEARCH.md:333,477; T-131 files ['forge/profiler.py','forge/cli.py']; roles/_common.md forbids editing forge/."
+  },
+  {
+   "severity": "major",
+   "where": "forge/profiler.py:67-69; forge/cli.py:397,258; results/profile/PROFILE.md",
+   "problem": "The decode kernel profile is invalid: g9-gen runs without --ctx, defaults to 4096 (g9-gen.cpp:64) and rejects the 34,068 B kld-text prompt (line 348), leaving four rocclr blit kernels in PROFILE.md as 'Decode without drafts'. `hg9 profile decode` (cli.py:397) has the same omission and `hg9 quick prefill` runs --pp 8192 with ctx 4096. agents.md:37 and orchestrator.md:34 tell agents to use the profile, so they steer by blit kernels.",
+   "fix": "Recommend controller pass --ctx 16384 for decode traces and >=8192 for pp, then regenerate the profile; v2 documents must mark the decode profile invalid until fixed. New measure ticket re-measures a valid trace.",
+   "evidence": "profiler.py:67-69 args '-f text -n 64 --temp 0 --mtp 0 --mtp-file none' with no --ctx; cli.py:397 same; cli.py:258 g9-gen --pp 8192; g9-gen.cpp:64 n_ctx=4096, 348 ctx check; PROFILE.md decode table shows __amd_rocclr_copyBuffer/__amd_rocclr_fillBufferAligned; RESEARCH.md:42-48."
+  },
+  {
+   "severity": "major",
+   "where": "docs/spec.md:13,58,63; docs/agents.md:32,39; docs/workflow.md:16; docs/kickoff.md:24; docs/decisions.md D-13",
+   "problem": "Documents describe ROCm 6.3.4 containers as the build runtime and native 7.14 as fallback/INF-01 test. On this rig Docker and /opt/rocm are absent; run/runtime.json is native TheRock HIP 7.14 and all baseline/accepted numbers were built natively. Claims like 'builds in the container' and `hg9 build` 'in the ROCm 6.3.4 container' are false; INF-01 is the already-current build, so its expected gain is 0.",
+   "fix": "In v2 state native TheRock 7.14/clang 23 as the runtime, update build descriptions and D-13; drop/rewrite INF-01 and record the 6.3.4 comparison as not run.",
+   "evidence": "run/runtime.json {'runtime':'native','rocm':'/home/user/therock-gfx900/lib/python3.12/site-packages/_rocm_sdk_devel'}; results/host.json runtime native; `command -v docker` none; /opt/rocm absent; RESEARCH.md:38-41; INF-01 why says container compiler 6.3.4."
+  },
+  {
+   "severity": "major",
+   "where": "docs/build-plan.md:54,59; docs/agents.md:34; forge/engine.py:111-115,142",
+   "problem": "Docs say the first build takes ~1 h and later builds minutes because unchanged code comes from ccache, and candidates are merged/built ahead so the gate never waits for a compiler. On this rig ccache is not installed (command -v ccache empty, run/ccache 60K) and every fresh candidate worktree has no build directory; baseline build took 27 min (mv.hip ~26 min). Each code candidate pays ~27 min while 3 prebuild threads cannot keep up with a 10-25 min gate.",
+   "fix": "Recommend owner/controller install ccache or share a Ninja build tree/object cache across worktrees; v2 build-plan must state the actual 27-min candidate build and its GPU-throughput consequence; adjust ticket sizing. Measure the cache effect.",
+   "evidence": "`command -v ccache` no output; du -sh run/ccache = 60K; research/R11.json:207-217 baseline 08:59-09:26 (27 min, mv.hip ~26 min, no ccache); forge/engine.py:111-115 ccache only if command -v ccache; docs/build-plan.md:59."
+  },
+  {
+   "severity": "major",
+   "where": "docs/spec.md:66; workflow/workflow.json:22; forge/bench.py:21,237; forge/report.py:45",
+   "problem": "Documents and the baseline report say widths 1 to 24 columns are checked. bench.CHECK_WIDTHS is '1,2,3,4,5,6,8,12,16,24' (10 widths) and results/BASELINE.md itself says '(10 widths, 0 columns differ)'. A change breaking widths 7,9,10,11,13-23 can reach trunk; report.baseline_md and the release check label still say '1 to 24'.",
+   "fix": "V2 spec/workflow map/baseline wording must name the exact 10 widths; recommend controller expand CHECK_WIDTHS after T-135 measures the cost. Promote T-135.",
+   "evidence": "forge/bench.py:21 CHECK_WIDTHS, 237 gate_widths; results/BASELINE.md 'Passes of 1 to 24 columns equal one token at a time: yes (10 widths, 0 columns differ)'; report.py:45; spec.md:66; workflow.json:22."
+  },
+  {
+   "severity": "major",
+   "where": "workflow ticket QNT-01; forge/campaign.py:591,628,631,663-664; results/ceilings.json",
+   "problem": "QNT-01 is kind=code, lane=quant. The gate sets quant only when kind=='quant' or the config model changes, so QNT-01 would bypass 200-item GSM8K and the quant KLD budget (+0.004/+0.010) and never set had_quant. Its why also says mixer weights are stored as floats, but ceilings.json gives hc mixers as Q8_0 0.3638 GB, F32 0.0027 GB, Q5_K 0.0058 GB; the 12/8-bit-from-floats premise is false and overlaps T-122 (mixer up Q6_K).",
+   "fix": "Adjudicator drop QNT-01 as written; any lossy weight change must be kind=quant with quant KLD and GSM8K gates and arithmetic from the real Q8_0 bytes; add a backlog rule that lane=quant lossy work is kind=quant.",
+   "evidence": "state QNT-01 kind='code' lane='quant' exact=false; campaign.py:591 quant=kind==quant or model changed; 628 judge_kld(...quant), 631 if quant or accuracy, 664 had_quant only kind=='quant'; results/ceilings.json hc mixers types; QNT-01 why 'They are stored as floats'."
+  },
+  {
+   "severity": "major",
+   "where": "state tickets T-121,T-123,T-124,T-131,T-136,T-137,T-138,T-139; roles/_common.md",
+   "problem": "Several tickets cannot be executed under the rules: T-131 (and T-124/T-133 list forge files) asks to edit forge/profiler.py+cli.py, which agents must not edit and which is outside the engine worktree; T-136/T-137/T-138/T-139 list run/engine/... paths that point at the forbidden main checkout, not worktree-relative src/... or hg9/config.json; T-121/T-123/T-124 list tools/quantize/quantize.cpp, which does not exist in the engine, and T-121 how names run/engine/forge/gguf.py.",
+   "fix": "Normalize ticket files to engine-relative paths, replace missing tools/quantize/quantize.cpp with the real llama-quantize path/source or mark as new/reference, and keep forge paths out of implementation tickets. New audit ticket scans all open tickets.",
+   "evidence": "state ticket files fields; `git -C run/engine cat-file -e hg9/trunk:tools/quantize/quantize.cpp` fails; T-121 how has run/engine/forge/gguf.py; T-136 files run/engine/src/core/fit.cpp; roles/_common.md 'Do not edit forge/, ..., the main checkout run/engine'."
+  },
+  {
+   "severity": "major",
+   "where": "forge/tickets.py:95-114; state tickets T-130,T-126,T-139",
+   "problem": "backlog.next silently ignores depends ids absent from the backlog (`o is None: continue`). T-130 depends R10-02, T-126 depends R09-01 and T-139 depends R14-01 (finding ids, not tickets). T-139 was already prepared as ready at priority 0 even though its how says 'Only after R14-01 fixes fit.cpp row-split accounting' (real ticket T-136); it could drop G9_KV_HOST=1, regress pp8192 and exceed 196K VRAM.",
+   "fix": "Map depends to real ticket ids (T-139->T-136, T-130->T-129, T-126->its real R09 ticket), make backlog.add reject unknown depends, and keep T-139 dropped until T-136 is accepted.",
+   "evidence": "forge/tickets.py:101-104 `o=self.all.get(d); if o is None: continue`; state T-139 depends ['R14-01'] status ready config_patch G9_KV=q8_0,G9_KV_HOST=0; T-130 depends ['R10-02']; T-126 depends ['R09-01']; none of these ids exist in state tickets."
+  },
+  {
+   "severity": "major",
+   "where": "docs/build-plan.md:63; forge/tickets.py:13; forge/agent.py:327,258; forge/campaign.py:525,531",
+   "problem": "Docs say one agent, one worktree, at most 150 minutes, but COST_H maps L to 6.0 hours and 13 open tickets are cost L (SPEC-01, PF-04, PF-05, QNT-02, SPEC-04, DEC-07, T-109, T-121, T-115, T-117, T-126, T-104, T-132). Agent timeout is 150 min; on WALL_CLOCK develop closes the ticket failed and does not resume the session, losing the run.",
+   "fix": "Adjudicator splits L tickets into staged S/M tickets with depends, or documents an explicit multi-session budget; recommend controller support continuation/resume after WALL_CLOCK and count cost; v2 build-plan states the 150-min cut.",
+   "evidence": "tickets.py:13 COST_H={'S':1.0,'M':2.5,'L':6.0}; agent.py:327 timeout=AGENT_TIMEOUT_MIN*60; 258 WALL_CLOCK; campaign.py:531 close failed; state cost L list across queued tickets."
+  },
+  {
+   "severity": "major",
+   "where": "state open ticket files; forge/campaign.py:559-564",
+   "problem": "Tickets overlap heavily: 16 touch qwen35.hip, 13 qwen4_host.inc, 12 qwen4_rsplit.inc, 11 g9-server.cpp, 8 qwen35.h; all four early decode ports (DEC-01, DEC-02, DEC-04) plus QNT-01/T-101/102/103/105 edit qwen4_rsplit.inc. There is no file-level serialization; once the ready<8 bug is fixed 10 implementers start in parallel, and every conflict sends the ticket back up to 4 rounds, burning ~27-min rebuilds and agent time. T-121/T-123 also touch mv.hip and included headers mv_fast.inc/mv_row.inc without mentioning the long rebuild.",
+   "fix": "Adjudicator orders same-file tickets sequentially (or marks a file lock), allows combining small same-file changes, and requires flow tickets touching mv.hip or its headers to state the rebuild cost and bundle changes.",
+   "evidence": "file-overlap counts computed from state tickets (qwen4_rsplit.inc: DEC-01,DEC-02,DEC-04,QNT-01,PF-03,T-101,T-102,T-103,T-105,T-109,T-121,T-122; qwen35.hip 16 tickets; qwen4_host.inc 13); campaign.py:559-564; T-121/T-123 files include mv.hip plus mv_fast.inc/mv_row.inc."
+  },
+  {
+   "severity": "major",
+   "where": "forge/tickets.py:116-121; forge/engine.py:74-77; forge/gitx.py:50-54; docs/workflow.md:62",
+   "problem": "On restart reset_interrupted sets implementing->queued without storing the agent session; when the ticket runs again develop->engine.worktree->gitx.worktree_add removes the old worktree (rmtree) and runs `git worktree add -f -B branch` from trunk, deleting untracked scratch and resetting any commits on t/<id>. run/wt/DEC-01..04 and PF-02 from the 10:06 agents still hold scratch_p2p/ and pf02/; this work is wiped when those tickets restart. workflow.md:62 claims work in flight goes back one safe step.",
+   "fix": "Recommend controller preserve worktree+branch and resume the session (or archive a patch) across restarts; otherwise v2 workflow must state an interrupted implementer restarts from trunk and its worktree/untracked files are deleted.",
+   "evidence": "tickets.py:116-121 reset_interrupted; gitx.py:53-54 worktree_remove + worktree add -f -B; engine.py:74-77,503-505; `ls run/wt` shows DEC-01..04,PF-01,PF-02; git status run/wt/DEC-04 shows ?? scratch_p2p/; run/wt/PF-02 ?? pf02/; 1219-100649-* dirs have no result.json."
+  },
+  {
+   "severity": "major",
+   "where": "forge/release.py:106-135,154-170; forge/bench.py:224-226; docs/spec.md:61-72",
+   "problem": "release.full_gate is not the documented full gate: A/B passes on r['score_pct'] > -0.5 with max_rounds=1 and ignores by_metric regressions and texts_equal (spec requires +0.5%, no metric down >1%, same text for exact); a thermal abort during gate_api/long_prompt/soak is caught by final() as a tag failure and walks back to an older tag instead of repeating the measurement (only some checks use @steady). Docs say release passes the full gate from a fresh checkout.",
+   "fix": "Recommend controller make full_gate use bench.ab acceptance/per-metric/texts rules (or document the weaker release rule) and wrap full_gate in steady/retry on GpuAborted; v2 documents the actual release criteria.",
+   "evidence": "release.py:126-131 add('faster than baseline', r['score_pct'] > -0.5, ...), no by_metric/texts check; 127 max_rounds=1; 116 gate_api lacks @steady; 154-166 except Exception sets res=None and continues; spec.md:67,72."
+  },
+  {
+   "severity": "major",
+   "where": "docs/spec.md:88,91-93; roles/code-reviewer.md; forge/campaign.py:578-641",
+   "problem": "Spec promises enforcement the controller lacks: 'A change may use at most 0.8 GiB a card more in total' has no gate or measurement in forge (no fit/vram/0.8 check), and 'Every new behaviour has an environment switch documented in docs/env.md' is only Advice in roles/code-reviewer and the gate never checks docs/env.md or switch-off. A candidate can pass the contract without either.",
+   "fix": "Either add a gate check (recommendation to controller: VRAM ledger from fit, env switch/documentation check) or move these to review-only requirements and say so in v2 spec; make missing switch/env.md blocking in the code-reviewer role.",
+   "evidence": "spec.md:88,93; grep of forge/*.py finds no memory-limit/fit/env.md gate; roles/code-reviewer.md puts 'a missing line in docs/env.md' under Advice; campaign.py gate has no such checks."
+  },
+  {
+   "severity": "major",
+   "where": "workflow/schemas/adjudication.json; forge/campaign.py:378-388; workflow/schemas/review.json",
+   "problem": "adjudication.backlog has maxItems 70, but 55 tickets are already queued and review adds up to 10 new tickets from each of five experts (up to 105 queued, plus adjudicator's own 20). The controller check requires every queued id in the backlog list; above 70 queued no valid response exists, so adjudication fails after 3 repairs and review is marked failed. The check also never verifies every blocker/major finding is ruled on (decisions maxItems 60).",
+   "fix": "Raise adjudication backlog maxItems (e.g. 200) and decisions maxItems or enforce one ruling per blocker/major; add a findings-coverage check. Recommendation to controller/schema owner.",
+   "evidence": "workflow/schemas/adjudication.json backlog maxItems 70, decisions maxItems 60; campaign.py:378-388 check only open_ids - backlog ids; review.json new_tickets maxItems 10; run/STATUS.txt 01:27 55 queued before review new tickets."
+  },
+  {
+   "severity": "major",
+   "where": "docs/orchestrator.md:13-15,27,45; docs/agents.md:22; docs/workflow.md:45; forge/campaign.py:843-875",
+   "problem": "Orchestrator docs say it is called after six gate results or when fewer tickets wait than implementers and at least two results are new; code first call is fresh>=4 (or queue<10, no two-result condition), later fresh>=6; docs orchestrator.md:45 lists three end conditions but stalled() also ends on orch_stop with tail>=6 after 20h and on idle/empty/no_agents; directive.md:57 omits those. workflow.md:45 says experts propose once, orchestrator.md:47 says at most twice.",
+   "fix": "Update v2 documents to exact want_orchestrator/stalled thresholds and conditions, or recommend controller align; state fresh_ideas at most twice.",
+   "evidence": "campaign.py:843-864 stalled, 866-875 want_orchestrator; docs/orchestrator.md:13-15,27,45,47; workflow.md:45; agents.md:22; directive.md:57."
+  },
+  {
+   "severity": "minor",
+   "where": "docs/spec.md:67; forge/bench.py:204-223",
+   "problem": "Spec A/B wording differs from code: early stop cuts after the first pair (a1,b1) if score < -1.2% OR any metric < -6%, not 'one clearly slower round'; a second round runs only for 0 <= mean < 2*ACCEPT_GAIN, so a close negative result gets no second round; the 3x regression allowance applies at log mean >= 0.05 (score +5.13%), not '5% or more'.",
+   "fix": "V2 spec must state the exact early-stop, second-round and 3% thresholds, or controller align.",
+   "evidence": "forge/bench.py:206 cut condition; 212 break if mean<0 or mean>=2*gain; 216-220 se/allow=3*regress if mean>=0.05; spec.md:67."
+  },
+  {
+   "severity": "minor",
+   "where": "docs/directive.md:61; docs/workflow.md:63; forge/campaign.py:185-205,985-1005",
+   "problem": "Docs say a controller step that fails gets a repair agent and runs again; only prepare/bringup steps wrapped in step() get a healer (4 tries, 8 for first light). Failures in research, review or documents are caught in design() and the phase is marked failed while the campaign continues with v1 docs/seed backlog; gate errors use recover()/reject, not a healer.",
+   "fix": "V2 directive/workflow describe actual failure paths (healer for prepare/bringup steps only; design fallbacks; gate recover/reject), or recommend controller wrap design phases in step().",
+   "evidence": "campaign.py:77-103 step; 185-205 design try/except; 985-1005 gate_safe; no step() calls around research/review/documents."
+  },
+  {
+   "severity": "minor",
+   "where": "docs/agents.md:3,19,43; docs/build-plan.md:58; forge/cli.py:50-65; config.env:21-27; forge/config.py:19",
+   "problem": "agents.md:19 and build-plan.md:58 say up to/six implementers, contradicting config.env MAX_IMPLEMENTERS=10, directive.md:43 and README. Documents omit ALT_SHARE=0.5 (half the agents run via OpenRouter/ALT_MODEL) and cost still uses DeepSeek list prices. agents.md:43 says GPU turn 10 min (25 max), but quick/exact/profile lease 900 s and ab 1200 s; budget() checks used > AGENT_GPU_TOTAL_S only before a run, so an agent can exceed 75 GPU min by up to a 25-min turn.",
+   "fix": "V2 documents update 36 agents/10 implementers, ALT_SHARE route and actual lease budgets; recommend cli clamp a run to remaining GPU share (min(want, remaining)).",
+   "evidence": "agents.md:3,19,43; build-plan.md:58; config.env:21-27 MAX_AGENTS=36 MAX_IMPLEMENTERS=10 ALT_SHARE=0.5; cli.py:50-65 (used check), 250 (900), 280 (900), 300 (1200), 392 (900); config.py:19 AGENT_GPU_TOTAL_S=4500."
+  },
+  {
+   "severity": "minor",
+   "where": "docs/build-plan.md:74; forge/engine.py:290-294; forge/campaign.py:661",
+   "problem": "The risk table says old builds and worktrees are removed after every accept; engine.clean only deletes build directories, never worktrees. run/wt currently holds ~29 worktrees (DEC/PF, CFG/HOST merge, T-* merge), and failed/interrupted tickets leak worktrees.",
+   "fix": "V2 docs say build directories only; recommend controller clean stale/orphan worktrees after accept or on restart.",
+   "evidence": "engine.py:290-294 loops cfg.builds only; campaign.py:661 engine.clean; `ls run/wt` shows DEC-01..04, PF-01/02, CFG-02..12-merge, HOST-01..04-merge, T-107..T-139-merge, _trunk (~29 dirs)."
+  }
+ ],
+ "ticket_votes": [
+  {
+   "id": "DEC-02",
+   "priority": 95,
+   "gain_pct": 3.0,
+   "confidence": 0.45,
+   "note": "Early; highest kernel value in qwen4_rsplit.inc. Do not start beside DEC-01/DEC-04/T-103/T-101/T-102/T-105 on the same file. Needs kstats workaround (0 kernels now) and every candidate build is ~27 min (no ccache)."
+  },
+  {
+   "id": "PF-02",
+   "priority": 94,
+   "gain_pct": 0,
+   "confidence": 0.9,
+   "note": "Early, S, unblocks PF-04/PF-05. Profile prefill is valid; decode profile is invalid. Give the analyst prefill2048 trace plus wall-time accounting; measure ticket, no gate."
+  },
+  {
+   "id": "DEC-03",
+   "priority": 92,
+   "gain_pct": 2.5,
+   "confidence": 0.45,
+   "note": "Early; touches qwen35.hip/.h shared with 14 other tickets; serialise with DEC-06/DEC-08. Keep exact width check."
+  },
+  {
+   "id": "QNT-01",
+   "priority": 0,
+   "gain_pct": 5.0,
+   "confidence": 0.2,
+   "note": "Drop as written: ceilings.json hc mixers are already Q8_0 0.3638 GB (F32 0.0027 GB), so 'stored as floats' and 12-bit-smaller premise are false; kind=code/lane=quant bypasses quant KLD budget, 200-item GSM8K and had_quant (campaign.py:591,628,631,663); overlaps T-122."
+  },
+  {
+   "id": "DEC-05",
+   "priority": 88,
+   "gain_pct": 2.5,
+   "confidence": 0.45,
+   "note": "qwen4_mixn.inc; how says hg9 profile decode, which is invalid on this rig (missing --ctx); use profile parts/kstats workaround; overlaps T-104/T-117/T-122/QNT-01."
+  },
+  {
+   "id": "DEC-01",
+   "priority": 87,
+   "gain_pct": 1.0,
+   "confidence": 0.5,
+   "note": "Early; qwen4_rsplit.inc+tsplit.inc, shared with DEC-02/DEC-04/PF-03/T-109. Serialise."
+  },
+  {
+   "id": "SPEC-01",
+   "priority": 80,
+   "gain_pct": 4.0,
+   "confidence": 0.35,
+   "note": "L cost (6h) exceeds one 150-min agent; split design/measure from change (spec_ctl.h+g9-server.cpp) or risk WALL_CLOCK failure; serialise with SPEC-02/03/T-115/T-118."
+  },
+  {
+   "id": "PF-04",
+   "priority": 86,
+   "gain_pct": 8.0,
+   "confidence": 0.35,
+   "note": "After PF-02; L cost; gemm.hip shared with PF-05/T-110/T-121/T-128/T-129/T-130; split per-shape stages; each code build ~27 min."
+  },
+  {
+   "id": "PF-01",
+   "priority": 86,
+   "gain_pct": 1.0,
+   "confidence": 0.5,
+   "note": "Early seed branch seed/pf-att already has the G9_PF_ATT commit; develop cuts t/PF-01 from seed branch then merges trunk; preserve seed branch. Good S win."
+  },
+  {
+   "id": "PF-03",
+   "priority": 83,
+   "gain_pct": 3.0,
+   "confidence": 0.35,
+   "note": "qwen4_rsplit.inc+tsplit.inc; overlaps DEC-01/DEC-04; sequence after exchange tickets."
+  },
+  {
+   "id": "DEC-04",
+   "priority": 82,
+   "gain_pct": 1.5,
+   "confidence": 0.4,
+   "note": "Early; same files as DEC-01/DEC-02/PF-03; serialise."
+  },
+  {
+   "id": "DEC-06",
+   "priority": 78,
+   "gain_pct": 1.2,
+   "confidence": 0.4,
+   "note": "qwen35.hip+qwen4_qsa.inc; heavily shared; serialise."
+  },
+  {
+   "id": "DEC-07",
+   "priority": 66,
+   "gain_pct": 2.0,
+   "confidence": 0.35,
+   "note": "L cost >150 min; qwen4_dec.inc/qwen4_graph.inc; scope broad; split or expect timeout."
+  },
+  {
+   "id": "DEC-08",
+   "priority": 70,
+   "gain_pct": 1.5,
+   "confidence": 0.35,
+   "note": "Depends DEC-03 is a valid ticket id; run after DEC-03 accepted."
+  },
+  {
+   "id": "SPEC-02",
+   "priority": 62,
+   "gain_pct": 1.5,
+   "confidence": 0.4,
+   "note": "Serialise after SPEC-01 (same spec_ctl.h/g9-server.cpp); needs pass-cost table; M."
+  },
+  {
+   "id": "PF-05",
+   "priority": 72,
+   "gain_pct": 4.0,
+   "confidence": 0.3,
+   "note": "Depends PF-02 valid; L cost; gemm.hip+mmqk_pk.inc shared with T-106; split crossover measurement then code."
+  },
+  {
+   "id": "QNT-02",
+   "priority": 68,
+   "gain_pct": 4.0,
+   "confidence": 0.3,
+   "note": "Quant kind; correct KLD/GSM8K gates; files only mv_gfx900.hip (short build). First quant ticket sets +0.010 total for all later candidates; run after T-124 KLD ladder."
+  },
+  {
+   "id": "INF-01",
+   "priority": 0,
+   "gain_pct": 2.0,
+   "confidence": 0.0,
+   "note": "Drop: run/runtime.json and results/host.json show trunk is already built natively with TheRock HIP 7.14/clang 23, no Docker or /opt/rocm; container ROCm 6.3.4 never used; INF-01 is the current build, expected gain 0."
+  },
+  {
+   "id": "SPEC-03",
+   "priority": 42,
+   "gain_pct": 0.8,
+   "confidence": 0.3,
+   "note": "spec_ctl.h+g9-server.cpp; after SPEC-01/02; check VRAM at 196K; current gate checks 10 widths only - test 24 and 32 explicitly."
+  },
+  {
+   "id": "SPEC-04",
+   "priority": 35,
+   "gain_pct": 3.0,
+   "confidence": 0.25,
+   "note": "L cost; needs an unpinned drafter GGUF (network/disk) and g9-server work; high risk; lower."
+  },
+  {
+   "id": "T-106",
+   "priority": 55,
+   "gain_pct": 3.5,
+   "confidence": 0.35,
+   "note": "mmqk_pk.inc+qwen35.hip; exact; concrete; shares mmqk_pk with PF-05; safe from mv.hip rebuild."
+  },
+  {
+   "id": "T-108",
+   "priority": 50,
+   "gain_pct": 2.0,
+   "confidence": 0.45,
+   "note": "exact=false; overlaps T-114 hooks in qwen4_host/qwen35/tsplit; keep T-108 or T-114 first, not both; KLD text gate."
+  },
+  {
+   "id": "T-111",
+   "priority": 38,
+   "gain_pct": 0.7,
+   "confidence": 0.4,
+   "note": "5 files; creates new rs_mtph.inc (listed as file); upstream port; sequence after T-112/T-125."
+  },
+  {
+   "id": "T-103",
+   "priority": 40,
+   "gain_pct": 1.0,
+   "confidence": 0.6,
+   "note": "qwen4_rsplit.inc only; high confidence but same file as DEC-02/T-101/T-102/T-105; serialise/bundle."
+  },
+  {
+   "id": "T-101",
+   "priority": 35,
+   "gain_pct": 0.4,
+   "confidence": 0.55,
+   "note": "qwen4_rsplit.inc; exact; S; bundle with T-102/T-103/T-105 after DEC-02."
+  },
+  {
+   "id": "T-112",
+   "priority": 30,
+   "gain_pct": 0.7,
+   "confidence": 0.3,
+   "note": "Creates src/core/upload.h from upstream-pin; touches qwen35.hip/.h; shared with T-111/T-114/T-125/T-126; S."
+  },
+  {
+   "id": "T-114",
+   "priority": 42,
+   "gain_pct": 1.0,
+   "confidence": 0.5,
+   "note": "6 files incl qwen4_host/qsa/qwen35/g9-server; exact; overlaps T-108 concept; one first."
+  },
+  {
+   "id": "T-121",
+   "priority": 30,
+   "gain_pct": 2.0,
+   "confidence": 0.55,
+   "note": "L; 12 files; touches mv.hip+mv_fast.inc -> 27-min rebuild every build; lists nonexistent tools/quantize/quantize.cpp and wrong run/engine/forge/gguf.py; split quant build/kernel/load path; quant KLD+GSM8K."
+  },
+  {
+   "id": "T-122",
+   "priority": 32,
+   "gain_pct": 1.0,
+   "confidence": 0.4,
+   "note": "Quant kind; 6 files incl qwen4_mixn/host/rsplit/dec/hcpf+mv_gfx900; overlaps QNT-01/T-104/T-117; run T-124 KLD ladder first."
+  },
+  {
+   "id": "T-125",
+   "priority": 28,
+   "gain_pct": 0.65,
+   "confidence": 0.5,
+   "note": "5 files qwen35.h/.hip/qwen4_host/rs_mtph/docs/env; overlaps T-111/T-112/T-126; S; exact."
+  },
+  {
+   "id": "T-102",
+   "priority": 28,
+   "gain_pct": 0.8,
+   "confidence": 0.4,
+   "note": "qwen4_rsplit.inc only; bundle with T-101/T-103/T-105; exact."
+  },
+  {
+   "id": "T-109",
+   "priority": 20,
+   "gain_pct": 2.5,
+   "confidence": 0.3,
+   "note": "L; tsplit.inc+qwen4_rsplit.inc+qwen4_hcpf.inc; overlaps DEC-01/DEC-04/PF-03/T-107; sequence after T-107 config A/B."
+  },
+  {
+   "id": "T-105",
+   "priority": 24,
+   "gain_pct": 0.6,
+   "confidence": 0.4,
+   "note": "Retargets k_ffm after DEC-02; same file qwen4_rsplit.inc; rs_ffn5.inc exists only on upstream-pin (reference). Lower than DEC-02."
+  },
+  {
+   "id": "T-118",
+   "priority": 22,
+   "gain_pct": 0.8,
+   "confidence": 0.3,
+   "note": "spec_ctl.h+g9-server+g9-gen; after SPEC-01/02/T-115; exact text check."
+  },
+  {
+   "id": "T-128",
+   "priority": 24,
+   "gain_pct": 0.65,
+   "confidence": 0.4,
+   "note": "gemm.hip; exact; shares gemm with PF-04/PF-05/T-130; M."
+  },
+  {
+   "id": "T-115",
+   "priority": 15,
+   "gain_pct": 1.5,
+   "confidence": 0.35,
+   "note": "L; 9 files incl qwen4_host/graph/rsplit/spec_ctl/g9-server; very broad; overlaps SPEC-01/02/03/T-114/T-118; split."
+  },
+  {
+   "id": "T-116",
+   "priority": 18,
+   "gain_pct": 0.6,
+   "confidence": 0.35,
+   "note": "5 files; overlaps T-111/T-114/T-115/T-125 in qwen4_host/qwen35; M; exact; after draft-loop work."
+  },
+  {
+   "id": "T-117",
+   "priority": 12,
+   "gain_pct": 1.5,
+   "confidence": 0.32,
+   "note": "L; exact=false; qwen4_mixn/host/mixins/model.cpp/repack.cpp; overlaps T-104/QNT-01/T-122; KLD gate; low confidence."
+  },
+  {
+   "id": "T-123",
+   "priority": 22,
+   "gain_pct": 0.7,
+   "confidence": 0.3,
+   "note": "Quant kind; touches mv.hip+mv_row.inc (27-min rebuild); 7 files incl nonexistent tools/quantize/quantize.cpp; needs T-124 KLD first."
+  },
+  {
+   "id": "T-127",
+   "priority": 18,
+   "gain_pct": 0.4,
+   "confidence": 0.35,
+   "note": "3 files; overlaps T-122/T-126/T-109 in hcpf/host/qwen4.inc; M; exact."
+  },
+  {
+   "id": "T-130",
+   "priority": 10,
+   "gain_pct": 0.45,
+   "confidence": 0.3,
+   "note": "depends R10-02 dangling (currently ignored by tickets.py:101; map to T-129); gemm.hip; exact=false; after T-129."
+  },
+  {
+   "id": "T-126",
+   "priority": 8,
+   "gain_pct": 0.6,
+   "confidence": 0.4,
+   "note": "L; depends R09-01 dangling; 4 files incl qwen35.hip/.h+hcpf+host; overlaps T-127/T-109/T-122; split/serialise."
+  },
+  {
+   "id": "T-104",
+   "priority": 14,
+   "gain_pct": 0.6,
+   "confidence": 0.3,
+   "note": "L; qwen4_mixn.inc+qwen4_host.inc; overlaps T-117/T-122/DEC-05; low confidence."
+  },
+  {
+   "id": "T-113",
+   "priority": 15,
+   "gain_pct": 0,
+   "confidence": 0.6,
+   "note": "Measure KFD evicted/compaction pauses; S; no direct speed gain but informs host config; only after HALT is cleared."
+  },
+  {
+   "id": "T-119",
+   "priority": 60,
+   "gain_pct": 0,
+   "confidence": 0.9,
+   "note": "Cheap high-value measurement of the 0.98 ms draft step by phase; uses g9-gen G9_MTP_PROF; pass --ctx > prompt (default 4096 fails)."
+  },
+  {
+   "id": "T-124",
+   "priority": 45,
+   "gain_pct": 0,
+   "confidence": 0.9,
+   "note": "Quant KLD ladder before quant kernels; but files list forge/gguf.py+bench.py and nonexistent tools/quantize/quantize.cpp; analyst can read forge but not edit; fix files. High value for QNT/T-121/122/123."
+  },
+  {
+   "id": "T-129",
+   "priority": 35,
+   "gain_pct": 0,
+   "confidence": 0.8,
+   "note": "rocBLAS solution headroom; S; unblocks T-130; native rocBLAS; good."
+  },
+  {
+   "id": "T-131",
+   "priority": 0,
+   "gain_pct": 0,
+   "confidence": 1.0,
+   "note": "Drop as written: files forge/profiler.py/cli.py and how says controller applies it; agents must not edit forge/. Replaced by new measure ticket for a readelf workaround kernel table."
+  },
+  {
+   "id": "T-132",
+   "priority": 15,
+   "gain_pct": 0,
+   "confidence": 0.85,
+   "note": "pp4096 hang/pragma-unroll rolling; M; keep low; hang/rebuild risk while HALT blocks GPUs; no expected score gain."
+  },
+  {
+   "id": "T-133",
+   "priority": 50,
+   "gain_pct": 0,
+   "confidence": 0.9,
+   "note": "Calibrate A/B noise from baseline 3 runs + gate logs; S; critical for the +0.5% line and 2-pair early stop; files are read-only references to forge."
+  },
+  {
+   "id": "T-134",
+   "priority": 25,
+   "gain_pct": 0,
+   "confidence": 0.85,
+   "note": "Live-server parity smoke timing; S; useful before release; engine tests exist (api.py/sampler.py/soak.py/nested_read.py)."
+  },
+  {
+   "id": "T-135",
+   "priority": 55,
+   "gain_pct": 0,
+   "confidence": 0.8,
+   "note": "Probe all 24 widths and 64K host-KV overflow; S; directly tests the docs-vs-code width gate defect (only 10 widths checked); run early after HALT cleared."
+  },
+  {
+   "id": "T-136",
+   "priority": 50,
+   "gain_pct": 0,
+   "confidence": 0.9,
+   "note": "Fix fit ledger row-split/KV slots/host memory; M; files prefixed run/engine/ must be normalized to src/...; needed before T-139 and memory-limit enforcement; exact."
+  },
+  {
+   "id": "T-137",
+   "priority": 18,
+   "gain_pct": 0,
+   "confidence": 0.85,
+   "note": "Startup admission; M; overlaps T-136 in fit.cpp/device/g9-server; 7 files; do after T-136."
+  },
+  {
+   "id": "T-138",
+   "priority": 30,
+   "gain_pct": 0,
+   "confidence": 0.45,
+   "note": "A/B G9_GEMM_I8=1 + ISA manifest; S measure; normalize run/engine/ paths; scripts/check_isa.sh is new; cheap check of int8 prefill."
+  },
+  {
+   "id": "T-107",
+   "priority": 80,
+   "gain_pct": 2.0,
+   "confidence": 0.35,
+   "note": "Ready config, auto priority only 8.4; cheap high-value prefill exchange blocks; promote; verify no hang, exact widths/KLD, profile exchange GB/s."
+  },
+  {
+   "id": "T-110",
+   "priority": 40,
+   "gain_pct": 0.4,
+   "confidence": 0.35,
+   "note": "Ready config; attention query tiling; exact=false so widths+KLD run; modest."
+  },
+  {
+   "id": "T-120",
+   "priority": 45,
+   "gain_pct": 0.5,
+   "confidence": 0.25,
+   "note": "Ready config; G9_MTP_VOCAB=32768; check acceptance; CFG-11 G9_SPEC_VOCAB=65536 is a no-op per this ticket."
+  },
+  {
+   "id": "T-139",
+   "priority": 0,
+   "gain_pct": 0,
+   "confidence": 0.2,
+   "note": "Drop/defer: how requires the fit.cpp fix (R14-01 is a dangling id; real ticket T-136); dropping host KV with q8_0 risks pp8192 regression and 196K VRAM fit; keep priority 0."
+  },
+  {
+   "id": "CFG-02",
+   "priority": 60,
+   "gain_pct": 0.8,
+   "confidence": 0.3,
+   "note": "Ready config; gate blocked by HALT; cheap."
+  },
+  {
+   "id": "CFG-03",
+   "priority": 50,
+   "gain_pct": 0.5,
+   "confidence": 0.2,
+   "note": "Ready config; opposite direction of CFG-02."
+  },
+  {
+   "id": "CFG-04",
+   "priority": 58,
+   "gain_pct": 0.6,
+   "confidence": 0.25,
+   "note": "Ready config; opposite direction of CFG-05."
+  },
+  {
+   "id": "CFG-05",
+   "priority": 40,
+   "gain_pct": 0.4,
+   "confidence": 0.2,
+   "note": "Ready config; block size 512."
+  },
+  {
+   "id": "CFG-06",
+   "priority": 80,
+   "gain_pct": 4.0,
+   "confidence": 0.35,
+   "note": "Ready config; prefill chunk 2048; high expected; exact=false so widths+KLD gate."
+  },
+  {
+   "id": "CFG-07",
+   "priority": 75,
+   "gain_pct": 1.0,
+   "confidence": 0.35,
+   "note": "Ready config; HSA interrupt off; cheap."
+  },
+  {
+   "id": "CFG-08",
+   "priority": 78,
+   "gain_pct": 1.5,
+   "confidence": 0.35,
+   "note": "Ready config; kernarg in device memory; cheap."
+  },
+  {
+   "id": "CFG-09",
+   "priority": 55,
+   "gain_pct": 0.7,
+   "confidence": 0.25,
+   "note": "Ready config; MTP pmin 0.4."
+  },
+  {
+   "id": "CFG-10",
+   "priority": 35,
+   "gain_pct": 0.5,
+   "confidence": 0.2,
+   "note": "Ready config; MTP pmin 0.6; opposite direction of CFG-09."
+  },
+  {
+   "id": "CFG-11",
+   "priority": 45,
+   "gain_pct": 0.5,
+   "confidence": 0.3,
+   "note": "Ready config; T-120 says G9_SPEC_VOCAB=65536 is a no-op because head vfix=65536; still cheap."
+  },
+  {
+   "id": "CFG-12",
+   "priority": 40,
+   "gain_pct": 0.4,
+   "confidence": 0.25,
+   "note": "Ready config; LM9_P2=5."
+  },
+  {
+   "id": "HOST-01",
+   "priority": 70,
+   "gain_pct": 1.5,
+   "confidence": 0.5,
+   "note": "Gating since ~21:18 but gate lease is blocked by /var/lib/study/HALT; keep, do not duplicate; resumes when HALT clears."
+  },
+  {
+   "id": "HOST-02",
+   "priority": 65,
+   "gain_pct": 1.0,
+   "confidence": 0.35,
+   "note": "Ready host; aspm performance."
+  },
+  {
+   "id": "HOST-03",
+   "priority": 45,
+   "gain_pct": 0.5,
+   "confidence": 0.25,
+   "note": "Ready host; THP always."
+  },
+  {
+   "id": "HOST-04",
+   "priority": 45,
+   "gain_pct": 0.8,
+   "confidence": 0.25,
+   "note": "Ready host; perf high."
+  }
+ ],
+ "new_tickets": [
+  {
+   "title": "Work around broken hg9 kstats on native ROCm and publish trunk kernel table",
+   "kind": "measure",
+   "lane": "infra",
+   "exact": true,
+   "expected_gain_pct": 0,
+   "confidence": 0.95,
+   "cost": "S",
+   "files": [
+    "src/models/qwen3.8-27b/qwen35.hip",
+    "src/kernels/gemm.hip",
+    "src/kernels/mv_gfx900.hip"
+   ],
+   "why": "hg9 kstats prints '0 kernels, 0 listed' on native TheRock 7.14 because forge/profiler.py:96/98 calls bare llvm-readelf and LLVM 23 exits rc 1 without an absolute argv[0] path (R11#1, research/R11.json). DEC-02, DEC-05, T-104, T-105, T-121 and T-128 need register/spill/code-size numbers; agents must not edit forge/, so an analyst must produce the table via a workaround.",
+   "how": "1. In scratch use hg9 cpu (or a short hg9 gpu) to reproduce the device compile with the flags in run/engine/build/build.ninja for src/models/qwen3.8-27b/qwen35.hip, src/kernels/gemm.hip and src/kernels/mv_gfx900.hip (same flags as forge/cli.py:_co), or reuse existing .co outputs. 2. From a scratch python script import forge.profiler and call kstats(Path(out), readelf='/home/user/therock-gfx900/lib/python3.12/site-packages/_rocm_sdk_devel/llvm/bin/llvm-readelf') (read-only import; do not edit forge). 3. Write results/kstats-trunk.md with kernel counts (expect ~266/104/83), every kernel >32 KB code with bytes, every kernel with vspill>0 sorted, and the exact command lines/log paths. 4. Do not modify forge/, run/engine or run/state.",
+   "accept": "results/kstats-trunk.md contains the absolute-path command, kernel counts per file, and tables of >32KB and spilling kernels with raw output saved; no forge or engine edit.",
+   "risks": "Device compiles cost ~15-80 s each and count as CPU/queued time; native ROCM_PATH must be set; do not run GPU work while /var/lib/study/HALT exists or outside hg9.",
+   "priority": 65,
+   "source": "review:workflow",
+   "depends": []
+  },
+  {
+   "title": "Re-measure the decode kernel profile with a valid context",
+   "kind": "measure",
+   "lane": "quality",
+   "exact": true,
+   "expected_gain_pct": 0,
+   "confidence": 0.95,
+   "cost": "S",
+   "files": [
+    "results/profile/PROFILE.md"
+   ],
+   "why": "The profile packet's decode trace is invalid: forge/profiler.py:67-69 runs g9-gen -f kld-text.txt -n 64 without --ctx; g9-gen defaults n_ctx=4096 and the 34,068 B prompt fails the ctx check (g9-gen.cpp:348), leaving four rocclr blit kernels in results/profile/PROFILE.md. DEC-05 and the orchestrator are told to use the profile (agents.md:37, orchestrator.md:34), so the campaign is steering by blit kernels.",
+   "how": "Run trunk binaries (run/builds/e02a9b25d433/bin/g9-gen or current) with env G9_RSPLIT=1,0 G9_KV_HOST=1, --ctx 16384 (verify prompt_n and exit 0), --temp 0 --mtp 0 --mtp-file none, under rocprofv3 --kernel-trace --output-format csv via hg9 gpu --max 600; aggregate with forge.profiler.kernel_table; compare total kernel ms with g9-vbench width 1 (~9.0 ms) and G9_PARTS; save the command/log and results/profile/decode-valid.md; note cli.py:397 has the same missing --ctx; do not edit forge.",
+   "accept": "Valid decode trace over both cards accounts for >=90% of a 1-column pass (~9 ms), names all hot kernels with ms/us/calls, includes the command and log, and marks the old table superseded.",
+   "risks": "Use --ctx large enough; do not run while HALT exists; keep GPU turn under 10 min; MTP off for this trace.",
+   "priority": 70,
+   "source": "review:workflow",
+   "depends": []
+  },
+  {
+   "title": "Audit open tickets for file paths, depends ids, kind/lane and size",
+   "kind": "measure",
+   "lane": "quality",
+   "exact": true,
+   "expected_gain_pct": 0,
+   "confidence": 0.95,
+   "cost": "S",
+   "files": [
+    "workflow/backlog.json"
+   ],
+   "why": "The review found 12 open tickets with unexecutable or wrong-scope paths (run/engine/ prefixes, forge/ edits, nonexistent tools/quantize/quantize.cpp), 3 with dangling depends ids silently ignored by tickets.py:101-104, one kind=code/lane=quant mismatch (QNT-01), and 13 cost-L tickets above the 150-min agent limit. A read-only audit before implementation saves wasted GPU turns and failed builds.",
+   "how": "Read workflow/backlog.json and run/state/campaign.json (read-only; do not edit run/state) and `git -C run/engine ls-files`. For every queued/ready ticket report id, kind/lane, cost, files (exists in trunk / declared new / missing / forbidden package path / run/engine prefix), depends (exists and status), and S/M/L versus the 150-min limit. Write results/ticket-audit.md with one row per ticket and a proposed corrected files/depends/kind list for each defect; list all dangling depends (R10-02, R09-01, R14-01) and all forge/run/engine path offenders. Do not change tickets or state.",
+   "accept": "results/ticket-audit.md lists every open ticket, every missing/forbidden path and dangling depends with a concrete correction, and the script/command used; no state or ticket mutation.",
+   "risks": "State is live; read one snapshot; do not edit forge/ or run/state; review may add tickets after your snapshot.",
+   "priority": 75,
+   "source": "review:workflow",
+   "depends": []
+  },
+  {
+   "title": "Reproduce and document the release-gate and HALT end-path defects",
+   "kind": "measure",
+   "lane": "quality",
+   "exact": true,
+   "expected_gain_pct": 0,
+   "confidence": 0.9,
+   "cost": "S",
+   "files": [
+    "forge/release.py",
+    "forge/campaign.py",
+    "forge/gpu.py"
+   ],
+   "why": "release.final treats a non-empty result with ok=False as success (release.py:168-172), trims the tag walk to the 5 newest (release.py:147), and its full_gate A/B ignores per-metric/text checks (release.py:126-131). With /var/lib/study/HALT latched, Lease resets its timeout forever (gpu.py:401-410), so release and REPORT.md can never finish. Agents cannot edit forge/, so the evidence and exact patches must be written down for the owner.",
+   "how": "Read forge/release.py, forge/campaign.py, forge/gpu.py and tests/test_units.py; in scratch write a small python harness that imports forge and stubs gpu/bench/engine to show release.final staging a result with failing checks and to show Lease.__enter__ never timing out when HALT exists; run tests/test_units.py to establish current baseline. Write results/controller-defects.md with file:line, minimal patch text, reproduction command/output and which docs must change; do not edit forge/, config.env, systemd/ or run/state; no GPU needed.",
+   "accept": "results/controller-defects.md gives reproducible commands and outputs for at least (a) release shipping ok=False, (b) tag walk truncation, (c) HALT lease wait never timing out, (d) full_gate A/B lenience; each with a proposed minimal patch, and no forbidden file changed.",
+   "risks": "Never edit forge or run/state; keep scratch scripts outside worktrees; tests/test_units.py uses temp dirs only.",
+   "priority": 60,
+   "source": "review:workflow",
+   "depends": []
+  }
+ ]
+}

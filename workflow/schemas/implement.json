@@ -1,0 +1,14 @@
+{
+ "type": "object",
+ "required": ["status", "summary", "exact", "evidence"],
+ "properties": {
+  "status": {"type": "string", "enum": ["done", "no_gain", "blocked"]},
+  "summary": {"type": "string", "minLength": 40, "maxLength": 4000},
+  "exact": {"type": "boolean"},
+  "evidence": {"type": "array", "minItems": 1, "maxItems": 20, "items": {"type": "string", "minLength": 8, "maxLength": 1200}},
+  "switch": {"type": "string", "maxLength": 80},
+  "expected_gain_pct": {"type": "number"},
+  "lessons": {"type": "array", "maxItems": 12, "items": {"type": "string", "maxLength": 800}},
+  "follow_ups": {"type": "array", "maxItems": 4, "items": {"$ticket": true}}
+ }
+}

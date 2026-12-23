@@ -1,0 +1,60 @@
+{
+ "note": "fixed prompts of the A/B benchmark; temperature 0, thinking off. Changing one invalidates every earlier result",
+ "reps": 3,
+ "chars": {
+  "pp512": 1900,
+  "pp2048": 7600,
+  "pp8192": 30400
+ },
+ "code": [
+  {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write a complete Python module with a thread-safe LRU cache that supports per-entry time to live, a maximum size in entries, hit and miss counters, and a decorator for memoizing functions. Include type hints, docstrings and a small test function. Output only the code."
+    }
+   ],
+   "max_tokens": 480
+  },
+  {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write a single-file C++17 program that reads a CSV file given on the command line, detects the type of each column (integer, real, text), and prints the count, minimum, maximum and mean of every numeric column in an aligned table. Handle quoted fields. Output only the code."
+    }
+   ],
+   "max_tokens": 480
+  }
+ ],
+ "prose": [
+  {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Explain how tides work to a curious adult who has never studied physics. Cover the Moon, the Sun, spring and neap tides, and why some bays have far larger tides than others. Write about 350 words of plain prose without lists."
+    }
+   ],
+   "max_tokens": 420
+  },
+  {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Write a short story of about 350 words about a lighthouse keeper who finds a letter addressed to her in a bottle, forty years after it was written. No dialogue tags other than said."
+    }
+   ],
+   "max_tokens": 420
+  }
+ ],
+ "edit": [
+  {
+   "messages": [
+    {
+     "role": "user",
+     "content": "Here is a Python file:\n\n```python\n\"\"\"A small job queue with retries, used by the nightly report builder.\"\"\"\n\nfrom __future__ import annotations\n\nimport json\nimport logging\nimport time\nfrom dataclasses import dataclass, field\nfrom pathlib import Path\nfrom typing import Callable, Dict, List, Optional\n\nlog = logging.getLogger(__name__)\n\n\n@dataclass\nclass Job:\n    name: str\n    payload: dict\n    attempts: int = 0\n    max_attempts: int = 3\n    not_before: float = 0.0\n    errors: List[str] = field(default_factory=list)\n\n    def ready(self, now: float) -> bool:\n        return self.attempts < self.max_attempts and now >= self.not_before\n\n\nclass JobQueue:\n    \"\"\"Jobs run in the order they were added; a failed job waits longer after every attempt.\"\"\"\n\n    def __init__(self, path: Path, base_delay: float = 2.0) -> None:\n        self.path = path\n        self.base_delay = base_delay\n        self.jobs: List[Job] = []\n        self.handlers: Dict[str, Callable[[dict], None]] = {}\n        if path.exists():\n            self.load()\n\n    def register(self, name: str, handler: Callable[[dict], None]) -> None:\n        if name in self.handlers:\n            raise ValueError(f\"handler for {name} is already registered\")\n        self.handlers[name] = handler\n\n    def add(self, name: str, payload: dict, max_attempts: int = 3) -> Job:\n        job = Job(name=name, payload=payload, max_attempts=max_attempts)\n        self.jobs.append(job)\n        self.save()\n        return job\n\n    def next_job(self, now: Optional[float] = None) -> Optional[Job]:\n        now = time.time() if now is None else now\n        for job in self.jobs:\n            if job.ready(now):\n                return job\n        return None\n\n    def run_once(self) -> bool:\n        job = self.next_job()\n        if job is None:\n            return False\n        handler = self.handlers.get(job.name)\n        if handler is None:\n            job.errors.append(\"no handler\")\n            job.attempts = job.max_attempts\n            self.save()\n            return True\n        job.attempts += 1\n        try:\n            handler(job.payload)\n        except Exception as exc:\n            job.errors.append(repr(exc))\n            job.not_before = time.time() + self.base_delay * 2 ** (job.attempts - 1)\n            log.warning(\"job %s failed (attempt %d of %d): %s\", job.name, job.attempts, job.max_attempts, exc)\n        else:\n            self.jobs.remove(job)\n            log.info(\"job %s done\", job.name)\n        self.save()\n        return True\n\n    def save(self) -> None:\n        data = [job.__dict__ for job in self.jobs]\n        tmp = self.path.with_suffix(\".tmp\")\n        tmp.write_text(json.dumps(data, indent=2))\n        tmp.replace(self.path)\n\n    def load(self) -> None:\n        self.jobs = [Job(**item) for item in json.loads(self.path.read_text())]\n```\n\nRename the class `JobQueue` to `RetryQueue`, rename the method `run_once` to `step`, and add a method `pending(self) -> int` that returns how many jobs can still run. Output the whole updated file and nothing else."
+    }
+   ],
+   "max_tokens": 1100
+  }
+ ]
+}

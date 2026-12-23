@@ -1,0 +1,277 @@
+{
+ "reviewer": "quantization",
+ "verdict": "Quantization review, round 1. The quant lane's real dense-path lever is small and mostly Q6_K: attn_qkv_gate + ssm_out save 0.306 ms/pass at aggregate bandwidth (~1.5-1.7% score), mixer up Q6_K 0.102 ms ceiling (~0.5-0.85%), head Q5_K 0.085 ms (~0.5-0.6%, KLD unpublished), attention Q6_K 0.083 ms only with mixed-type attn_mv9; an exact, zero-KLD win is unpadding hc down_inject v4 rows (0.105 ms/pass, 83.6 MB/token). QNT-01 is premise-false (mixers already Q8_0, 12-bit would be 1.41x larger) and must be dropped from priority 91; QNT-02 duplicates T-121 and proposes double quantization from Q8_0 although local BF16 + Unsloth imatrix exist (drop/merge). The blocking measurement T-124 is priority 0 and its how, like roles/implementer-quant.md:7, uses a 4-chunk slice and the wrong 0.026472/0.0181 baseline; the gate is 12 chunks against 0.027525/0.030889 and quant limits live in forge/config.py, not config.env. Fix that, raise T-124, and make T-121/122/123 depend on it. Ceilings/spec count unique file bytes (3.2803 GB/token, including 48.8 MB/token dead blk.40, ignoring mirrored reads and 84 MB v4 padding); actual two-card read is ~3.76 GB/token (~212 tok/s stream bound), and the separate 12-07 MTP head (915 MB all-Q8_0) is absent from every ledger. Per-class KLD deltas for Q6_K dense classes are below the KLD noise floor (~0.001-0.003 reorder/slice), so T-124 must judge whole-model drift at 12 chunks with controls, GSM8K and a long prompt, not single-class KLD. Decisions to make: drop QNT-01/02, amend D-03 to permit one registered KLD-gated derivative GGUF, and order T-124 -> T-121 -> unpadding/T-122 -> T-123; details and per-class table in findings.",
+ "findings": [
+  {
+   "severity": "blocker",
+   "where": "roles/implementer-quant.md:7; T-124; forge/config.py:29-30; docs/directive.md:30-43",
+   "problem": "Quant implementers and T-124 are told to run g9-kld --chunks 4 and compare against 0.026472 decode / 0.0181 prefill, and to read QUANT_KLD_STEP from config.env. The controller gate runs --chunks 12 against run/kld/Qwen4-35B-A3B-UD-Q4_K_XL-12.kldbase and judges candidate minus trunk/baseline with baseline_kld 0.027525 decode / 0.030889 prefill; the quant limits .004/.010 are in forge/config.py:30, not config.env (which has KLD_STEP .003/KLD_TOTAL .006). The 4-chunk figures are Wave 9 numbers from another build (run/engine/docs/writeup.md:94, verification.md:85), and KLD is slice-dependent (R13#15: 0.00109 delta 16 vs 64 chunks). T-124, the ladder every quant kernel ticket needs, is priority 0.0 (= drop) while T-121/T-122/T-123 sit at 2.2/1.9/1.0 and have no depends on it.",
+   "fix": "Fix roles/implementer-quant.md:7 and T-124 to use --chunks 12, run/kld/Qwen4-35B-A3B-UD-Q4_K_XL-12.kldbase and results/baseline.json baseline_kld; delete the 0.026472/0.0181 comparison and note quant limits live in forge/config.py:30. Set T-124 priority >=90 and add depends ['T-124'] to T-121/T-122/T-123; keep T-124's V0 control and add expert variants. Directive.md should name forge/config.py as the source of QUANT_KLD_STEP/TOTAL.",
+   "evidence": "forge/bench.py:252-255,266-284; forge/config.py:29-30; results/BASELINE.md:16; results/baseline.json:36-47; docs/spec.md:76; roles/implementer-quant.md:7; run/engine/docs/writeup.md:94; run/engine/docs/verification.md:85; research/RESEARCH.md:618"
+  },
+  {
+   "severity": "major",
+   "where": "docs/spec.md:23-31; results/ceilings.json; forge/gguf.py:92-122",
+   "problem": "spec.md:27 builds the 245 tok/s ceiling from '2 x 398.15 GB/s over 3.25 GB a token'; ceilings.json gb_per_token=3.2803 is unique file bytes. It includes blk.40's 48.8 MB/token (1.49% of the token) although the release loads the separate --mtp-file 12-07 head and docs/mtp-head.md says the built-in head is then not loaded. It counts mirrored tensors once (hc mixers, PLE, indexer, most gdn small: +0.44 GB/token aggregate) and omits the v4 64-row padding of hc down_inject from N=260 to 320 rows (+0.084 GB/token; repack.cpp:44, qwen4_dec.inc:62; engine reads 405.5 MB/card of mixers, not 363.8). Corrected plain read is ~3.76 GB/token incl. 0.126 GB state, so the pure-stream bound is ~4.72 ms = ~212 tok/s, not 242.8; by_class also lumps GDN+attention and dead blk.40 types.",
+   "fix": "Recompute ceilings per class from what a token reads: mirror hc_*, router(BF16 copy), ple_*, indexer.*, gdn small; pad down_inject N=260 to 320 rows; exclude blk.40 (separate head); add the MTP head as a per-draft-step class. Publish GB/token, ms/pass at 398.15 GB/s/card (796.3 aggregate), and the corrected ceiling (~212 tok/s; ~226 if using R01's 3.52 GB weight-only and ignoring state/padding) with its formula. spec.md:27 should not say 3.25 GB/~245. The controller owns forge/gguf.py; report this for the ceilings recompute in document v2.",
+   "evidence": "results/ceilings.json; forge/gguf.py:18-24,92-122; results/host.json; run/models.json; run/engine/docs/mtp-head.md; run/engine/src/core/repack.cpp:44; run/engine/src/models/qwen4-35b-a3b/qwen4_dec.inc:62; run/engine/src/models/qwen3.8-27b/tsplit.inc:436-451; research/RESEARCH.md:106-116"
+  },
+  {
+   "severity": "major",
+   "where": "docs/spec.md:39; docs/build-plan.md:39,42; QNT-01; QNT-02; docs/decisions.md:18-20",
+   "problem": "spec.md:39 says the dense path 'sits at Q8_0 or floats'; QNT-01 (priority 91, +5%) says mixer weights 'are stored as floats' and proposes 12-bit or 8-bit converted at load, but the mixers are already Q8_0 (363.76 MB main, 162 tensors; ceilings.json types; qwen4_host.inc:69 requires Q8_0; R08#1 verified). 12-bit is 1.41x larger and 8-bit is current; only sub-8-bit (Q6_K/Q5_K) saves bytes. QNT-02 (priority 70, +4%) duplicates T-121 and proposes llama-quantize --allow-requantize from the quantized UD GGUF (double quantization) although local BF16 (112.8 GB, REVISION 3260a77d) and Unsloth imatrix (389 MB) are available (R08#13/#14). Corrected tickets T-121/T-122/T-123 sit at 2.2/1.9/1.0 and T-124 at 0.0. The 'floats' wording makes the quant lane look 5-9% when dense sub-8-bit bytes are ~0.4-0.75 ms/pass (~1-2% score).",
+   "fix": "Drop QNT-01 and QNT-02 (merge QNT-02 into T-121); remove the 'Q8_0 or floats' line from spec.md:39 and replace with the per-class ledger; rank T-124 and T-121 first and T-122/T-123 after; require BF16+imatrix as the primary source and treat Q8_0->Q6_K load-time requant as a labelled double-quant experiment only. QNT-01's load-time 12-bit/8-bit plan cannot shrink an existing Q8_0 tensor without requantizing or repacking larger.",
+   "evidence": "results/ceilings.json types hc Q8_0 0.3638; research/R08.json R08#1 and verification.json R08#1/R08#13/R08#14; run/engine/src/models/qwen4-35b-a3b/qwen4_host.inc:69; run/models.json; /home/user/models/qwen4-bf16/REVISION; docs/build-plan.md:39,42; run/state/campaign.json ticket priorities"
+  },
+  {
+   "severity": "major",
+   "where": "docs/spec.md:36-41; results/ceilings.json by_class; T-121",
+   "problem": "The docs list 'bytes wider than needed' as a top lever but give no per-class ledger (GB a token reads, best smaller form, ms/pass on two cards, expected KLD and why, kernel needed). GDN and attention are one lumped 1.378 GB class in ceilings.json. Main-layer tensors: attn_qkv_gate 802.16 MB Q8_0 (24.5% of unique bytes), ssm_out 267.39 MB Q8_0, attention q/k/v/out 289.67 MB Q8_0, all split across cards so aggregate read = per-token bytes. Q8_0 is 8.5 bpw; Q6_K is 6.5625 bpw (0.772x). No fast v4 Q6_K dense matvec exists: pick_layout chooses ROW for Q6_K (mv.hip:334-353), q4_qkvz_mat rejects ROW (qwen4_host.inc:898), generic v4 has no Fast<Q6_K>; attention's fused 5-matrix attn_mv9 requires Q8_0 QKV + BF16 indexer (qwen35.hip:2943-2960). Prefill uses generic k_dq/k_dqt Q6_K + rocBLAS fp16 (gemm.hip:373-421), effect unmeasured.",
+   "fix": "Ledger rows (GB/token = aggregate two-card read; ms = saved GB / 796.3 GB/s; KLD vs frozen UD llama.cpp reference, 12 chunks; guess where no isolated measurement): attn_qkv_gate 0.802 -> Q6_K 0.619, -0.183 GB, 0.230 ms; KLD <=+0.0014 upper bound from UD-Q5_K_M vs UD-Q5_K_XL but contaminated by 570 MB experts + token_embd Q5_K vs Q6_K (verification R08#12), isolated unmeasured and below 12-chunk noise -> guess +0.0005..+0.0014; kernel: new gfx900 v4 Q6_K matvec K=2048 N<=6144/card NT 1..24, pick_layout v4 while output.weight stays ROW for lm9. ssm_out 0.267 -> Q6_K 0.206, -0.061 GB, 0.077 ms; no public recipe (Q8_0 at UD-IQ4_XS, Q5_K only at IQ3_S), guess +0.0005..+0.0015; same v4 kernel K=4096. attention q/k/v/out 0.290 -> Q6_K 0.224, -0.066 GB, 0.083 ms; Unsloth only at UD-IQ3_S (whole-model KLD 0.0664 vs BF16), guess +0.001..+0.002; kernel: mixed-type attn_mv9 (Q6_K QKV + BF16 indexer in one launch), else separate launches cost ~0.09 ms estimate (0.045-0.05 ms at 1.62 us/kernel, R12#2) and cancel most of the saving.",
+   "evidence": "GGUF parse forge/gguf.py read_split: blk.0.attn_qkv_gate.weight Q8_0 [2048,12288], 30 tensors 802,160,640 B; ssm_out 267,386,880 B; attn qkvo 289,669,120 B; research/R08.json R08#3-5,#16; mv_gfx900.hip:452; qwen4_host.inc:892-930; mv.hip:334-353; gemm.hip:373-421; research/R12.json R12#2"
+  },
+  {
+   "severity": "major",
+   "where": "docs/spec.md:36-41; T-122; qwen4_mixn.inc; qwen4_dec.inc",
+   "problem": "Mixers are 363.76 MB Q8_0 per card, mirrored so both cards read all of it; there is no per-class ledger and T-122's '0.20 ms at ~200 GB/s effective' is treated like a third estimate. hc_attn_up+hc_ffn_up are 178.26 MB/card; hc down_inject is 181.04 MB/card of real weights but v4-pads N=260 to 5x64=320 rows, so the engine reads 222.82 MB/card of it (60/64 rows of the last group are dead; repack.cpp:44, qwen4_dec.inc:62,190; read every token). All mixer kernels hardcode q8v4_load/hcw_dot; no Q6_K decoder exists (R08#8 corrected: k_hcw/k_hcx use hcw_dot, not q8v4_dot).",
+   "fix": "Ledger rows: hc up (attn+ffn) 0.357 GB aggregate (178.26 MB/card mirrored) -> Q6_K 0.275, -0.081 GB, 0.102 ms/pass ceiling at 398.15 GB/s/card; the 0.20 ms figure only holds if the ~200 GB/s/card effective rate scales with bytes, but the up half runs on 32/64 blocks and Q6_K adds decode instructions, so treat 0.102-0.20 ms as a guess; KLD guess +0.0005..+0.0015 (Unsloth ships up Q6_K in UD-IQ4_XS/IQ3_S, not isolated); kernel: Q6_K decoder in k_q4_hcf/k_q4_hcdown/k_hcw/k_hcfn/k_hcx, K=256 one 53-word block, code <32 KB (prefill run_h accepts Q6_K). hc down_inject 0.446 GB read aggregate (222.8/card) -> first remove v4 padding: -0.0836 GB = 0.105 ms, exact, zero KLD (new ticket); then Q6_K on the 260 real rows saves 0.102 GB = 0.128 ms, KLD guess +0.001..+0.003 (no public recipe below Q8_0; Unsloth keeps Q8_0), same mixer decoder. output_hc 0.009 GB -> Q6_K ~-0.002 GB, <0.005 ms.",
+   "evidence": "GGUF: hc up 178,257,920 B/card, down 181,043,200 B/card padded to 320 rows; repack.cpp:44; qwen4_dec.inc:62,190,400; research/R08.json R08#7-8; verification R08#8; qwen4_host.inc:156-157; qwen4_mixn.inc:193,463; mv_gfx900.hip:304-324"
+  },
+  {
+   "severity": "major",
+   "where": "docs/spec.md:36-41; T-123; qwen4_rsplit.inc:1153-1169; mv_gfx900.hip:452",
+   "problem": "No per-class ledger for the head, shared expert or routed experts. output.weight is 417.18 MB Q6_K split (208.6 MB/card, 0.552 ms measured at 378 GB/s/card); Unsloth never ships below Q6_K in 3-6 bit UD (Q4_K_M/Q5_K/Q6_K use Q8_0) and llama.cpp boosts output 3x, so below-Q6_K accuracy is unpublished. lm9 is Q6_K-only (lm9_ok checks W.L.row, Q6_K, K=2048, N%64==0; lm9 splits NT>16 into two passes). Shared expert 133.69 MB Q8_0 split; q4_moe_rs accepts only Q8_0 for shared (fused q4_moe templates accept Q5_K; only Q6_K rejected, verification R08#9). Routed experts are 668.5 MB/token aggregate (8/256, already Q4_K/Q5_K/Q6_K; recipe boosts 17 of 40 layers).",
+   "fix": "Rows: lm head 0.417 GB -> Q5_K 0.350 (-0.0675 GB, 0.085 ms ceiling / 0.089 ms measured at 378 GB/s/card), Q4_K 0.286 (-0.131 GB, 0.165/0.174 ms), IQ4_XS 0.270 (-0.147 GB, 0.185/0.194 ms); KLD unpublished -> guess Q5_K +0.001..+0.003, Q4_K +0.003..+0.006 (may exceed +0.004 step; measure at 12 chunks); kernel: extend lm9_pack/lm9/lm9_ok to Q5_K/Q4_K for NT 1..24 with packed 16-bit dot, <32 KB code; bonus: draft head reads 26.4% of rows = 0.110 GB/step, Q5_K saves ~0.022 ms/draft step. shared expert 0.134 GB -> Q6_K 0.103 (-0.0305 GB, 0.038 ms), KLD guess +0.0003..+0.001 (Unsloth Q6_K only at IQ3_S); kernel: add Q6_K shared branch in q4_moe or route shared via k_ffn/k_ffm (mirrored). routed experts 0.668 GB (already Q4_K/Q5_K/Q6_K) -> all-Q4_K 0.566 (-0.102 GB, 0.128 ms), no new decode kernel (q4_moe_rs accepts Q4_K/Q5_K/Q6_K; mmqk_pk supports K-quants), KLD/GSM8K risk high (guess +0.003..+0.010); measure in T-124 before any work.",
+   "evidence": "GGUF: output.weight Q6_K 417,177,600 B; shared 133,693,440 B; experts 21,390,950,000 B main x8/256=668.5 MB/token; research/R08.json R08#3,4,6,9; qwen4_rsplit.inc:1153-1169; mv_gfx900.hip:452,453-458; verification R08#6/#9/#12"
+  },
+  {
+   "severity": "major",
+   "where": "research/RESEARCH.md:483-493; docs/spec.md:36-41",
+   "problem": "Small classes are dismissed in one line (R08#10) and absent from the docs' lever list; no per-class ledger. Router F32 83.9 MB file -> engine makes an exact BF16 copy 41.94 MB/card mirrored; PLE key+value 41.94 MB/card mirrored BF16; indexer q/k 26.21 MB/card mirrored BF16; GDN state 125.83 MB read+write aggregate; gdn small 8.13 MB; norms ~0. All have existing paths but different kernel wiring and very different accuracy risk; state FP16 halves bytes but violates the FP32 recurrence policy (architecture-spec:707) and long-generation drift is not seen by short KLD/GSM8K.",
+   "fix": "Rows (GB/token aggregate read; ms = saved GB/796.3): router 0.0839 (F32 file read as BF16 copy) -> Q8_0 saves 0.039 GB, 0.049 ms; route flips risk, llama.cpp never quantizes ffn_gate_inp, guess small mean KLD but tail/GSM8K risk; needs Q8 router matvec; not recommended. PLE 0.0839 (mirrored BF16) -> Q8_0 saves 0.039 GB, 0.049 ms; Unsloth keeps BF16 but reports same engram-table KLD BF16/Q8_0 (0.0352, reported), per-class guess ~0; needs Q8 PLE wiring (currently mv_f32/BF16 outside graph). indexer 0.0524 -> Q8_0 saves 0.026 GB, 0.031 ms; breaks attn_mv9 BF16 job; not recommended without mixed mv9. GDN state 0.1258 -> FP16 saves 0.063 GB, 0.079 ms; violates FP32 recurrence policy, drift risk; not recommended. gdn small 0.0081, norms ~0 -> already F32/Q8_0, <0.01 ms; ignore.",
+   "evidence": "GGUF sums: router 83,886,080 B F32, PLE 41,943,040 B BF16, indexer 26,214,400 B BF16, state 125,829,120 B; tsplit.inc:436-451; research/R08.json R08#10; research/RESEARCH.md:483-493; sources/helios/architecture-spec.md:707"
+  },
+  {
+   "severity": "major",
+   "where": "docs/spec.md:7,21-41; results/ceilings.json; run/models.json; docs/mtp-head.md",
+   "problem": "No doc or ticket accounts for the MTP head although MTP decode drives code/prose/edit (40% score weight). The release uses the separate 12-07 head mtp-Qwen4-35B-A3B-1207-Q8_0.gguf: 30 tensors, 915,168,256 B, every matrix Q8_0 (experts 3x285.2 MB, dense Q8_0 54.7 MB), plus main output.weight Q6_K rows (draft vocab 65536 = 26.4% of 417 MB = 0.110 GB per draft step). A draft step reads ~0.085 GB of head block + 0.110 GB draft head at ~0.98 ms total (other machine; 0.146 ms draft head + ~0.83 ms body/host guess R07#16). Meanwhile ceilings.json counts the main file's dead blk.40 (593.9 MB file, 48.8 MB/token scaled) which is not loaded when --mtp-file is used (docs/mtp-head.md).",
+   "fix": "Add the MTP head as its own row in the ledger and exclude blk.40 from main-model ceilings: draft head block ~0.085 GB/step + draft LM head rows 0.110 GB/step. Best smaller form: Q5_K recipe matching the main file's blk.40 (gate/up Q4_K/Q5_K, down Q5_K/Q6_K, shared Q5_K; existing q4_moe_rs templates accept these; Q8_0-only e8 branch in qwen4_host.inc:810-880); Q5_K/Q6_K saves ~0.020-0.028 GB = 0.025-0.035 ms/step at 796.3 plus ~0.022 ms/step if the main head is Q5_K. KLD/acceptance unpublished; BF16 12-07 source needed (Qwen safetensors commit e45bb95 per docs/mtp-head.md; local BF16 shard has a blk.40 BF16 block but whether it is the 12-07 head is unverified, guess); attention/mixer/shared Q6_K kernels depend on T-121/T-122. Expected score ~0.1-0.3%; do after T-124 and main kernels.",
+   "evidence": "run/models.json mtp path; run/engine/docs/mtp-head.md; parse of mtp-Qwen4-35B-A3B-1207-Q8_0.gguf: 30 tensors 915,168,256 B, types Q8_0/F32/BF16; blk40 of UD file 593,886,208 B; forge/gguf.py:18-24,92-115; research/R07.json R07#16"
+  },
+  {
+   "severity": "major",
+   "where": "docs/spec.md:69-76; T-124; forge/bench.py:266-284",
+   "problem": "Expected per-class KLD deltas for dense Q6_K changes (<=0.0014 attn_qkv_gate, guesses 0.0005-0.002 ssm_out/hc up/shared/attention, 0.001-0.006 head) are at or below the noise of the metric: spec.md:76 says reordering one fp32 sum moves KLD by a few thousandths (env.md:203 G9_RS_KO 4x512 decode 0.0295 vs 0.0283, prefill 0.0144 vs 0.0173), slice dependence is 0.00109 (R13#15), and the quant step limit is 0.004. Published Unsloth KLDs are whole-model vs BF16 in another harness and contaminated by experts/token_embd (verification R08#12). judge_kld uses only mean KLD and top-1, ignoring PPL/median/p99/max (R13#4); PPL is near-blind (Qwen3.6 MLX 4.812/4.809/4.821 across KLD 0.0028/0.0037/0.0227, R08#11); GSM8K has 4-item (2pp) resolution and no long-prompt check for quant tickets (spec.md:71).",
+   "fix": "Treat the KLD gate as a whole-model drift bound, not a per-class resolution: run T-124 at 12 chunks with paired repeats and the V0 control, judge single changes only if they move the mean more than noise, and gate stacks on the quant budget plus GSM8K paired lost/won and a long prompt for the first accepted quant ticket. Record PPL/median/p99/max for every quant candidate; do not present a +0.0005..+0.001 KLD as evidence a class is safe. Use BF16+imatrix and byte-identical non-target tensors to avoid spending budget on unrelated tensors.",
+   "evidence": "docs/spec.md:69-76; forge/bench.py:266-284; research/RESEARCH.md:606-618; research/R13.json R13#4/#15; research/R08.json R08#11-12 and verification R08#12; run/engine/docs/env.md:203; run/engine/docs/verification.md:85"
+  },
+  {
+   "severity": "major",
+   "where": "docs/decisions.md:18-20; docs/build-plan.md:34-48",
+   "problem": "D-03 says 'One model: Qwen4-35B-A3B UD-Q4_K_XL with the 12-07 MTP head' while LANE_QUANT=1 and every quant ticket (QNT-02, T-121/T-122/T-123) requires registering a new derivative GGUF with hg9 add-model and changing 'model' in hg9/config.json (roles/implementer-quant.md:6); D-03 does not authorize a derivative. build-plan:39,42 lists QNT-01 +5% and QNT-02 +4% as ranked work and omits the corrected T-121/T-122/T-123/T-124 and the per-class ledger; its order puts quant after PF-04/QNT-01 but before T-121, contradicting the research.",
+   "fix": "Amend D-03: UD-Q4_K_XL remains the baseline/model identity; the quant lane may ship one registered derivative GGUF (same architecture/tokenizer, non-target tensors byte-identical, KLD-gated) and revert by config. Rewrite build-plan v2 quant order: T-124 ladder first, then T-121 (GDN Q6_K + v4 kernel), T-122 (mixer up Q6_K), T-123 (head Q5_K only if KLD), with the per-class ledger; drop QNT-01/QNT-02.",
+   "evidence": "docs/decisions.md:18-20; docs/build-plan.md:34-48; docs/spec.md:7; run/models.json; roles/implementer-quant.md:6; research/RESEARCH.md:366-370,483-493"
+  },
+  {
+   "severity": "minor",
+   "where": "docs/directive.md:30-43",
+   "problem": "directive.md says the limits are 'Set by the owner in config.env and read at kickoff. No document and no agent can change them', and the table lists quant KLD +0.004/+0.010. config.env only has KLD_STEP .003 and KLD_TOTAL .006; QUANT_KLD_STEP/TOTAL .004/.010 are in forge/config.py:30. roles/implementer-quant.md:7 sends implementers to config.env for QUANT_KLD_STEP, where it does not exist, while forge/ is forbidden to agents.",
+   "fix": "Name both sources in directive/spec: owner limits in config.env, quant KLD limits in forge/config.py:29-30; fix roles/implementer-quant.md:7. If the owner intends quant limits to be owner-editable, move them to config.env and have forge/config.py read them (controller change, not an agent edit).",
+   "evidence": "docs/directive.md:30-43; config.env:32-33; forge/config.py:29-30; roles/implementer-quant.md:7"
+  },
+  {
+   "severity": "minor",
+   "where": "research/RESEARCH.md:483-486; docs/spec.md:36-41",
+   "problem": "Attention q/k/v/out Q6_K (289.67 MB -> 223.64 MB, -66.03 MB = 0.083 ms/pass) is ruled out because unfusing attn_mv9 would cost '~10 layers x 3 launches x ~3 us = ~0.09 ms'. But attention layers are inside the hipGraph for layers 1..39 (R01#17/report section 2.1) and measured graph replay is 1.62 us/kernel (R12#2), so 30 extra kernels cost ~0.049 ms; R08's commit 5a5d470 measured 64 vs 42 us for 1 vs 5 launches (5.5 us/launch outside graph), and a mixed-type attn_mv9 (Q6_K QKV + BF16 indexer) avoids the penalty entirely. The spec's lever list and backlog omit this class.",
+   "fix": "Add the mixed-type attn_mv9 Q6_K path as a low-priority quant ticket after T-124 V3 and T-121's v4 Q6_K kernel; measure the unfused fallback too (G9_MV9 off) to verify the launch cost. Do not carry the 0.09 ms cancellation as settled without the graph-replay measurement. KLD is the bigger risk: Unsloth only ships attention Q6_K at UD-IQ3_S (whole-model KLD 0.0664 vs BF16).",
+   "evidence": "research/RESEARCH.md:483-486; research/R08.json R08#5; research/R12.json R12#2; research/R01.json R01#17; run/engine/src/models/qwen3.8-27b/qwen35.hip:2943-2960; research/RESEARCH.md:66-70"
+  }
+ ],
+ "ticket_votes": [
+  {
+   "id": "QNT-01",
+   "priority": 0,
+   "gain_pct": 0.0,
+   "confidence": 0.95,
+   "note": "Drop. Premise false: hc mixers are already Q8_0 (0.36376 GB main, 162 tensors; ceilings.json types; R08#1 verified), 12-bit is 1.41x larger, 8-bit is the stored format; 'stored as floats' is wrong (only 2.7 MB F32 norms). ninfer-all 12-bit is another model/engine. Load-time conversion cannot shrink a Q8_0 tensor without requantizing; T-122 is the real sub-8-bit up-matrix lever after T-124. Its 5% at priority 91 would waste the first quant slot."
+  },
+  {
+   "id": "QNT-02",
+   "priority": 0,
+   "gain_pct": 0.0,
+   "confidence": 0.9,
+   "note": "Drop / merge into T-121. Duplicate of T-121 (attn_qkv_gate+ssm_out Q6_K) with a worse route: --allow-requantize from the already quantized UD GGUF is double quantization when local BF16 (112.8 GB, REVISION 3260a77d) and Unsloth imatrix (389 MB) are published/available; no imatrix requirement, no layout traps (pick_layout Q6_K picks ROW; q4_qkvz_mat rejects ROW), and the 4% gain has no support (T-121's 2.0% is grounded). The lm9 head streaming at 378 GB/s is a dedicated K=2048 row kernel, not evidence for GDN v4 shapes."
+  },
+  {
+   "id": "T-121",
+   "priority": 80,
+   "gain_pct": 1.5,
+   "confidence": 0.45,
+   "note": "Hold, conditional on T-124; add depends ['T-124']. Correct bytes: 0.80216+0.26739 GB; Q6_K saves 243.80 MB/token = 0.306 ms/pass at 796.3 GB/s; realistic score gain ~1.5-1.7% (0.306 ms across 9.01/12.9 ms passes, weights plain 0.20 and MTP 0.40) if the new v4 Q6_K kernel streams like lm9; 2.0% assumes all decode passes at 9.09 ms. Fix why: UD-Q5_K_M vs UD-Q5_K_XL +0.0014 is contaminated by 570 MB experts and token_embd Q5_K vs Q6_K (verification R08#12), and ssm_out Q6_K has no public bound; gate KLD at 12 chunks. Kernel/layout traps are correctly named (pick_layout ROW, q4_qkvz_mat, output.weight stays ROW for lm9)."
+  },
+  {
+   "id": "T-122",
+   "priority": 55,
+   "gain_pct": 0.7,
+   "confidence": 0.35,
+   "note": "Hold after T-124/T-121. Up Q8_0->Q6_K saves 40.63 MB/card (mirrored) = 0.102 ms/pass ceiling; the 0.20 ms 'effective' number assumes the mixer's ~200 GB/s/card scales with bytes, but k_hcw up is half-CU/instruction-fetch sensitive and Q6_K adds decode ops; 0.10-0.20 ms is ~0.5-0.85% score, near the +0.5% gate. Overlaps T-104/T-117 (same k_hcw/k_hcfn up code and byte budget): sequence or bundle, don't add their estimates. Needs Q6_K decoder in k_q4_hcf/k_hcw/k_hcfn/k_hcx (<32 KB code, K=256 one 53-word block), not just up load. KLD guess +0.0005..+0.0015; Unsloth ships Q6_K up in IQ4_XS/IQ3_S."
+  },
+  {
+   "id": "T-123",
+   "priority": 38,
+   "gain_pct": 0.5,
+   "confidence": 0.2,
+   "note": "After T-124, only if KLD passes. Q6_K->Q5_K saves 67.54 MB/token = 0.085 ms ceiling (0.089 ms at measured 378 GB/s/card), ~+0.5-0.6% score, borderline vs +0.5% gate; Q4_K saves 131.11 MB = 0.165/0.174 ms (~+1.1%) but below-Q6_K loss is unpublished (Unsloth keeps output.weight Q6_K in all 3-6 bit UD; llama.cpp boosts output 3x), guess Q5_K +0.001..+0.003, Q4_K +0.003..+0.006, could exceed +0.004 step. lm9 extension to Q5_K/Q4_K for all NT 1..24 is M/L; bonus: draft head reads 26.4% rows (0.110 GB/step), Q5_K also saves ~0.022 ms/draft step."
+  },
+  {
+   "id": "T-124",
+   "priority": 90,
+   "gain_pct": 0.0,
+   "confidence": 0.95,
+   "note": "Raise from 0 to top priority and add depends ['T-124'] to T-121/T-122/T-123; it is the KLD gate for every quant ticket. FIX HOW: run --chunks 12 with run/kld/Qwen4-35B-A3B-UD-Q4_K_XL-12.kldbase and compare to results/baseline.json baseline_kld 0.027525 decode / 0.030889 prefill, not --chunks 4 and 0.026472/0.0181 (Wave 9 4x512 author numbers; roles/implementer-quant.md:7 repeats them; spec.md:76 says 12x512 and forge/config.py:29 KLD_CHUNKS=12). Quant limits are in forge/config.py:30, not config.env. Variants: V0 control; V1 qkv_gate Q6_K; V2 +ssm_out Q6_K; V3 +attention Q6_K; V4 +hc_up Q6_K; V5 +hc_down Q6_K; V6/V7 head Q5_K/Q4_K; V8 shared Q6_K; V9 qkv_gate Q5_K; V10 all-Q4_K experts. Use byte-preserving rewrite if V0 shifts >0.001. Disk ~36 GB/variant, 430 GB free; delete each after measuring."
+  },
+  {
+   "id": "T-138",
+   "priority": 25,
+   "gain_pct": 0.0,
+   "confidence": 0.4,
+   "note": "Quant-adjacent only: gemm_i8_default() is false on gfx900 (gemm.hip:1415-1437), so G9_GEMM_I8=1 forces emulated sdot4 int8 GEMM (~6 ops/4 weights vs packed fp16 FMA) - likely slower; still worth a cheap A/B for the HELIOS rocBLAS/ISA compliance question only if time remains. Keep below quant weight tickets; no weight-size change. ISA audit useful but does not reduce bytes."
+  },
+  {
+   "id": "T-117",
+   "priority": 35,
+   "gain_pct": 0.7,
+   "confidence": 0.25,
+   "note": "Decode code, not quant: same k_hcw up-half/kernels as T-122/T-104 and same 178.26 MB/card byte budget; don't sum gains. Its 2-lane arm changes sum order (KLD-gated, needs 12-chunk KLD), and if T-104's one-lane exact arm or T-122's Q6_K up lands first, this loses its premise. Profile G9_HCF_TS first as the ticket says; keep below T-122/T-124."
+  },
+  {
+   "id": "T-104",
+   "priority": 30,
+   "gain_pct": 0.35,
+   "confidence": 0.25,
+   "note": "Exact 64-CU up half; same files/kernels as T-122 and T-117 (qwen4_mixn.inc/qwen4_host.inc), so sequence with them; the 0.6% score claim assumes up weights read at 32/64 CUs (~0.90 vs 0.45 ms) and full overlap loss; T-122's Q6_K cut reduces the same bytes, so the two overlap. Cheaper to run first if exactness is valued (no KLD), but T-124/T-122 have larger bytes."
+  },
+  {
+   "id": "T-133",
+   "priority": 65,
+   "gain_pct": 0.0,
+   "confidence": 0.9,
+   "note": "Quant gains (T-122 0.5-0.85%, T-123 0.5-0.6%) sit at the +0.5% accept line with CFG-01 SE 0.724%; calibrating A/B sigma/branching from this rig's three baseline runs decides whether these are measurable and what score margin quant tickets need. Cheap measure; raise from 0."
+  },
+  {
+   "id": "T-135",
+   "priority": 65,
+   "gain_pct": 0.0,
+   "confidence": 0.85,
+   "note": "Quant kernels must pass widths 1..24 at one-token logits (T-121 Q6_K matvec extends NT 1..24; lm9 splits >16 into two passes). The gate checks only 10 widths and R13#7 notes 48-70 columns/width; verify the 24-width truth on trunk before quant kernel acceptance, and 64K host-KV overflow is relevant to long context. Raise from 0."
+  },
+  {
+   "id": "T-139",
+   "priority": 25,
+   "gain_pct": 0.0,
+   "confidence": 0.25,
+   "note": "KV cache q8_0 halves host-KV/VRAM bytes (20,480 -> 10,880 B/token trunk) but is KV quantization, not weights; KLD of q8_0 KV is unmeasured and it disables the f16 GEMM prefill attention path (pp metrics 40% score). Fit fix R14-01 must land first. Low priority; if it passes, quant VRAM savings (T-121 121.9 MB/card, T-122 40.6 MB/card) make 196K fit easier."
+  }
+ ],
+ "new_tickets": [
+  {
+   "title": "Stop reading 60 padded rows a layer in hc down_inject v4 layout",
+   "kind": "code",
+   "lane": "decode",
+   "exact": true,
+   "expected_gain_pct": 0.5,
+   "confidence": 0.45,
+   "cost": "M",
+   "files": [
+    "src/core/repack.cpp",
+    "src/core/repack.h",
+    "src/core/model.cpp",
+    "src/models/qwen4-35b-a3b/qwen4_dec.inc",
+    "src/models/qwen4-35b-a3b/qwen4_mixn.inc",
+    "src/models/qwen4-35b-a3b/qwen4_host.inc",
+    "src/models/qwen4-35b-a3b/qwen4_hcpf.inc"
+   ],
+   "why": "Every hc_{attn,ffn}_down_inject is N=260 (256 rank + 4 inject rows), but v4_layout pads N to ceil(260/64)=5 64-row groups = 320 rows (repack.cpp:44; qwen4_dec.inc:62). The decode kernels load full 64-row superblocks and drop rows >= NL (qwen4_dec.inc:190,400; qwen4_host.inc:68,157), so 60 of 64 rows in the 5th group are read every token: 40 layers x 2 matrices x 60 rows x 8192 weights x 34/32 B = 41.78 MB/card/pass, 83.56 MB/token aggregate = 0.105 ms/pass at 398.15 GB/s/card (0.21 ms if the mixer's current ~200 GB/s/card effective rate is bandwidth-bound). That is more than the lm head Q5_K saving (67.5 MB) and exact: only dead rows are skipped, no arithmetic changes. k_hcw/k_q4_hcf/k_hcfn currently key on Wd.L.n_rg==5 (qwen4_host.inc:157,194), grid n_rg*12.",
+   "how": "Option A: pack the 260 rows as 4 full 64-row groups (256 rows) in v4 plus a compact 4-row tail (4x8192 Q8_0 = 34 KB/layer) read by a small dedicated kernel that computes the 4 inject outputs with the same per-row dot order as the current down dot (q8v4_load/hcw_dot/q8v4_dot) and writes part[... + 256..259]. Keep the 4-group down kernel for rows 0..255 and the same grid/barrier count; dispatch the tail as one extra small launch per down_inject mixer (or fold into the last group's spare work if a layout with <64-row tail is cleaner). Option B: allow V4Layout a <64-row tail group and specialize load/dot, checking v4_pack and the Q6_K tail precedent in qwen4_rsplit.inc:1167-1170. Check every decode path that reads down_inject: k_q4_hcf, k_q4_hcdown(_p), k_hcfn/k_hcw/k_hcx and multi-column/OWN paths, plus prefill qwen4_hcpf gemm run_h (must not break N=260). Add env switch G9_HC_TAIL. Measure G9_HCF_TS before/after; run hg9 exact and widths 1..24 (0 differing columns). If the mixer is issue/latency-bound rather than byte-bound, record no_gain with the profile.",
+   "accept": "hg9 exact and widths 1..24 pass with 0 differing columns; greedy replies identical; G9_HCF_TS or profile shows down phase time drop; A/B score >= +0.5% or a clean no_gain with measured ms; no code/spill regression >32 KB; prefill unchanged within noise and 196K fit still passes.",
+   "risks": "Extra launch or tail branch may cost more than the byte saving; all mixer variants (1-col k_hcw/k_q4_hcf, multi-col k_hcfn/k_hcx, G9_HC_OWN) must handle the tail; prefill layouts/gemm assume n_rg=5; barrier/gridDim assumptions at qwen4_host.inc:156-274; exactness of per-row sum order; T-122 also rewrites these kernels, coordinate or sequence."
+  },
+  {
+   "title": "Publish measured per-class quantization ledger and corrected read bytes",
+   "kind": "measure",
+   "lane": "quant",
+   "exact": false,
+   "expected_gain_pct": 0.0,
+   "confidence": 0.95,
+   "cost": "S",
+   "files": [
+    "results/quant-ledger.md",
+    "research/RESEARCH.md"
+   ],
+   "why": "spec.md:39 and ceilings.json use unique file bytes and lump classes; the review had to derive per-token reads by hand. The campaign needs one table per class: GB a token reads (aggregate two cards, mirrored x2, v4 padding, blk.40 excluded, separate 12-07 MTP head as a row), best smaller GGUF type, bytes saved, ms/pass at 398.15/796.3 GB/s and at measured effective rates, expected KLD and its source (label guess), kernel needed, and whether existing templates already accept the type. It prevents another QNT-01 'already Q8_0/12-bit' mistake and lets spec v2 carry the assignment's per-class ledger.",
+   "how": "Write a CPU-only script (not in forge) that parses the main UD-Q4_K_XL GGUF and the separate mtp-Qwen4-35B-A3B-1207-Q8_0.gguf with forge/gguf.py read_split (read-only): sum each tensor class with the engine's read rule - split vs mirrored from tsplit.inc:436-451, v4 padding n_rg=(N+63)/64 from repack.cpp:44, experts scaled by expert_used_count/expert_count=8/256, state read+write formula from forge/gguf.py:105-114, blk.40 excluded from plain token and listed separately as dead since --mtp-file loads the separate head (docs/mtp-head.md), MTP head per-draft-step read ~0.085 GB + draft head rows 0.110 GB. Cross-check against results/ceilings.json (3.2803 GB), R01's 1.76 GB/card, R08's per-class sums, and PROFILE effective rates; report differences explicitly. Emit results/quant-ledger.md and JSON with the per-class table and the corrected ceiling formula (~3.76 GB/token, ~212 tok/s stream bound). No GPU, no model edits, no forge edits; state the proposed forge/gguf.py change for the controller.",
+   "accept": "results/quant-ledger.md exists with every tensor class (GDN projections, attention, hc mixers up/down/output, lm head, shared expert, routed experts, router, PLE, indexer, gdn state/small, norms, MTP head, dead blk.40), each with GB/token read, best smaller form, ms/pass, KLD expectation+why, kernel, and formula/source; cross-check deltas against ceilings.json, R01 and R08 explained; no files outside results/ and research/ changed.",
+   "risks": "All bytes are derived from the GGUF header and source rules, not measured HBM counters; effective-rate ms for underutilized kernels are unproven; HBM traffic counts read+write assumptions; keep the script reproducible and do not edit forge/ or baseline files."
+  },
+  {
+   "title": "Calibrate KLD at the 12-chunk gate slice and retire 4-chunk figures",
+   "kind": "measure",
+   "lane": "quality",
+   "exact": false,
+   "expected_gain_pct": 0.0,
+   "confidence": 0.95,
+   "cost": "S",
+   "files": [
+    "results/quant-kld-slice.md",
+    "results/baseline.json"
+   ],
+   "why": "T-124 and roles/implementer-quant.md:7 quote 4-chunk numbers 0.026472/0.0181 (run/engine/docs/writeup.md:94, verification.md:85) while the controller gate uses 12 chunks and baseline 0.027525/0.030889 (results/baseline.json:36-47; forge/config.py:29). KLD is slice-dependent (R13#15: 0.00109 delta 16 vs 64 chunks), so a 4-chunk stop/continue decision cannot be mapped onto the +0.004 step/+0.010 total budget without knowing the 4-vs-12 delta and repeat noise on this rig. The quant ladder and every implementer currently risk rejecting or passing a variant on the wrong slice.",
+   "how": "On trunk, no code change: run g9-kld with run/kld/Qwen4-35B-A3B-UD-Q4_K_XL-12.kldbase at --chunks 4 and --chunks 12, decode and --prefill, at least twice each in one hg9 gpu turn; record Mean KLD, same top %, PPL. Also run the same model against the 12-chunk base and compare the 12-chunk result to results/baseline.json baseline_kld; check g9-kld output for the running chunk count/scored positions. Report: (a) 12-chunk vs 4-chunk KLD/top1/PPL for decode and prefill, (b) repeat delta, (c) confirmation that the gate uses candidate minus baseline_kld at 12 chunks and quant limits are QUANT_KLD_STEP/TOTAL in forge/config.py:30. Write results/quant-kld-slice.md and state that T-124/roles must run --chunks 12. Do not modify baseline files or forge.",
+   "accept": "results/quant-kld-slice.md has a table of 4-chunk and 12-chunk decode/prefill Mean KLD, same-top %, PPL, repeat deltas, and an explicit recommendation/fix for T-124 and roles/implementer-quant.md:7; 12-chunk trunk matches (within repeat noise) results/baseline.json 0.027525/0.030889.",
+   "risks": "Each g9-kld run takes GPU time and the fixed reference is the llama.cpp UD-Q4_K_XL kldbase; 4 chunks score only 2,048 positions so its noise is larger; never compare across chunk counts as if equal; respect HALT/heat gates via hg9."
+  },
+  {
+   "title": "Build byte-preserving dense Q6_K/Q5_K GGUF variants from BF16 + UD base",
+   "kind": "quant",
+   "lane": "quant",
+   "exact": false,
+   "expected_gain_pct": 0.0,
+   "confidence": 0.75,
+   "cost": "M",
+   "depends": [
+    "T-124"
+   ],
+   "files": [
+    "tools/quant_dense.py"
+   ],
+   "why": "T-121/T-122/T-123 each start by quantizing the full 112.8 GB BF16 source with Unsloth imatrix and a type file; a different llama.cpp build can shift experts/token_embd and spend the +0.004/+0.010 KLD budget on non-target tensors (R08#13/#14 verified; T-124 risks). QNT-02's --allow-requantize route is double quantization. A small CPU tool that copies every non-target tensor byte-for-byte from UD-Q4_K_XL and re-quantizes only named target tensors from local BF16 gives clean isolated KLD and one artifact per variant instead of three reimplementations.",
+   "how": "Write a CPU-only script (in the worktree/tools, not forge) that reads the UD-Q4_K_XL tensor table and the local BF16 source (same 912 tensor names; REVISION 3260a77d; note 41 ffn_gate_inp_shexp tensors are [2048,1] in BF16 vs [2048] in UD - keep UD layout for non-targets and map only targets). Map target classes to types: V1 attn_qkv_gate Q6_K; V2 +ssm_out Q6_K; V4 +hc_(attn|ffn)_up Q6_K; V6 output.weight Q5_K; V7 output.weight Q4_K; V5 +hc down Q6_K; V8 shared Q6_K; V10 all experts Q4_K. Produce split GGUF shards by copying raw tensor bytes for non-targets from UD and calling llama.cpp's ggml quantizers (quantize_row_q6_K/Q5_K/Q4_K, with Unsloth imatrix where required) only for targets; if linking ggml is awkward, run llama-quantize on a BF16 subset/type file and copy back verified target bytes. Verify per-tensor sha256: all non-target bytes identical to UD-Q4_K_XL; target type/byte size expected; engine loads a variant (hg9 add-model NAME PATH; quick g9-vbench sanity or config model change in a branch). Write to $HG9_RUN/models/ and delete obsolete variants; do not touch baseline models or forge/config.env. KLD measurement is T-124's job at 12 chunks.",
+   "accept": "Tool builds at least V1/V2/V4/V6/V7 split GGUFs with all non-target tensors byte-identical to UD-Q4_K_XL (hash check) and target tensors from BF16; engine loads and produces finite logits/widths; usage, tensor map and hashes recorded; KLD/GSM8K measured by T-124 at 12 chunks, not at 4.",
+   "risks": "quantize_row_* with imatrix is not a trivial API; GGUF split metadata/sharding must match; disk ~36 GB/variant and CPU time; if local BF16 blk.40 differs from 12-07 head keep UD blk.40; do not edit baseline or config.env; if the tool proves hard, fall back to llama-quantize from BF16 + byte-copy verify and record the residual."
+  },
+  {
+   "title": "Attention Q/K/V/out Q6_K with a mixed-type attn_mv9 launch",
+   "kind": "quant",
+   "lane": "quant",
+   "exact": false,
+   "expected_gain_pct": 0.4,
+   "confidence": 0.25,
+   "cost": "L",
+   "depends": [
+    "T-124",
+    "T-121"
+   ],
+   "files": [
+    "src/kernels/mv_gfx900.hip",
+    "src/models/qwen3.8-27b/qwen35.hip",
+    "src/kernels/mv.hip",
+    "src/core/repack.cpp",
+    "src/core/model.cpp"
+   ],
+   "why": "Attention q/k/v/out are 289.67 MB Q8_0 (0.290 GB/token split, 8.8% of unique token bytes, read once aggregate). Q6_K -> 223.64 MB, saves 66.03 MB/token = 0.083 ms/pass at 796.3 GB/s (~0.9% plain; ~0.35-0.5% score if all decode metrics). R08#5 ruled it out only because unfusing the 5-matrix attn_mv9 costs ~0.09 ms at 3 us/launch, and because Unsloth ships attention Q6_K only at UD-IQ3_S (whole-model KLD 0.0664 vs BF16). With the v4 Q6_K matvec from T-121 and a mixed-type attn_mv9 (Q/K/V Q6_K + indexer q/k BF16 in one launch), only the Q6_K byte saving remains; even the unfused fallback at 1.62 us/kernel graph replay (R12#2) costs ~0.045-0.05 ms for 30 extra kernels.",
+   "how": "After T-124 validates V3 (attention Q6_K) at 12 chunks and T-121 supplies the v4 Q6_K matvec: 1) extend attn_mv9/mv9 (qwen35.hip:2943-2960, mv_gfx900.hip) to accept Q6_K Q/K/V weight jobs alongside BF16 indexer jobs in one launch, same per-row sum order, one weight read for NT 1..24; keep Q8_0 fast path and fall back to generic path if code >32 KB. 2) pick_layout must keep output.weight ROW for lm9 (mv_gfx900.hip:452) while choosing v4 for attention Q6_K; check q4_attn/nq path and prefill gemm run_multi with dq_supported(Q6_K) (gemm.hip:373,410), measuring pp prefill since generic k_dq/k_dqt may be slower than k_dq_q8v4. 3) Check indexer BF16 jobs and MTP head paths; run widths 1..24, g9-kld decode+prefill at 12 chunks and GSM8K. 4) A/B; if KLD fails +0.004 step or kernel code/VGPRs regress, revert and record no_gain. Add env switch.",
+   "accept": "Gate: A/B score >= +0.5% or clean no_gain; widths 1..24 columns agree; KLD within quant budget at 12 chunks decode+prefill, top-1 within 0.8pt; GSM8K within 2pt; v4 Q6_K kernel code <32 KB and no spill growth; attention still issues one fused launch (verify kernel count).",
+   "risks": "KLD may exceed +0.004 step (attention Q6_K only at 3-bit whole-model KLD 0.0664 vs UD-Q4_K_XL 0.0375 vs BF16); Q6_K decode may add instructions/spills and cancel the 0.083 ms; mv9 code size; pick_layout/ROW interaction with lm9; prefill dequant may slow pp metrics (40% score) - measure both."
+  }
+ ]
+}

@@ -1,0 +1,69 @@
+{
+ "file": "/home/user/models/qwen4-udq4/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
+ "gb_per_token": 3.2803,
+ "by_class_gb": {
+  "gdn / attention projections": 1.378,
+  "experts": 0.6858,
+  "lm head": 0.4172,
+  "hc mixers": 0.3723,
+  "shared expert": 0.1362,
+  "gdn state (read + write)": 0.1258,
+  "router": 0.086,
+  "ple": 0.0421,
+  "indexer": 0.0288,
+  "gdn small": 0.0081,
+  "norms": 0.0
+ },
+ "types": {
+  "router": {
+   "F32": 0.086
+  },
+  "shared expert": {
+   "F32": 0.0003,
+   "Q8_0": 0.1337,
+   "Q5_K": 0.0022
+  },
+  "hc mixers": {
+   "Q8_0": 0.3638,
+   "F32": 0.0027,
+   "Q5_K": 0.0058
+  },
+  "gdn small": {
+   "F32": 0.004,
+   "Q8_0": 0.0042
+  },
+  "ple": {
+   "F16": 0.0001,
+   "BF16": 0.0419,
+   "F32": 0.0001
+  },
+  "norms": {
+   "F32": 0.0
+  },
+  "indexer": {
+   "F32": 0.0,
+   "BF16": 0.0288
+  },
+  "experts": {
+   "Q4_K": 0.2265,
+   "Q5_K": 0.2941,
+   "Q6_K": 0.1652
+  },
+  "gdn / attention projections": {
+   "Q8_0": 1.3592,
+   "Q5_K": 0.0187
+  },
+  "lm head": {
+   "Q6_K": 0.4172
+  },
+  "gdn state (read + write)": {
+   "F32": 0.1258
+  }
+ },
+ "hbm_gbs": 796.3,
+ "decode_plain_toks": 242.8,
+ "decode_mtp78_toks": 389.7,
+ "decode_mtp90_toks": 493.5,
+ "prefill_toks": 5479,
+ "note": "upper bounds: every byte at the measured pure-read HBM rate, no latency, no launch gaps, no exchanges"
+}

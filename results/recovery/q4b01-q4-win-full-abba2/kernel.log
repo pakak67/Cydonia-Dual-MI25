@@ -1,0 +1,36 @@
+Dec 22 07:32:20 mi25-host kernel: DMAR: DRHD: handling fault status reg 2
+Dec 22 07:32:20 mi25-host kernel: DMAR: [DMA Read NO_PASID] Request device [09:00.0] fault addr 0xe4a70eed000 [fault reason 0x06] PTE Read access is not set
+Dec 22 07:32:20 mi25-host kernel: amdgpu 0000:09:00.0: sq_intr: error, se 2, data 0x0, sh 0, priv 1, wave_id 0, simd_id 2, cu_id 0, err_type 1
+Dec 22 07:32:20 mi25-host kernel: amdgpu 0000:09:00.0: sq_intr: error, se 2, data 0x0, sh 0, priv 1, wave_id 0, simd_id 2, cu_id 2, err_type 1
+Dec 22 07:32:20 mi25-host kernel: amdgpu 0000:09:00.0: sq_intr: error, se 0, data 0x0, sh 0, priv 1, wave_id 0, simd_id 0, cu_id 6, err_type 1
+Dec 22 07:32:20 mi25-host kernel: amdgpu 0000:09:00.0: sq_intr: error, se 0, data 0x0, sh 0, priv 1, wave_id 0, simd_id 0, cu_id 7, err_type 1
+Dec 22 07:32:20 mi25-host kernel: amdgpu 0000:09:00.0: sq_intr: error, se 2, data 0x0, sh 0, priv 1, wave_id 0, simd_id 3, cu_id 2, err_type 1
+Dec 22 07:32:20 mi25-host kernel: amdgpu 0000:09:00.0: sq_intr: error, se 2, data 0x0, sh 0, priv 1, wave_id 0, simd_id 0, cu_id 2, err_type 1
+Dec 22 07:32:20 mi25-host kernel: amdgpu 0000:09:00.0: sq_intr: error, se 0, data 0x0, sh 0, priv 1, wave_id 0, simd_id 1, cu_id 7, err_type 1
+Dec 22 07:32:20 mi25-host kernel: amdgpu 0000:09:00.0: sq_intr: error, se 0, data 0x0, sh 0, priv 1, wave_id 0, simd_id 2, cu_id 7, err_type 1
+Dec 22 07:32:20 mi25-host kernel: amdgpu 0000:09:00.0: sq_intr: error, se 2, data 0x0, sh 0, priv 1, wave_id 0, simd_id 2, cu_id 10, err_type 1
+Dec 22 07:32:20 mi25-host kernel: amdgpu 0000:09:00.0: sq_intr: error, se 2, data 0x0, sh 0, priv 1, wave_id 0, simd_id 3, cu_id 10, err_type 1
+Dec 22 07:32:20 mi25-host kernel: amdgpu 0000:09:00.0: [gfxhub0] no-retry page fault (src_id:0 ring:221 vmid:8 pasid:220)
+Dec 22 07:32:20 mi25-host kernel: amdgpu 0000:09:00.0:  Process g9-server pid 617279 thread g9-server pid 617279
+Dec 22 07:32:20 mi25-host kernel: amdgpu 0000:09:00.0:   in page starting at address 0x0000ffffffbf0000 from IH client 0x1b (UTCL2)
+Dec 22 07:32:20 mi25-host kernel: amdgpu 0000:09:00.0: VM_L2_PROTECTION_FAULT_STATUS:0x008013BB
+Dec 22 07:32:20 mi25-host kernel: amdgpu 0000:09:00.0:          Faulty UTCL2 client ID: SQC (inst) (0x9)
+Dec 22 07:32:20 mi25-host kernel: amdgpu 0000:09:00.0:          MORE_FAULTS: 0x1
+Dec 22 07:32:20 mi25-host kernel: amdgpu 0000:09:00.0:          WALKER_ERROR: 0x5
+Dec 22 07:32:20 mi25-host kernel: amdgpu 0000:09:00.0:          PERMISSION_FAULTS: 0xb
+Dec 22 07:32:20 mi25-host kernel: amdgpu 0000:09:00.0:          MAPPING_ERROR: 0x1
+Dec 22 07:32:20 mi25-host kernel: amdgpu 0000:09:00.0:          RW: 0x0
+Dec 22 07:32:22 mi25-host kernel: amdgpu: [powerplay] No response from smu
+Dec 22 07:32:22 mi25-host kernel: amdgpu 0000:09:00.0: Failed to send message: 0x39, ret value: 0x0
+Dec 22 07:32:24 mi25-host kernel: amdgpu: [powerplay] No response from smu
+Dec 22 07:32:25 mi25-host kernel: amdgpu: [powerplay] No response from smu
+Dec 22 07:32:25 mi25-host kernel: amdgpu 0000:09:00.0: Failed to send message: 0x63, ret value: 0x0
+Dec 22 07:32:27 mi25-host kernel: amdgpu: [powerplay] No response from smu
+Dec 22 07:32:28 mi25-host kernel: amdgpu: [powerplay] No response from smu
+Dec 22 07:32:28 mi25-host kernel: amdgpu: [powerplay] Failed message: 0x37, input parameter: 0x0, error code: 0x0
+Dec 22 07:32:29 mi25-host kernel: amdgpu 0000:09:00.0: qcm fence wait loop timeout expired
+Dec 22 07:32:29 mi25-host kernel: amdgpu 0000:09:00.0: The cp might be in an unrecoverable state due to an unsuccessful queues preemption
+Dec 22 07:32:29 mi25-host kernel: amdgpu 0000:09:00.0: GPU reset begin!. Source:  4
+Dec 22 07:32:30 mi25-host kernel: amdgpu: [powerplay] No response from smu
+Dec 22 07:32:31 mi25-host kernel: amdgpu: [powerplay] No response from smu
+Dec 22 07:32:31 mi25-host kernel: amdgpu 0000:09:00.0: Failed to send message: 0x3a, ret value: 0x0

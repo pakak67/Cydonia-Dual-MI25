@@ -1,0 +1,1 @@
+Dec 22 08:07:30 mi25-host kernel: workqueue: svm_range_deferred_list_work [amdgpu] hogged CPU for >10000us 19 times, consider switching to WQ_UNBOUND

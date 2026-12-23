@@ -1,0 +1,77 @@
+{
+ "ticket": {
+  "id": "T-122",
+  "title": "Hyper-connection up matrices in Q6_K with a Q6_K decoder in the mixer kernels",
+  "kind": "quant",
+  "lane": "quant",
+  "exact": false,
+  "expected_gain_pct": 1.0,
+  "files": [
+   "src/models/qwen4-35b-a3b/qwen4_mixn.inc",
+   "src/models/qwen4-35b-a3b/qwen4_dec.inc",
+   "src/models/qwen4-35b-a3b/qwen4_host.inc",
+   "src/models/qwen4-35b-a3b/qwen4_rsplit.inc",
+   "src/models/qwen4-35b-a3b/qwen4_hcpf.inc",
+   "src/kernels/mv_gfx900.hip"
+  ],
+  "why": "hc_attn_up and hc_ffn_up are 2x89.13 MB = 178.26 MB per card of the 363.76 MB Q8_0 mixer weights. Both cards read all mixer weights (mirrored), so Q6_K saves 40.63 MB/card = 0.102 ms/pass at 398.15 GB/s/card; at the current ~2 ms/0.364 GB mixer effective rate (~200 GB/s/card) it is ~0.20 ms/pass = 2.2% decode -> ~1.3% score weighted 60% (conservative ceiling 0.7%). All four mixer matrices Q6_K save 82.92 MB/card = 0.208 ms ceiling (0.41 ms effective, ~1.4-2.7% score), but Unsloth keeps down_inject Q8_0 at every quant down to UD-IQ3_S while shipping up Q6_K in UD-IQ4_XS and UD-IQ3_S (so up-only is the supported recipe). 81 mixer calls/token. VRAM also drops 40.63 MB/card (up only) / 82.92 MB/card (all four).",
+  "how": "1) KLD FIRST: build new GGUF from local BF16 with Unsloth imatrix and the UD type-file (see R08-01 steps 1-2), overriding `hc_(attn|ffn)_up\\.weight=q6_k` (phase A, keep down_inject Q8_0; phase B if phase A KLD leaves room, also override hc_(attn|ffn)_down_inject\\.weight=q6_k and check KLD; no public recipe ships down_inject <Q8_0). Register model and run g9-kld decode+prefill; limits +0.004 step/+0.010 total. If up Q6_K alone exceeds +0.004, stop and record no-gain. 2) KERNEL: replace the up-weight decode in every decode mixer kernel that runs for Qwen4: one-column k_q4_hcf (qwen4_dec.inc:286-470, up loads line 304, dots 392/461), k_q4_hcdown/k_q4_hcup (130-250), k_q4_hcdown_p/k_q4_hcup_p (498-620), and multi-column k_hcfn (qwen4_mixn.inc:42-260, up load 193, dots 241/252), k_hcw (373-590, up load 463), k_hcx (643-800, 785-796). Up K=hc_rank=256 so each output row is ONE 256-weight Q6_K block in v4 tail layout: W_tail=53 dwords (q4_moe_rs's Q6_K tail uses 53 words, qwen4_rsplit.inc:1167-1170). Keep down_inject on the existing q8v4 path. Use the existing q6k_blk_r-style rolled decode (qwen4_rsplit.inc:133-165) or lm9's lm_dec/lm_dot (mv_gfx900.hip:304-324) against the q8_1 activations already in LDS/registers (yq in k_hcfn, yu in k_hcw/k_hcx, yl in hcfn): 8 blocks of 32, precompute per-16 sum y (the -32 correction) as q6k_blk_r does; packed 16-bit v_pk_mad_i16 products fit int16 (|q-32|<=32, |y|<=127). Current up code holds 4 superblocks x17 =68 words in wu[]; Q6_K needs 53 words so registers should not increase, but keep loops rolled and variants under 32 KB code (k_hcfn was 24-68 KB before commit 004955d; HCW_KB=15 and G9 code-pf budgets). 3) Prefill uses qwen4_hcpf.inc:73-78 gemm_->run_h with dq_supported, which already handles Q6_K (gemm.hip:373,410) — verify with G9_HC_PF on and G9_PARTS/pp benches; no prefill kernel needed. 4) Test all widths: 1 col (k_q4_hcf), 2-4 (k_hcw), 5-8/9-16 (k_hcfn/k_hcx with G9_HC_CS=5 row split), check one-column and check-n widths 1..24 bit-identical across columns, and hg9 kstats for VGPR/spills/code; use G9_PARTS=1 and G9_HC_HCF_TS to see whether up time actually drops (if instruction fetch dominates, byte saving may not materialize).",
+  "accept": "Gate: score >= +0.5%, no metric down >1%; KLD within quant budget (+0.004 step, +0.010 total) in decode and prefill, same top within 0.8 points; GSM8K <=2 points drop; widths 1..24 identical to one-token-at-a-time logits with same weights; hg9 kstats shows no spill growth and code <32 KB.",
+  "risks": "Mixer kernels are already instruction-fetch/barrier sensitive; Q6_K decode has more instructions per byte than Q8_0 and may erase the byte gain (measure before/after with G9_HC_TS). Up-only saving is only ~0.10-0.20 ms/pass (~0.7-1.3% score) and may fall under the +0.5% A/B threshold; down_inject Q6_K is unverified for accuracy and Unsloth keeps it Q8_0; KLD may reject even up Q6_K. Do not change mixer layout/order of sums: check-n/g9-kld.",
+  "review_note": "hc up Q6_K saves 81.3 MB/token aggregate=0.102 ms ceiling (~0.5-0.85%); needs Q6_K decoder in 16.8-24 KB mixer kernels; private barrier counter, T-144/T-146/T-157; after T-124/T-155/T-121; cap not 0.20 ms effective."
+ },
+ "result": {
+  "status": "blocked",
+  "summary": "BLOCKED by /var/lib/study/HALT (latched 2026-12-20T05:11:53Z '0000:09:00.0 mem unreadable', re-checked 2026-12-21T02:11Z): no GPU lease/KLD/width/GSM8K/A-B could run, so the quant budget and the +0.5% score gate are UNVERIFIED. CPU-only work delivered and committed on branch t/T-122 as 97ed41d (base fb5aa18): (1) Phase-A GGUF built from local BF16 with Unsloth imatrix + all 912 UD-Q4_K_XL tensor types pinned and the 80 blk.0..39 hc_attn_up/hc_ffn_up overridden to Q6_K (blk.40 left UD-Q5_K, output_hc_up/down_inject stay Q8_0). llama-quantize exit 0, 877 s, 107574.44 MiB -> 34511.30 MiB (5.1351 BPW), file /home/user/helios900/helios-g9/run/models/T-122/T-122-hc-up-q6k.gguf 36,198,731,840 B sha256 a3b6224a... registered as role t122-hc-up-q6k; hg9/config.json model=t122-hc-up-q6k. Header check: hc up blk0..39 = 80 x 1,720,320 B = 137,625,600 B Q6_K vs 178,257,920 B Q8_0 (saves 40,632,320 B/card = 81.26 MB aggregate/token); forge ceilings gb_per_token 3.2803 -> 3.2397, hc mixers 0.3723 -> 0.3317 GB. (2) Engine: model.cpp/fit.cpp route Q6_K hc up to v4 tail layout (K=256, rem=1, W_tail=53, rg_bytes=13,568); pack-16-bit Q6_K decoder (fm_q6 arithmetic, records 20 words) added and wired into k_hcw, k_hcx, k_hcfn, k_q4_hcf, k_q4_hcup, k_q4_hcup_p with U6 template dispatch; Q8_0 up and prefill gemm paths unchanged. Build OK 102 s. kstats on build/kstats.co: 101 mixer kernels, 0 VGPR spills, all code <32 KB (max k_hcfn<16,U6> 27,984 B; k_hcx<12,U6> 25,964 B; k_q4_hcup<16,8,U6> 32,284 B); max LDS k_hcfn<16,U6> 56,864 B (<=64 KB). Arithmetic: old 405,536,768 B/card 1-col mixer stream at 2.079 ms/card (~195 GB/s effective) vs new 364,904,448 B/card; pure-read ceiling saving 40.63 MB/398.15 GB/s = 0.102 ms/pass (0.68% score at 60% decode weight, 1.13% of 9.01 ms pass). To clear +0.5% score needs ~0.075 ms/pass (74% of ceiling), i.e. new mixer effective stream >=~182 GB/s/card (93% of current ~195 GB/s). Risk: Q6_K decode has ~512 shared decode ops/row vs ~160 for Q8_0 (similar total instructions only at >=4 columns); width-1 k_hcw may regress and erase the byte gain. Remaining required before done/no_gain: KLD decode+prefill (+0.004 step/+0.010 total, top1 <=0.8 drop), widths 1..24 equal one-token logits, GSM8K <=2 pt, gate A/B >=+0.5% with no metric down >1%, prefill G9_HC_PF/G9_PARTS check, G9_PARTS/G9_HCF_TS up-time check. If up Q6_K KLD fails +0.004, record no_gain.",
+  "exact": false,
+  "evidence": [
+   "HALT: /var/lib/study/HALT 49 bytes mtime 2026-12-20 05:11, content '2026-12-20T05:11:53Z 0000:09:00.0 mem unreadable'; run/STATUS.txt at 2026-12-21T02:11Z says WARNING gpu_halt; docs/directive.md forbids any GPU lease while HALT exists; no hg9 gpu/quick/exact/ab/profile/kld was started.",
+   "Quantize command: hg9 cpu --max 5400 -- /home/user/helios900/helios-g9/run/llama.cpp/build/bin/llama-quantize --imatrix /home/user/models/qwen4-imatrix/imatrix_unsloth.gguf_file --tensor-type-file /home/user/helios900/helios-g9/run/models/T-122/types-phaseA.txt /home/user/models/qwen4-bf16/BF16/Qwen4-35B-A3B-BF16-00001-of-00003.gguf /home/user/helios900/helios-g9/run/models/T-122/T-122-hc-up-q6k.gguf Q4_K_M 16 ; exit 0, 876113 ms, model 107574.44 MiB -> quant 34511.30 MiB (5.1351 BPW); log run/logs/agent-gpu/1221-014703-2430211.log.",
+   "Model file: /home/user/helios900/helios-g9/run/models/T-122/T-122-hc-up-q6k.gguf 36,198,731,840 B sha256 a3b6224a8b9560d9e2c8829fe176c8ddc5ee0d3a3cbe3b79bcd9a5be08040e2f; registered in run/models.json as t122-hc-up-q6k by hg9 add-model.",
+   "GGUF header parse (scratch/R08/gguf_list.py): 912 tensors, 36.188 GB, types F32 335 / Q8_0 332 / Q6_K 105 / Q5_K 65 / Q4_K 48 / BF16 24 / IQ4_NL 2 / F16 1; blk.0..39 hc_attn_up/hc_ffn_up all Q6_K dims [256,8192] 1,720,320 B each (80 x 1,720,320 = 137,625,600 B; Q8_0 would be 2,228,224 B each = 178,257,920 B); blk.40 hc up Q5_K; output_hc_up and all 80 down_inject Q8_0.",
+   "Byte/ceiling check: hg9 ceilings /home/user/helios900/helios-g9/run/models/T-122/T-122-hc-up-q6k.gguf -> gb_per_token 3.2397 (baseline UD-Q4_K_XL 3.2803), hc mixers 0.3317 GB vs 0.3723 GB (Q6_K 0.1376 + Q8_0 0.1855 + Q5_K 0.0058).",
+   "Diff/commit: branch t/T-122 commit 97ed41d (base fb5aa18): src/core/model.cpp weight_layout routes Q6_K hc up K=256,N=8192 to v4 tail; src/core/fit.cpp uses weight_layout; qwen4_dec.inc adds Q6_REC=20/Q6_COL=160, q6rec_from_q8, load_up_w, q6v4_dot and U6 templates in k_q4_hcup/k_q4_hcf/k_q4_hcup_p; qwen4_mixn.inc adds hcw_q6 and U6 templates in k_hcw/k_hcx/k_hcfn; qwen4_host.inc dispatches Wu Q8_0 vs Q6_K (v4 tail rem=1 W_tail=53 rg_bytes=53*256); hg9/config.json model=t122-hc-up-q6k.",
+   "Build: cd run/wt/T-122 && hg9 build -> 'BUILD OK in 102 s'; build/bin/g9-server mtime 2026-12-21 02:04:34, object qwen35.hip.o mtime 02:04:34 newer than qwen4_dec.inc 02:01:48 and qwen4_mixn.inc 02:02:48.",
+   "kstats: hg9 kstats printed '0 kernels' (bare llvm-readelf fails on LLVM 23, known T-131/T-157); parsed run/wt/T-122/build/kstats.co with /home/user/therock-gfx900/lib/python3.12/site-packages/_rocm_sdk_devel/llvm/bin/llvm-readelf via forge.profiler.kstats: 315 kernels; 101 mixer kernels, 0 VSPILL; all mixer code <32768 B (k_hcw<1..4,U6> 17712/19272/20868/22128; k_hcx<5..12,U6> 17928..25964; k_hcfn<8,U6> 22176, <16,U6> 27984; k_q4_hcf<3,U6> 11248; k_q4_hcup<12,1,U6> 5260; k_q4_hcup<16,8,U6> 32284); k_hcfn<16,U6> LDS 56864 B; VGPR max 235 (k_hcfn<16,U6>, launch_bounds 256), k_hcx<12,U6> 122/0, k_hcw<1,U6> 93/0.",
+   "Math validation (CPU Python simulation): emulated q6rec_from_q8 + q6v4_dot packed 16-bit (v_pk_mad_u16, int16 lane sums, -32 pair-sum correction, hadd16) against direct ggml Q6_K dequant dot on synthetic 256-weight blocks: exact match for all 8 sub-blocks and scales (assert passed); q6k layout derived from run/llama.cpp/ggml/src/ggml-quants.c dequantize_row_q6_K:1949-1978 and repack.h v4 tail offset.",
+   "Prefill path check by source: qwen4_hcpf.inc:65-78 hcp_on accepts dq_supported(Wu.L.type) (Q6_K true, gemm.hip:373-381), gemm.hip:410 dq has Q6_K, k_dq<Q6_K> reads v4 tail via v4_word/v4_off (gemm.hip:30-41, 274-300), G9_GEMM_I8 off on gfx900 (gemm.hip:1418-1430). Not executed on GPU.",
+   "Model config diff: hg9/config.json model 'main' -> 't122-hc-up-q6k' (ctx 196608, env G9_RSPLIT=1,0 G9_KV_HOST=1, args --mtp auto, mtp 'mtp' unchanged)."
+  ],
+  "switch": "model:t122-hc-up-q6k",
+  "expected_gain_pct": 1.0,
+  "lessons": [
+   "Under HALT only CPU work is possible: quantization, engine edits, hg9 build and kstats; KLD, exact widths, GSM8K and A/B must remain unrun and the ticket reported blocked, not done.",
+   "hg9 kstats prints '0 kernels' because forge/profiler.py calls bare llvm-readelf (LLVM 23 rejects argv[0] without slash); parse run/wt/T-122/build/kstats.co with absolute /home/user/therock-gfx900/lib/python3.12/site-packages/_rocm_sdk_devel/llvm/bin/llvm-readelf and forge.profiler.kstats.",
+   "First Q6_K mixer version spilled 8-21 VGPR in k_hcx<9..12,U6> (512-thread 128-VGPR cap): splitting q6v4_dot into two 16-value halves (8 e/o words, 12-word record peak), merging sf into acc (*=d at end), and deferring x/sc/xn/wc reads past the dot removed all VGPR spills (0 across 101 mixer kernels).",
+   "hcw_q6 pair sums must be se=q[0]+q[1] and so=q[2]+q[3] (low/high 16-bit pkmad lanes), not q0+q2/q1+q3; verified by Python emulation against ggml Q6_K dequant.",
+   "Unsloth imatrix_unsloth.gguf_file has no entries for blk.40 MTP tensors (llama-quantize warned for blk.40.*); the scored config uses external --mtp-file, so blk.40 stays UD-Q5_K and is skipped.",
+   "Pinning all 912 tensor types from UD-Q4_K_XL reproduces exact quant size 34,511.30 MiB (36,198,731,840 B) while changing only the 80 trunk hc up tensors to Q6_K; 80 x 2,228,224 -> 80 x 1,720,320 B saves 40,632,320 B/card (81.26 MB aggregate read per token).",
+   "Q6_K up decode has ~2 instructions/weight shared decode (512 ops aside/row for 256 weights) vs ~160 for Q8_0 superblocks, so width 1-4 could be instruction-bound despite 22% fewer bytes; only measurement can decide."
+  ],
+  "follow_ups": [
+   {
+    "title": "T-122 verify after HALT: KLD, widths, GSM8K and gate for hc-up Q6_K (branch t/T-122)",
+    "kind": "quant",
+    "lane": "quant",
+    "exact": false,
+    "expected_gain_pct": 1.0,
+    "confidence": 0.4,
+    "cost": "M",
+    "seed_branch": "t/T-122",
+    "priority": 60,
+    "files": [
+     "src/models/qwen4-35b-a3b/qwen4_mixn.inc",
+     "src/models/qwen4-35b-a3b/qwen4_dec.inc",
+     "src/models/qwen4-35b-a3b/qwen4_host.inc",
+     "src/models/qwen4-35b-a3b/qwen4_rsplit.inc",
+     "src/models/qwen4-35b-a3b/qwen4_hcpf.inc",
+     "src/kernels/mv_gfx900.hip"
+    ],
+    "why": "Branch t/T-122 commit 97ed41d has the phase-A Q6_K hc-up GGUF (registered as t122-hc-up-q6k, 36,198,731,840 B, model set in hg9/config.json) and all Q6_K mixer decoders built and kstats-clean (0 VGPR spills, code <32 KB). HALT blocked every GPU measurement (KLD, widths, GSM8K, A/B).",
+    "how": "Once /var/lib/study/HALT is cleared and owner recovery/query done: verify model loads (t122-hc-up-q6k, path run/models.json) and run KLD first: hg9 gpu --max 900 -- build/bin/g9-kld <path of t122-hc-up-q6k> run/kld/Qwen4-35B-A3B-UD-Q4_K_XL-12.kldbase --chunks 4 (decode and --prefill); limits +0.004 step/+0.010 total vs baseline 0.02753/0.03089 and top1 within 0.8. If up Q6_K exceeds +0.004, record no_gain and stop. Then run hg9 exact / g9-vbench --check --widths 1..24 against one-token logits with same weights, GSM8K (<=2 pt drop), prefill G9_HC_PF on/off + G9_PARTS/G9_HC_HCF_TS up timing, and hg9 ab (score >=+0.5%, no metric down >1%). Re-parse build/kstats.co with absolute ROCm llvm-readelf (hg9 kstats prints 0 kernels).",
+    "accept": "KLD decode and prefill within +0.004 step and +0.010 total, top1 within 0.8 points; widths 1..24 identical to one-token-at-a-time logits with same weights; GSM8K within 2 points; gate score >=+0.5% with no metric down >1%; otherwise record no_gain with numbers.",
+    "risks": "KLD may reject hc up Q6_K; width1-4 k_hcw/k_hcx Q6_K decode has more instructions per byte than Q8_0 and may regress plain decode enough to erase the byte gain (gate needs ~0.075 ms/pass of the 0.102 ms ceiling); blk.40 in the GGUF lacks imatrix data but is skipped when --mtp-file is used."
+   }
+  ]
+ }
+}

@@ -1,0 +1,17 @@
+{
+ "type": "object",
+ "required": ["checked"],
+ "properties": {
+  "checked": {
+   "type": "array", "minItems": 1, "maxItems": 60,
+   "items": {
+    "type": "object", "required": ["ref", "verdict", "note"],
+    "properties": {
+     "ref": {"type": "string", "maxLength": 40},
+     "verdict": {"type": "string", "enum": ["confirmed", "wrong", "overstated", "cannot check"]},
+     "note": {"type": "string", "minLength": 10, "maxLength": 900}
+    }
+   }
+  }
+ }
+}

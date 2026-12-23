@@ -1,0 +1,206 @@
+=== 07:25:15 q4b01 q4-win boundary ===
+ready 21.0
+512 0.63
+513 0.6
+514 0.58
+1024 0.87
+1025 0.79
+2048 1.52
+8192 6.55
+27823 22.61
+549 0.58
+549 0.11
+1025 0.5
+549 0.11
+[exit 0, 58 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-072518-567587.log]
+=== 07:26:16 q4b01 f0 full --trial abba1 ===
+ready 20.6
+code 0 0 216.44
+code 0 1 222.08
+code 0 2 221.93
+code 1 0 259.35
+code 1 1 259.72
+code 1 2 258.68
+prose 0 0 159.49
+prose 0 1 159.63
+prose 0 2 159.64
+prose 1 0 134.53
+prose 1 1 134.56
+prose 1 2 134.55
+edit 0 0 402.24
+edit 0 1 411.5
+edit 0 2 413.72
+pp512 0 0 1122.72
+pp512 0 1 1132.05
+pp512 0 2 1134.46
+pp512 0 3 1132.94
+pp2048 0 0 1208.4
+pp2048 0 1 1212.95
+pp2048 0 2 1201.82
+pp2048 0 3 1198.06
+pp8192 0 0 1139.69
+pp8192 0 1 1139.93
+[exit 0, 124 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-072618-576184.log]
+=== 07:28:22 q4b01 q4-win full --trial abba1 ===
+ready 21.1
+code 0 0 220.06
+code 0 1 224.6
+code 0 2 224.24
+code 1 0 262.1
+code 1 1 262.37
+code 1 2 262.79
+prose 0 0 162.82
+prose 0 1 162.87
+prose 0 2 163.28
+prose 1 0 135.44
+prose 1 1 135.31
+prose 1 2 135.18
+edit 0 0 407.71
+edit 0 1 413.87
+edit 0 2 418.0
+pp512 0 0 1163.35
+pp512 0 1 1179.26
+pp512 0 2 1186.29
+pp512 0 3 1179.72
+pp2048 0 0 1300.24
+pp2048 0 1 1293.89
+pp2048 0 2 1308.46
+pp2048 0 3 1302.95
+pp8192 0 0 1261.58
+pp8192 0 1 1258.1
+[exit 0, 121 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-072828-594121.log]
+=== 07:30:29 q4b01 q4-win full --trial abba2 ===
+ready 20.6
+code 0 0 220.13
+code 0 1 224.83
+code 0 2 224.8
+code 1 0 262.27
+code 1 1 262.46
+code 1 2 262.74
+prose 0 0 163.43
+prose 0 1 163.12
+prose 0 2 163.21
+prose 1 0 135.34
+prose 1 1 135.34
+prose 1 2 135.26
+edit 0 0 409.16
+edit 0 1 416.13
+edit 0 2 418.95
+pp512 0 0 1155.12
+pp512 0 1 1187.85
+pp512 0 2 1179.24
+pp512 0 3 1185.71
+pp2048 0 0 1303.77
+pp2048 0 1 1308.17
+pp2048 0 2 1302.5
+pp2048 0 3 1296.2
+Traceback (most recent call last):
+  File "/home/user/helios900/helios-g9/forge/bench.py", line 117, in chat
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/urllib/request.py", line 187, in urlopen
+    return opener.open(url, data, timeout)
+           ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/urllib/request.py", line 487, in open
+    response = self._open(req, data)
+  File "/usr/lib/python3.14/urllib/request.py", line 504, in _open
+    result = self._call_chain(self.handle_open, protocol, protocol +
+                              '_open', req)
+  File "/usr/lib/python3.14/urllib/request.py", line 464, in _call_chain
+    result = func(*args)
+  File "/usr/lib/python3.14/urllib/request.py", line 1350, in http_open
+    return self.do_open(http.client.HTTPConnection, req)
+           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/urllib/request.py", line 1325, in do_open
+    r = h.getresponse()
+  File "/usr/lib/python3.14/http/client.py", line 1459, in getresponse
+    response.begin()
+    ~~~~~~~~~~~~~~^^
+  File "/usr/lib/python3.14/http/client.py", line 336, in begin
+    version, status, reason = self._read_status()
+                              ~~~~~~~~~~~~~~~~~^^
+  File "/usr/lib/python3.14/http/client.py", line 305, in _read_status
+    raise RemoteDisconnected("Remote end closed connection without"
+                             " response")
+http.client.RemoteDisconnected: Remote end closed connection without response
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/home/user/helios900/helios-g9/recovery/trial.py", line 186, in <module>
+    main()
+    ~~~~^^
+  File "/home/user/helios900/helios-g9/recovery/trial.py", line 173, in main
+    chat(server, out, mode)
+    ~~~~^^^^^^^^^^^^^^^^^^^
+  File "/home/user/helios900/helios-g9/recovery/trial.py", line 55, in chat
+    run(k, 0, j, [dict(role="user", content=msg)], 2)
+    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/helios900/helios-g9/recovery/trial.py", line 26, in run
+    a = Server.chat(server, m, n, timeout=240)
+  File "/home/user/helios900/helios-g9/forge/bench.py", line 123, in chat
+    raise BenchError(f"request failed: {e} {detail}\n" + util.tail(self.log_path, 15)) from e
+forge.bench.BenchError: request failed: Remote end closed connection without response 
+g9-server: slot 0: waited 0.00 s, read 0.02 s, wrote 3.11 s: prompt 64 (63 reused), 420 generated (length), 135.3 tok/s, greedy, 234 MTP cycles (0.79 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.61 s, wrote 1.82 s: prompt 792 (0 reused), 744 generated (stop), 409.2 tok/s, greedy, 58 MTP cycles (11.83 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.02 s, wrote 1.79 s: prompt 792 (791 reused), 744 generated (stop), 416.1 tok/s, greedy, 57 MTP cycles (12.05 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.02 s, wrote 1.78 s: prompt 792 (791 reused), 744 generated (stop), 418.9 tok/s, greedy, 57 MTP cycles (12.05 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.54 s, wrote 0.01 s: prompt 621 (0 reused), 1 generated (stop), 71.9 tok/s, greedy, 1 MTP cycles (0.00 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.52 s, wrote 0.01 s: prompt 623 (0 reused), 1 generated (stop), 79.8 tok/s, greedy, 1 MTP cycles (0.00 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.54 s, wrote 0.01 s: prompt 636 (0 reused), 1 generated (stop), 80.2 tok/s, greedy, 1 MTP cycles (0.00 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.53 s, wrote 0.01 s: prompt 631 (0 reused), 1 generated (stop), 79.5 tok/s, greedy, 1 MTP cycles (0.00 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 1.66 s, wrote 0.02 s: prompt 2161 (0 reused), 1 generated (stop), 59.4 tok/s, greedy, 1 MTP cycles (0.00 drafts accepted a cycle)
+g9-server: gpu1 throttled: 1095 MHz (top 1500), cap 115 W (at start 115 W), edge 44 C
+g9-server: slot 0: waited 0.00 s, read 1.65 s, wrote 0.01 s: prompt 2161 (0 reused), 1 generated (stop), 74.1 tok/s, greedy, 1 MTP cycles (0.00 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 1.66 s, wrote 0.01 s: prompt 2165 (0 reused), 1 generated (stop), 72.3 tok/s, greedy, 1 MTP cycles (0.00 drafts accepted a cycle)
+g9-server: gpu0 throttled: 1103 MHz (top 1500), cap 115 W (at start 115 W), edge 38 C
+g9-server: slot 0: waited 0.00 s, read 1.67 s, wrote 0.01 s: prompt 2163 (0 reused), 1 generated (stop), 71.5 tok/s, greedy, 1 MTP cycles (0.00 drafts accepted a cycle)
+HIP error an illegal memory access was encountered at ../src/models/qwen4-35b-a3b/qwen4_host.inc:327: hipEventSynchronize(pin_ev_)
+Traceback (most recent call last):
+  File "/home/user/helios900/helios-g9/recovery/guard.py", line 127, in main
+    snapshot(f)
+    ~~~~~~~~^^^
+  File "/home/user/helios900/helios-g9/recovery/guard.py", line 114, in snapshot
+    print(json.dumps(dict(time=time.time(), links=widths, cards=sensors())), file=f, flush=True)
+                                                                ~~~~~~~^^
+  File "/home/user/helios900/helios-g9/recovery/guard.py", line 66, in sensors
+    require(all(0 < t < lim for t, lim in zip(temps, [87, 97, 80])), f"sensor on {bus}: {temps}")
+    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/helios900/helios-g9/recovery/guard.py", line 24, in require
+    raise RuntimeError(reason)
+RuntimeError: sensor on 09: [43.0, 3.0, 0.0]
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/home/user/helios900/helios-g9/recovery/guard.py", line 156, in <module>
+    main()
+    ~~~~^^
+  File "/home/user/helios900/helios-g9/recovery/guard.py", line 149, in main
+    kernel()
+    ~~~~~~^^
+  File "/home/user/helios900/helios-g9/recovery/guard.py", line 104, in kernel
+    require(not FAULT.search(lines), "kernel fault")
+    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/helios900/helios-g9/recovery/guard.py", line 24, in require
+    raise RuntimeError(reason)
+RuntimeError: kernel fault
+[exit 1, 117 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-073035-611996.log]
+Traceback (most recent call last):
+  File "/home/user/helios900/helios-g9/antigravity_qwen4/run_q4.py", line 216, in <module>
+    main()
+    ~~~~^^
+  File "/home/user/helios900/helios-g9/antigravity_qwen4/run_q4.py", line 205, in main
+    sp.run(
+    ~~~~~~^
+        [HG9, "gpu", "--max", limit, "-e", "RECOVERY_STRICT=1", "--", "python3", "-u", str(HERE / "guard.py"), tag, *cmd],
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<2 lines>...
+        check=True,
+        ^^^^^^^^^^^
+    )
+    ^
+  File "/usr/lib/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '[PosixPath('/home/user/helios900/helios-g9/bin/hg9'), 'gpu', '--max', '600', '-e', 'RECOVERY_STRICT=1', '--', 'python3', '-u', '/home/user/helios900/helios-g9/recovery/guard.py', 'q4b01-q4-win-full-abba2', 'python3', '-u', '/home/user/helios900/helios-g9/recovery/trial.py', 'full', '/home/user/helios900/helios-g9/run/wt/recover-q4-win/build/bin/g9-server']' returned non-zero exit status 1.

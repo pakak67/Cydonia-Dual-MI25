@@ -1,0 +1,407 @@
+g9-server: MTP head: /home/user/ruby red/assets/mtp-Qwen4-35B-A3B-1207-Q8_0.gguf (--mtp-file) | depth 6 (auto: the head file's 3, raised), gap 4 (the head file's), draft vocab 65536 (the head file's), controller off (the head file's settings)
+g9-server: drafts: as long as they are likely all right (G9_MTP_JOINT=0: the head file's gap)
+fit: weights 13.7 GB + buffers 3.2 GB + KV 1 KiB a token x 196608 tokens: 17.1 of 17.1 GB free (most that fits: --ctx 261120)
+g9: G9_RS_P2P: rank 0 (card 1) writes its halves and flags into card 0's VRAM (uncached, 3.0 MiB)
+g9: G9_RS_P2P: rank 1 (card 0) writes its halves and flags into card 1's VRAM (uncached, 3.0 MiB)
+g9: G9_RS_P2P=2: symmetric (can-access-peer 1->0 1, 0->1 1)
+g9: row split: half of the heads and of every expert's rows on card 1, half on card 0, the rest on both
+g9: tune /home/user/helios900/helios-g9/run/wt/recover-p2p/build/bin/../../tune/Qwen4-35B-A3B-UD-Q4_K_XL.tune: 2 entries
+weights: 555 matrices + 325 arrays, 12.31 GB on the device, 8.2 s
+qwen4: n-gram table /home/user/models/qwen4-udq4/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf, 11.52 GB (host mmap)
+weights: 19 matrices + 11 arrays, 0.47 GB on the device, 0.5 s
+qwen35: MTP head: /home/user/ruby red/assets/mtp-Qwen4-35B-A3B-1207-Q8_0.gguf (a separate file; the built-in head is not loaded)
+qwen4: host KV: 2.8 GB host RAM a slot (196608 ctx), VRAM ring 4096 rows + 12288 cached blocks a layer (0.05 s)
+g9: tune /home/user/helios900/helios-g9/run/wt/recover-p2p/build/bin/../../tune/Qwen4-35B-A3B-UD-Q4_K_XL.tune: 2 entries
+weights: 555 matrices + 325 arrays, 12.31 GB on the device, 8.5 s
+qwen4: n-gram table /home/user/models/qwen4-udq4/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf, 11.52 GB (host mmap)
+weights: 19 matrices + 11 arrays, 0.47 GB on the device, 0.5 s
+qwen35: MTP head: /home/user/ruby red/assets/mtp-Qwen4-35B-A3B-1207-Q8_0.gguf (a separate file; the built-in head is not loaded)
+qwen4: host KV: 2.8 GB host RAM a slot (196608 ctx), VRAM ring 4096 rows + 12288 cached blocks a layer (0.05 s)
+g9-server: warm-up prefill 2.62 s (G9_WARMUP=0 skips)
+g9-server: VRAM 15.0 of 17.2 GB in use
+g9-server: qwen4-35b-a3b-ud-q4_k_xl on http://127.0.0.1:8080 (ctx 196608 a slot, 1 slots, mtp 6)
+g9-server: slot 0: waited 0.00 s, read 0.28 s, wrote 0.03 s: prompt 187 (0 reused), 7 generated (stop), 270.1 tok/s, sampled, 1 MTP cycles (6.00 drafts accepted a cycle)
+g9-server: gpu0 throttled: 1116 MHz (top 1500), cap 115 W (at start 115 W), edge 25 C
+g9-server: gpu1 throttled: 1099 MHz (top 1500), cap 115 W (at start 115 W), edge 30 C
+g9-server: slot 0: waited 0.25 s, read 8.43 s, wrote 14.70 s: prompt 9803 (0 reused), 2313 generated (stop), 157.4 tok/s, sampled, 921 MTP cycles (1.51 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.14 s, wrote 0.31 s: prompt 12145 (12116 reused), 53 generated (stop), 171.7 tok/s, sampled, 14 MTP cycles (2.79 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.25 s, wrote 0.49 s: prompt 12280 (12144 reused), 91 generated (stop), 186.8 tok/s, sampled, 22 MTP cycles (3.14 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.54 s, wrote 53.43 s: prompt 12720 (12279 reused), 8015 generated (stop), 150.0 tok/s, sampled, 3346 MTP cycles (1.40 drafts accepted a cycle)
+g9-server: slot 0 reads 8680 of 21399 tokens: the prompt differs from slot 0's chat (20735 tokens) from token 20630 on
+g9-server: gpu0 throttled: 1114 MHz (top 1500), cap 115 W (at start 115 W), edge 37 C
+g9-server: gpu1 throttled: 1091 MHz (top 1500), cap 115 W (at start 115 W), edge 43 C
+g9-server: slot 0: waited 0.00 s, read 7.88 s, wrote 1.10 s: prompt 21399 (12719 reused), 188 generated (stop), 170.3 tok/s, sampled, 63 MTP cycles (1.98 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.40 s, wrote 10.43 s: prompt 21870 (21587 reused), 1593 generated (stop), 152.8 tok/s, sampled, 661 MTP cycles (1.41 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 1.64 s, wrote 57.85 s: prompt 23557 (21869 reused), 9352 generated (stop), 161.7 tok/s, sampled, 3436 MTP cycles (1.72 drafts accepted a cycle)
+g9-server: slot 0 reads 9386 of 32942 tokens: the prompt differs from slot 0's chat (32909 tokens) from token 32797 on
+g9-server: gpu0 throttled: 1109 MHz (top 1500), cap 115 W (at start 115 W), edge 39 C
+g9-server: gpu1 throttled: 1082 MHz (top 1500), cap 115 W (at start 115 W), edge 44 C
+g9-server: slot 0: waited 0.00 s, read 8.63 s, wrote 0.54 s: prompt 32942 (23556 reused), 103 generated (stop), 191.7 tok/s, sampled, 28 MTP cycles (2.68 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.27 s, wrote 9.66 s: prompt 33100 (32941 reused), 1501 generated (stop), 155.4 tok/s, sampled, 593 MTP cycles (1.53 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 1.74 s, wrote 139.39 s: prompt 34896 (33099 reused), 26846 generated (stop), 192.6 tok/s, sampled, 7199 MTP cycles (2.73 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.43 s, wrote 3.80 s: prompt 62040 (61742 reused), 754 generated (stop), 198.3 tok/s, sampled, 189 MTP cycles (2.99 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.83 s, wrote 3.55 s: prompt 62821 (62039 reused), 770 generated (stop), 216.6 tok/s, sampled, 161 MTP cycles (3.78 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.16 s, wrote 5.01 s: prompt 63635 (63591 reused), 819 generated (stop), 163.4 tok/s, sampled, 291 MTP cycles (1.81 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 3.00 s, wrote 1.73 s: prompt 66593 (63634 reused), 289 generated (stop), 167.4 tok/s, sampled, 87 MTP cycles (2.32 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.17 s, wrote 2.62 s: prompt 66946 (66882 reused), 387 generated (stop), 147.7 tok/s, sampled, 150 MTP cycles (1.58 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.18 s, wrote 2.93 s: prompt 67403 (67333 reused), 527 generated (stop), 180.1 tok/s, sampled, 145 MTP cycles (2.63 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.41 s, wrote 1.01 s: prompt 68219 (67930 reused), 181 generated (stop), 179.0 tok/s, sampled, 47 MTP cycles (2.85 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.35 s, wrote 0.55 s: prompt 68634 (68400 reused), 127 generated (stop), 231.8 tok/s, sampled, 23 MTP cycles (4.52 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.07 s, wrote 1.67 s: prompt 68783 (68761 reused), 303 generated (stop), 180.9 tok/s, sampled, 84 MTP cycles (2.63 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.16 s, wrote 0.96 s: prompt 69126 (69086 reused), 190 generated (stop), 198.5 tok/s, sampled, 43 MTP cycles (3.47 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.39 s, wrote 2.99 s: prompt 69575 (69316 reused), 518 generated (stop), 173.0 tok/s, sampled, 154 MTP cycles (2.36 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.88 s, wrote 0.93 s: prompt 70381 (69574 reused), 208 generated (stop), 222.9 tok/s, sampled, 41 MTP cycles (4.07 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.14 s, wrote 3.24 s: prompt 70617 (70589 reused), 698 generated (stop), 215.7 tok/s, sampled, 144 MTP cycles (3.85 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.14 s, wrote 1.10 s: prompt 71343 (71315 reused), 232 generated (stop), 211.7 tok/s, sampled, 47 MTP cycles (3.98 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.44 s, wrote 1.12 s: prompt 71867 (71575 reused), 179 generated (stop), 159.6 tok/s, sampled, 62 MTP cycles (1.89 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.37 s, wrote 18.61 s: prompt 72114 (71866 reused), 3292 generated (stop), 176.9 tok/s, sampled, 943 MTP cycles (2.49 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.16 s, wrote 1.18 s: prompt 75450 (75406 reused), 195 generated (stop), 165.9 tok/s, sampled, 60 MTP cycles (2.25 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.77 s, wrote 74.81 s: prompt 76280 (75645 reused), 11837 generated (stop), 158.2 tok/s, sampled, 4015 MTP cycles (1.95 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.14 s, wrote 3.96 s: prompt 88145 (88117 reused), 903 generated (stop), 228.2 tok/s, sampled, 160 MTP cycles (4.66 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.17 s, wrote 1.09 s: prompt 89092 (89048 reused), 214 generated (stop), 195.8 tok/s, sampled, 49 MTP cycles (3.41 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.33 s, wrote 29.26 s: prompt 89510 (89306 reused), 4281 generated (stop), 146.3 tok/s, sampled, 1661 MTP cycles (1.58 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.25 s, wrote 12.94 s: prompt 93915 (93791 reused), 2736 generated (stop), 211.4 tok/s, sampled, 545 MTP cycles (4.02 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.16 s, wrote 1.33 s: prompt 96695 (96651 reused), 224 generated (stop), 168.8 tok/s, sampled, 66 MTP cycles (2.39 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.14 s, wrote 1.47 s: prompt 96947 (96919 reused), 249 generated (stop), 169.3 tok/s, sampled, 73 MTP cycles (2.44 drafts accepted a cycle)
+g9-server: gpu1 throttled: 1058 MHz (top 1500), cap 115 W (at start 115 W), edge 34 C
+g9-server: slot 0: waited 0.01 s, read 1.45 s, wrote 24.91 s: prompt 64025 (62820 reused), 4359 generated (stop), 175.0 tok/s, sampled, 1239 MTP cycles (2.52 drafts accepted a cycle)
+g9-server: slot 0 reads 46570 of 46570 tokens: the prompt differs from slot 0's chat (68384 tokens) from token 9077 on
+g9-server: gpu0 throttled: 1122 MHz (top 1500), cap 115 W (at start 115 W), edge 37 C
+g9-server: gpu1 throttled: 1080 MHz (top 1500), cap 115 W (at start 115 W), edge 45 C
+g9-server: slot 0: waited 0.00 s, read 41.83 s, wrote 20.93 s: prompt 46570 (0 reused), 3400 generated (stop), 162.4 tok/s, sampled, 1256 MTP cycles (1.71 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 3.87 s, wrote 46.92 s: prompt 50654 (46569 reused), 7745 generated (stop), 165.1 tok/s, sampled, 2699 MTP cycles (1.87 drafts accepted a cycle)
+g9-server: slot 0 reads 8129 of 58782 tokens: the prompt differs from slot 0's chat (58399 tokens) from token 58312 on
+g9-server: gpu0 throttled: 1115 MHz (top 1500), cap 115 W (at start 115 W), edge 39 C
+g9-server: gpu1 throttled: 1081 MHz (top 1500), cap 115 W (at start 115 W), edge 46 C
+g9-server: slot 0: waited 0.01 s, read 7.82 s, wrote 0.45 s: prompt 58782 (50653 reused), 83 generated (stop), 185.8 tok/s, sampled, 22 MTP cycles (2.77 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 1.57 s, wrote 16.97 s: prompt 60266 (58781 reused), 2801 generated (stop), 165.0 tok/s, sampled, 969 MTP cycles (1.89 drafts accepted a cycle)
+g9-server: slot 0 reads 4185 of 64450 tokens: the prompt differs from slot 0's chat (63067 tokens) from token 63013 on
+g9-server: slot 0: waited 0.01 s, read 4.31 s, wrote 17.18 s: prompt 64450 (60265 reused), 2673 generated (stop), 155.6 tok/s, sampled, 974 MTP cycles (1.74 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 2.86 s, wrote 18.47 s: prompt 67200 (64449 reused), 2930 generated (stop), 158.7 tok/s, sampled, 1000 MTP cycles (1.93 drafts accepted a cycle)
+g9-server: gpu1 throttled: 1092 MHz (top 1500), cap 115 W (at start 115 W), edge 46 C
+g9-server: slot 0: waited 0.01 s, read 3.67 s, wrote 19.14 s: prompt 70680 (67199 reused), 3094 generated (stop), 161.6 tok/s, sampled, 1011 MTP cycles (2.06 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.23 s, wrote 16.36 s: prompt 73879 (73774 reused), 2612 generated (stop), 159.7 tok/s, sampled, 875 MTP cycles (1.99 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.14 s, wrote 2.41 s: prompt 76519 (76491 reused), 444 generated (stop), 184.2 tok/s, sampled, 117 MTP cycles (2.79 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.14 s, wrote 6.51 s: prompt 76991 (76963 reused), 1677 generated (stop), 257.5 tok/s, sampled, 256 MTP cycles (5.56 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.16 s, wrote 3.48 s: prompt 78712 (78668 reused), 532 generated (stop), 153.0 tok/s, sampled, 189 MTP cycles (1.83 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.19 s, wrote 36.62 s: prompt 79312 (79244 reused), 5254 generated (stop), 143.5 tok/s, sampled, 2029 MTP cycles (1.59 drafts accepted a cycle)
+g9-server: slot 0 reads 8484 of 87795 tokens: the prompt differs from slot 0's chat (84566 tokens) from token 84538 on
+g9-server: gpu1 throttled: 1096 MHz (top 1500), cap 115 W (at start 115 W), edge 42 C
+g9-server: slot 0: waited 0.02 s, read 8.69 s, wrote 70.11 s: prompt 87795 (79311 reused), 11277 generated (stop), 160.8 tok/s, sampled, 3687 MTP cycles (2.06 drafts accepted a cycle)
+g9-server: slot 0 reads 17826 of 97137 tokens: the prompt differs from slot 0's chat (99072 tokens) from token 85522 on
+g9-server: gpu1 throttled: 1091 MHz (top 1500), cap 115 W (at start 115 W), edge 44 C
+g9-server: slot 0: waited 0.01 s, read 18.24 s, wrote 1.65 s: prompt 97137 (79311 reused), 265 generated (stop), 160.8 tok/s, sampled, 86 MTP cycles (2.10 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.30 s, wrote 17.08 s: prompt 97572 (97402 reused), 2627 generated (stop), 153.8 tok/s, sampled, 941 MTP cycles (1.79 drafts accepted a cycle)
+g9-server: slot 0 reads 4575 of 64840 tokens: the prompt differs from slot 0's chat (100199 tokens) from token 64447 on
+g9-server: slot 0: waited 0.01 s, read 4.73 s, wrote 33.17 s: prompt 64840 (60265 reused), 6575 generated (stop), 198.2 tok/s, sampled, 1519 MTP cycles (3.33 drafts accepted a cycle)
+g9-server: slot 0 reads 49178 of 49178 tokens: the prompt differs from slot 0's chat (71415 tokens) from token 9223 on
+g9-server: gpu0 throttled: 1118 MHz (top 1500), cap 115 W (at start 115 W), edge 38 C
+g9-server: gpu1 throttled: 1078 MHz (top 1500), cap 115 W (at start 115 W), edge 44 C
+g9-server: slot 0: waited 0.01 s, read 44.07 s, wrote 0.74 s: prompt 49178 (0 reused), 133 generated (stop), 179.7 tok/s, sampled, 40 MTP cycles (2.33 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.22 s, wrote 0.51 s: prompt 49426 (49311 reused), 118 generated (stop), 231.3 tok/s, sampled, 23 MTP cycles (4.13 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.70 s, wrote 1.98 s: prompt 50050 (49425 reused), 320 generated (stop), 161.8 tok/s, sampled, 118 MTP cycles (1.73 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.80 s, wrote 6.68 s: prompt 50820 (50049 reused), 1073 generated (stop), 160.7 tok/s, sampled, 403 MTP cycles (1.66 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 1.42 s, wrote 10.93 s: prompt 52172 (50819 reused), 1696 generated (stop), 155.2 tok/s, sampled, 650 MTP cycles (1.61 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 1.83 s, wrote 5.32 s: prompt 54030 (52171 reused), 844 generated (stop), 158.7 tok/s, sampled, 318 MTP cycles (1.65 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.36 s, wrote 9.44 s: prompt 55120 (54874 reused), 1473 generated (stop), 156.0 tok/s, sampled, 564 MTP cycles (1.62 drafts accepted a cycle)
+g9-server: gpu0 throttled: 1103 MHz (top 1500), cap 115 W (at start 115 W), edge 39 C
+g9-server: gpu1 throttled: 1069 MHz (top 1500), cap 115 W (at start 115 W), edge 44 C
+g9-server: slot 0: waited 0.01 s, read 5.55 s, wrote 14.13 s: prompt 62016 (56593 reused), 2247 generated (stop), 159.0 tok/s, sampled, 832 MTP cycles (1.70 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 2.36 s, wrote 13.72 s: prompt 64309 (62015 reused), 2056 generated (stop), 149.8 tok/s, sampled, 814 MTP cycles (1.53 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.19 s, wrote 1.02 s: prompt 66436 (66365 reused), 157 generated (stop), 153.7 tok/s, sampled, 49 MTP cycles (2.24 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.18 s, wrote 0.72 s: prompt 66660 (66593 reused), 122 generated (stop), 170.2 tok/s, sampled, 37 MTP cycles (2.35 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 19.94 s, wrote 1.16 s: prompt 85856 (66782 reused), 197 generated (stop), 169.8 tok/s, sampled, 60 MTP cycles (2.28 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.41 s, wrote 1.21 s: prompt 86122 (85855 reused), 213 generated (stop), 175.9 tok/s, sampled, 61 MTP cycles (2.49 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.62 s, wrote 0.99 s: prompt 86598 (86121 reused), 171 generated (stop), 172.1 tok/s, sampled, 52 MTP cycles (2.29 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 1.61 s, wrote 1.79 s: prompt 88047 (86597 reused), 303 generated (stop), 169.6 tok/s, sampled, 91 MTP cycles (2.33 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 1.64 s, wrote 8.98 s: prompt 89519 (88046 reused), 1322 generated (stop), 147.3 tok/s, sampled, 510 MTP cycles (1.59 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.70 s, wrote 6.49 s: prompt 91374 (90841 reused), 1033 generated (stop), 159.2 tok/s, sampled, 343 MTP cycles (2.01 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 1.03 s, wrote 15.25 s: prompt 93305 (92407 reused), 2302 generated (stop), 151.0 tok/s, sampled, 835 MTP cycles (1.76 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.21 s, wrote 2.46 s: prompt 95690 (95607 reused), 447 generated (stop), 181.8 tok/s, sampled, 113 MTP cycles (2.97 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.17 s, wrote 1.25 s: prompt 96184 (96137 reused), 227 generated (stop), 181.5 tok/s, sampled, 63 MTP cycles (2.60 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.17 s, wrote 0.77 s: prompt 96460 (96411 reused), 128 generated (stop), 167.0 tok/s, sampled, 38 MTP cycles (2.37 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.58 s, wrote 0.95 s: prompt 96869 (96459 reused), 192 generated (stop), 203.2 tok/s, sampled, 44 MTP cycles (3.36 drafts accepted a cycle)
+g9-server: gpu0 throttled: 1068 MHz (top 1500), cap 115 W (at start 115 W), edge 38 C
+g9-server: gpu1 throttled: 1035 MHz (top 1500), cap 115 W (at start 115 W), edge 43 C
+g9-server: slot 0: waited 0.01 s, read 0.49 s, wrote 5.33 s: prompt 97193 (96868 reused), 842 generated (stop), 158.0 tok/s, sampled, 290 MTP cycles (1.90 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.98 s, wrote 0.96 s: prompt 98078 (97192 reused), 188 generated (stop), 196.5 tok/s, sampled, 46 MTP cycles (3.09 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.33 s, wrote 2.78 s: prompt 98281 (98077 reused), 438 generated (stop), 157.7 tok/s, sampled, 147 MTP cycles (1.98 drafts accepted a cycle)
+g9-server: slot 0 reads 22784 of 77903 tokens: the prompt differs from slot 0's chat (98719 tokens) from token 57699 on
+g9-server: slot 0: waited 0.01 s, read 22.59 s, wrote 1.32 s: prompt 77903 (55119 reused), 199 generated (stop), 151.2 tok/s, sampled, 72 MTP cycles (1.76 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.26 s, wrote 4.57 s: prompt 78244 (78102 reused), 683 generated (stop), 149.5 tok/s, sampled, 258 MTP cycles (1.65 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.19 s, wrote 1.31 s: prompt 79000 (78927 reused), 231 generated (stop), 175.7 tok/s, sampled, 69 MTP cycles (2.35 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.05 s, wrote 0.84 s: prompt 79245 (79231 reused), 143 generated (stop), 169.7 tok/s, sampled, 43 MTP cycles (2.33 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.20 s, wrote 24.96 s: prompt 79477 (79388 reused), 3700 generated (stop), 148.2 tok/s, sampled, 1418 MTP cycles (1.61 drafts accepted a cycle)
+g9-server: gpu1 throttled: 1098 MHz (top 1500), cap 115 W (at start 115 W), edge 45 C
+g9-server: slot 0: waited 0.01 s, read 21.96 s, wrote 17.71 s: prompt 102992 (83177 reused), 2573 generated (stop), 145.3 tok/s, sampled, 1005 MTP cycles (1.56 drafts accepted a cycle)
+g9-server: slot 0 reads 8355 of 87831 tokens: the prompt differs from slot 0's chat (105565 tokens) from token 84804 on
+g9-server: slot 0: waited 0.01 s, read 8.64 s, wrote 10.45 s: prompt 87831 (79476 reused), 1692 generated (stop), 161.9 tok/s, sampled, 561 MTP cycles (2.02 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.17 s, wrote 2.33 s: prompt 89570 (89523 reused), 425 generated (stop), 182.1 tok/s, sampled, 113 MTP cycles (2.76 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.42 s, wrote 8.93 s: prompt 90274 (89995 reused), 1523 generated (stop), 170.5 tok/s, sampled, 463 MTP cycles (2.29 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.17 s, wrote 1.35 s: prompt 91842 (91797 reused), 241 generated (stop), 178.0 tok/s, sampled, 62 MTP cycles (2.90 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.19 s, wrote 13.65 s: prompt 92156 (92083 reused), 2253 generated (stop), 165.1 tok/s, sampled, 720 MTP cycles (2.13 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.17 s, wrote 1.40 s: prompt 94453 (94409 reused), 249 generated (stop), 178.1 tok/s, sampled, 69 MTP cycles (2.61 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.36 s, wrote 10.94 s: prompt 94930 (94702 reused), 1569 generated (stop), 143.4 tok/s, sampled, 626 MTP cycles (1.51 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.44 s, wrote 0.80 s: prompt 96783 (96499 reused), 161 generated (stop), 201.3 tok/s, sampled, 37 MTP cycles (3.41 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.36 s, wrote 8.98 s: prompt 97172 (96944 reused), 1460 generated (stop), 162.5 tok/s, sampled, 471 MTP cycles (2.10 drafts accepted a cycle)
+g9-server: slot 0 reads 12485 of 67604 tokens: the prompt differs from slot 0's chat (98632 tokens) from token 67211 on
+g9-server: gpu1 throttled: 1088 MHz (top 1500), cap 115 W (at start 115 W), edge 40 C
+g9-server: gpu0 throttled: 1117 MHz (top 1500), cap 115 W (at start 115 W), edge 34 C
+g9-server: slot 0: waited 0.01 s, read 12.21 s, wrote 16.12 s: prompt 67604 (55119 reused), 3905 generated (stop), 242.3 tok/s, sampled, 657 MTP cycles (4.94 drafts accepted a cycle)
+g9-server: slot 0 reads 45134 of 45134 tokens: the prompt differs from slot 0's chat (71509 tokens) from token 9806 on
+g9-server: gpu1 throttled: 1079 MHz (top 1500), cap 115 W (at start 115 W), edge 45 C
+g9-server: slot 0: waited 0.00 s, read 40.57 s, wrote 14.10 s: prompt 45134 (0 reused), 2268 generated (stop), 160.8 tok/s, sampled, 848 MTP cycles (1.68 drafts accepted a cycle)
+g9-server: gpu0 throttled: 1124 MHz (top 1500), cap 115 W (at start 115 W), edge 33 C
+g9-server: slot 0: waited 0.00 s, read 2.76 s, wrote 0.87 s: prompt 48072 (45133 reused), 148 generated (stop), 169.9 tok/s, sampled, 50 MTP cycles (1.96 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 1.83 s, wrote 12.23 s: prompt 49922 (48071 reused), 2169 generated (stop), 177.3 tok/s, sampled, 694 MTP cycles (2.13 drafts accepted a cycle)
+g9-server: gpu1 throttled: 1072 MHz (top 1500), cap 115 W (at start 115 W), edge 42 C
+g9-server: slot 0: waited 0.01 s, read 3.66 s, wrote 0.89 s: prompt 53541 (49921 reused), 155 generated (stop), 173.6 tok/s, sampled, 50 MTP cycles (2.10 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 1.92 s, wrote 16.67 s: prompt 55480 (53540 reused), 2955 generated (stop), 177.2 tok/s, sampled, 910 MTP cycles (2.25 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.16 s, wrote 1.57 s: prompt 58480 (58435 reused), 315 generated (stop), 200.4 tok/s, sampled, 80 MTP cycles (2.96 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.28 s, wrote 12.49 s: prompt 58966 (58795 reused), 2123 generated (stop), 169.9 tok/s, sampled, 716 MTP cycles (1.97 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.16 s, wrote 43.76 s: prompt 61134 (61089 reused), 9454 generated (stop), 216.0 tok/s, sampled, 1906 MTP cycles (3.96 drafts accepted a cycle)
+g9-server: slot 0 reads 9594 of 70727 tokens: the prompt differs from slot 0's chat (70588 tokens) from token 65450 on
+g9-server: gpu0 throttled: 1113 MHz (top 1500), cap 115 W (at start 115 W), edge 39 C
+g9-server: gpu1 throttled: 1089 MHz (top 1500), cap 115 W (at start 115 W), edge 45 C
+g9-server: slot 0: waited 0.01 s, read 9.61 s, wrote 54.00 s: prompt 70727 (61133 reused), 8394 generated (stop), 155.4 tok/s, sampled, 2921 MTP cycles (1.87 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.27 s, wrote 6.06 s: prompt 79265 (79121 reused), 917 generated (stop), 151.2 tok/s, sampled, 337 MTP cycles (1.72 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 1.37 s, wrote 11.06 s: prompt 80371 (79264 reused), 1665 generated (stop), 150.6 tok/s, sampled, 611 MTP cycles (1.73 drafts accepted a cycle)
+g9-server: slot 0 reads 11967 of 92337 tokens: the prompt differs from slot 0's chat (82036 tokens) from token 82010 on
+g9-server: gpu1 throttled: 1094 MHz (top 1500), cap 115 W (at start 115 W), edge 46 C
+g9-server: slot 0: waited 0.02 s, read 12.55 s, wrote 99.95 s: prompt 92337 (80370 reused), 16900 generated (stop), 169.1 tok/s, sampled, 5022 MTP cycles (2.37 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 2.67 s, wrote 19.36 s: prompt 61524 (58965 reused), 3842 generated (stop), 198.4 tok/s, sampled, 942 MTP cycles (3.08 drafts accepted a cycle)
+g9-server: slot 0 reads 53964 of 53964 tokens: the prompt differs from slot 0's chat (65366 tokens) from token 9593 on
+g9-server: gpu0 throttled: 1110 MHz (top 1500), cap 115 W (at start 115 W), edge 41 C
+g9-server: gpu1 throttled: 1071 MHz (top 1500), cap 115 W (at start 115 W), edge 47 C
+g9-server: slot 0: waited 0.00 s, read 49.03 s, wrote 2.09 s: prompt 53964 (0 reused), 350 generated (stop), 167.4 tok/s, sampled, 115 MTP cycles (2.06 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 1.80 s, wrote 0.44 s: prompt 55720 (53963 reused), 85 generated (stop), 191.2 tok/s, sampled, 22 MTP cycles (2.86 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.96 s, wrote 0.66 s: prompt 56656 (55719 reused), 139 generated (stop), 210.4 tok/s, sampled, 32 MTP cycles (3.34 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.78 s, wrote 7.50 s: prompt 57524 (56795 reused), 1678 generated (stop), 223.8 tok/s, sampled, 332 MTP cycles (4.05 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.14 s, wrote 0.79 s: prompt 59230 (59202 reused), 141 generated (stop), 179.4 tok/s, sampled, 44 MTP cycles (2.20 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.14 s, wrote 0.69 s: prompt 59399 (59371 reused), 145 generated (stop), 210.3 tok/s, sampled, 33 MTP cycles (3.39 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.14 s, wrote 0.90 s: prompt 59572 (59544 reused), 210 generated (stop), 234.0 tok/s, sampled, 38 MTP cycles (4.53 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.14 s, wrote 0.96 s: prompt 59810 (59782 reused), 243 generated (stop), 252.2 tok/s, sampled, 39 MTP cycles (5.23 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.14 s, wrote 0.94 s: prompt 60081 (60053 reused), 258 generated (stop), 275.8 tok/s, sampled, 34 MTP cycles (6.59 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.14 s, wrote 0.76 s: prompt 60367 (60339 reused), 197 generated (stop), 259.2 tok/s, sampled, 28 MTP cycles (6.11 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.14 s, wrote 1.82 s: prompt 60592 (60564 reused), 359 generated (stop), 196.9 tok/s, sampled, 93 MTP cycles (2.86 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.75 s, wrote 1.42 s: prompt 61282 (60591 reused), 242 generated (stop), 170.4 tok/s, sampled, 78 MTP cycles (2.10 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.75 s, wrote 2.46 s: prompt 61909 (61281 reused), 449 generated (stop), 182.5 tok/s, sampled, 132 MTP cycles (2.40 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.58 s, wrote 0.63 s: prompt 62815 (62358 reused), 114 generated (stop), 180.5 tok/s, sampled, 33 MTP cycles (2.45 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 1.29 s, wrote 16.86 s: prompt 63869 (62814 reused), 3979 generated (stop), 236.0 tok/s, sampled, 691 MTP cycles (4.76 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.16 s, wrote 0.35 s: prompt 67893 (67848 reused), 70 generated (stop), 200.0 tok/s, sampled, 16 MTP cycles (3.38 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.16 s, wrote 1.85 s: prompt 68009 (67963 reused), 351 generated (stop), 189.4 tok/s, sampled, 83 MTP cycles (3.23 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.26 s, wrote 2.28 s: prompt 68505 (68360 reused), 408 generated (stop), 179.1 tok/s, sampled, 119 MTP cycles (2.43 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.14 s, wrote 0.97 s: prompt 68943 (68913 reused), 158 generated (stop), 163.4 tok/s, sampled, 51 MTP cycles (2.10 drafts accepted a cycle)
+g9-server: gpu0 throttled: 1115 MHz (top 1500), cap 115 W (at start 115 W), edge 40 C
+g9-server: gpu1 throttled: 1079 MHz (top 1500), cap 115 W (at start 115 W), edge 45 C
+g9-server: slot 0: waited 0.01 s, read 0.87 s, wrote 2.80 s: prompt 69724 (68942 reused), 480 generated (stop), 171.7 tok/s, sampled, 145 MTP cycles (2.31 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.29 s, wrote 4.37 s: prompt 70380 (70204 reused), 712 generated (stop), 163.1 tok/s, sampled, 236 MTP cycles (2.02 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.97 s, wrote 5.54 s: prompt 71996 (71092 reused), 912 generated (stop), 164.5 tok/s, sampled, 298 MTP cycles (2.06 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 1.54 s, wrote 11.27 s: prompt 73302 (71995 reused), 1836 generated (stop), 162.9 tok/s, sampled, 597 MTP cycles (2.08 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.49 s, wrote 5.10 s: prompt 75515 (75138 reused), 965 generated (stop), 189.4 tok/s, sampled, 246 MTP cycles (2.93 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.22 s, wrote 3.91 s: prompt 76577 (76480 reused), 742 generated (stop), 189.9 tok/s, sampled, 191 MTP cycles (2.88 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.34 s, wrote 23.83 s: prompt 77544 (77319 reused), 3866 generated (stop), 162.2 tok/s, sampled, 1255 MTP cycles (2.08 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.16 s, wrote 0.66 s: prompt 81455 (81410 reused), 148 generated (stop), 225.9 tok/s, sampled, 28 MTP cycles (4.32 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.45 s, wrote 5.74 s: prompt 81909 (81603 reused), 915 generated (stop), 159.5 tok/s, sampled, 305 MTP cycles (2.01 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 1.01 s, wrote 5.94 s: prompt 82874 (81908 reused), 1145 generated (stop), 192.8 tok/s, sampled, 267 MTP cycles (3.29 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.16 s, wrote 0.88 s: prompt 84064 (84019 reused), 164 generated (stop), 186.4 tok/s, sampled, 41 MTP cycles (3.05 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 0.29 s, wrote 8.30 s: prompt 84393 (84228 reused), 1211 generated (stop), 145.8 tok/s, sampled, 466 MTP cycles (1.60 drafts accepted a cycle)
+g9-server: slot 0: waited 0.01 s, read 1.46 s, wrote 4.42 s: prompt 85640 (84392 reused), 707 generated (stop), 160.1 tok/s, sampled, 221 MTP cycles (2.20 drafts accepted a cycle)
+g9-server: MTP head: /home/user/ruby red/assets/mtp-Qwen4-35B-A3B-1207-Q8_0.gguf (--mtp-file) | depth 6 (auto: the head file's 3, raised), gap 4 (the head file's), draft vocab 65536 (the head file's), controller off (the head file's settings)
+g9-server: drafts: as long as they are likely all right (G9_MTP_JOINT=0: the head file's gap)
+fit: weights 13.7 GB + buffers 3.2 GB + KV 1 KiB a token x 196608 tokens: 17.1 of 17.1 GB free (most that fits: --ctx 261120)
+g9: G9_RS_P2P: rank 0 (card 1) writes its halves and flags into card 0's VRAM (uncached, 3.0 MiB)
+g9: G9_RS_P2P: rank 1 (card 0) writes its halves and flags into card 1's VRAM (uncached, 3.0 MiB)
+g9: G9_RS_P2P=2: symmetric (can-access-peer 1->0 1, 0->1 1)
+g9: row split: half of the heads and of every expert's rows on card 1, half on card 0, the rest on both
+g9: tune /home/user/helios900/helios-g9/run/wt/recover-p2p/build/bin/../../tune/Qwen4-35B-A3B-UD-Q4_K_XL.tune: 2 entries
+weights: 555 matrices + 325 arrays, 12.31 GB on the device, 9.1 s
+qwen4: n-gram table /home/user/models/qwen4-udq4/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf, 11.52 GB (host mmap)
+weights: 19 matrices + 11 arrays, 0.47 GB on the device, 0.5 s
+qwen35: MTP head: /home/user/ruby red/assets/mtp-Qwen4-35B-A3B-1207-Q8_0.gguf (a separate file; the built-in head is not loaded)
+qwen4: host KV: 2.8 GB host RAM a slot (196608 ctx), VRAM ring 4096 rows + 12288 cached blocks a layer (0.05 s)
+g9: tune /home/user/helios900/helios-g9/run/wt/recover-p2p/build/bin/../../tune/Qwen4-35B-A3B-UD-Q4_K_XL.tune: 2 entries
+weights: 555 matrices + 325 arrays, 12.31 GB on the device, 9.4 s
+qwen4: n-gram table /home/user/models/qwen4-udq4/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf, 11.52 GB (host mmap)
+weights: 19 matrices + 11 arrays, 0.47 GB on the device, 0.5 s
+qwen35: MTP head: /home/user/ruby red/assets/mtp-Qwen4-35B-A3B-1207-Q8_0.gguf (a separate file; the built-in head is not loaded)
+qwen4: host KV: 2.8 GB host RAM a slot (196608 ctx), VRAM ring 4096 rows + 12288 cached blocks a layer (0.05 s)
+g9-server: warm-up prefill 2.55 s (G9_WARMUP=0 skips)
+g9-server: VRAM 15.0 of 17.2 GB in use
+g9-server: qwen4-35b-a3b-ud-q4_k_xl on http://127.0.0.1:8080 (ctx 196608 a slot, 1 slots, mtp 6)
+g9-server: MTP head: /home/user/ruby red/assets/mtp-Qwen4-35B-A3B-1207-Q8_0.gguf (--mtp-file) | depth 6 (auto: the head file's 3, raised), gap 4 (the head file's), draft vocab 65536 (the head file's), controller off (the head file's settings)
+g9-server: drafts: as long as they are likely all right (G9_MTP_JOINT=0: the head file's gap)
+fit: weights 13.7 GB + buffers 3.2 GB + KV 1 KiB a token x 196608 tokens: 17.1 of 17.1 GB free (most that fits: --ctx 261120)
+g9: G9_RS_P2P: rank 0 (card 1) writes its halves and flags into card 0's VRAM (uncached, 3.0 MiB)
+g9: G9_RS_P2P: rank 1 (card 0) writes its halves and flags into card 1's VRAM (uncached, 3.0 MiB)
+g9: G9_RS_P2P=2: symmetric (can-access-peer 1->0 1, 0->1 1)
+g9: row split: half of the heads and of every expert's rows on card 1, half on card 0, the rest on both
+g9: tune /home/user/helios900/helios-g9/run/wt/recover-p2p/build/bin/../../tune/Qwen4-35B-A3B-UD-Q4_K_XL.tune: 2 entries
+weights: 555 matrices + 325 arrays, 12.31 GB on the device, 7.5 s
+qwen4: n-gram table /home/user/models/qwen4-udq4/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf, 11.52 GB (host mmap)
+weights: 19 matrices + 11 arrays, 0.47 GB on the device, 0.4 s
+qwen35: MTP head: /home/user/ruby red/assets/mtp-Qwen4-35B-A3B-1207-Q8_0.gguf (a separate file; the built-in head is not loaded)
+qwen4: host KV: 2.8 GB host RAM a slot (196608 ctx), VRAM ring 4096 rows + 12288 cached blocks a layer (0.05 s)
+g9: tune /home/user/helios900/helios-g9/run/wt/recover-p2p/build/bin/../../tune/Qwen4-35B-A3B-UD-Q4_K_XL.tune: 2 entries
+weights: 555 matrices + 325 arrays, 12.31 GB on the device, 7.8 s
+qwen4: n-gram table /home/user/models/qwen4-udq4/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf, 11.52 GB (host mmap)
+weights: 19 matrices + 11 arrays, 0.47 GB on the device, 0.5 s
+qwen35: MTP head: /home/user/ruby red/assets/mtp-Qwen4-35B-A3B-1207-Q8_0.gguf (a separate file; the built-in head is not loaded)
+qwen4: host KV: 2.8 GB host RAM a slot (196608 ctx), VRAM ring 4096 rows + 12288 cached blocks a layer (0.05 s)
+g9-server: warm-up prefill 2.41 s (G9_WARMUP=0 skips)
+g9-server: VRAM 15.0 of 17.2 GB in use
+g9-server: qwen4-35b-a3b-ud-q4_k_xl on http://127.0.0.1:8080 (ctx 196608 a slot, 1 slots, mtp 6)
+g9-server: MTP head: /home/user/ruby red/assets/mtp-Qwen4-35B-A3B-1207-Q8_0.gguf (--mtp-file) | depth 6 (auto: the head file's 3, raised), gap 4 (the head file's), draft vocab 65536 (the head file's), controller off (the head file's settings)
+g9-server: drafts: as long as they are likely all right (G9_MTP_JOINT=0: the head file's gap)
+fit: weights 13.7 GB + buffers 3.2 GB + KV 1 KiB a token x 196608 tokens: 17.1 of 17.1 GB free (most that fits: --ctx 261120)
+g9: G9_RS_P2P: rank 0 (card 1) writes its halves and flags into card 0's VRAM (uncached, 3.0 MiB)
+g9: G9_RS_P2P: rank 1 (card 0) writes its halves and flags into card 1's VRAM (uncached, 3.0 MiB)
+g9: G9_RS_P2P=2: symmetric (can-access-peer 1->0 1, 0->1 1)
+g9: row split: half of the heads and of every expert's rows on card 1, half on card 0, the rest on both
+g9: tune /home/user/helios900/helios-g9/run/wt/recover-p2p/build/bin/../../tune/Qwen4-35B-A3B-UD-Q4_K_XL.tune: 2 entries
+weights: 555 matrices + 325 arrays, 12.31 GB on the device, 7.5 s
+qwen4: n-gram table /home/user/models/qwen4-udq4/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf, 11.52 GB (host mmap)
+weights: 19 matrices + 11 arrays, 0.47 GB on the device, 0.4 s
+qwen35: MTP head: /home/user/ruby red/assets/mtp-Qwen4-35B-A3B-1207-Q8_0.gguf (a separate file; the built-in head is not loaded)
+qwen4: host KV: 2.8 GB host RAM a slot (196608 ctx), VRAM ring 4096 rows + 12288 cached blocks a layer (0.05 s)
+g9: tune /home/user/helios900/helios-g9/run/wt/recover-p2p/build/bin/../../tune/Qwen4-35B-A3B-UD-Q4_K_XL.tune: 2 entries
+weights: 555 matrices + 325 arrays, 12.31 GB on the device, 7.8 s
+qwen4: n-gram table /home/user/models/qwen4-udq4/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf, 11.52 GB (host mmap)
+weights: 19 matrices + 11 arrays, 0.47 GB on the device, 0.5 s
+qwen35: MTP head: /home/user/ruby red/assets/mtp-Qwen4-35B-A3B-1207-Q8_0.gguf (a separate file; the built-in head is not loaded)
+qwen4: host KV: 2.8 GB host RAM a slot (196608 ctx), VRAM ring 4096 rows + 12288 cached blocks a layer (0.05 s)
+g9-server: warm-up prefill 2.50 s (G9_WARMUP=0 skips)
+g9-server: VRAM 15.0 of 17.2 GB in use
+g9-server: qwen4-35b-a3b-ud-q4_k_xl on http://127.0.0.1:8080 (ctx 196608 a slot, 1 slots, mtp 6)
+g9-server: MTP head: /home/user/ruby red/assets/mtp-Qwen4-35B-A3B-1207-Q8_0.gguf (--mtp-file) | depth 6 (auto: the head file's 3, raised), gap 4 (the head file's), draft vocab 65536 (the head file's), controller off (the head file's settings)
+g9-server: drafts: as long as they are likely all right (G9_MTP_JOINT=0: the head file's gap)
+fit: weights 13.7 GB + buffers 3.2 GB + KV 1 KiB a token x 196608 tokens: 17.1 of 17.1 GB free (most that fits: --ctx 261120)
+g9: G9_RS_P2P: rank 0 (card 1) writes its halves and flags into card 0's VRAM (uncached, 3.0 MiB)
+g9: G9_RS_P2P: rank 1 (card 0) writes its halves and flags into card 1's VRAM (uncached, 3.0 MiB)
+g9: G9_RS_P2P=2: symmetric (can-access-peer 1->0 1, 0->1 1)
+g9: row split: half of the heads and of every expert's rows on card 1, half on card 0, the rest on both
+g9: tune /home/user/helios900/helios-g9/run/wt/recover-p2p/build/bin/../../tune/Qwen4-35B-A3B-UD-Q4_K_XL.tune: 2 entries
+weights: 555 matrices + 325 arrays, 12.31 GB on the device, 7.5 s
+qwen4: n-gram table /home/user/models/qwen4-udq4/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf, 11.52 GB (host mmap)
+weights: 19 matrices + 11 arrays, 0.47 GB on the device, 0.5 s
+qwen35: MTP head: /home/user/ruby red/assets/mtp-Qwen4-35B-A3B-1207-Q8_0.gguf (a separate file; the built-in head is not loaded)
+qwen4: host KV: 2.8 GB host RAM a slot (196608 ctx), VRAM ring 4096 rows + 12288 cached blocks a layer (0.05 s)
+g9: tune /home/user/helios900/helios-g9/run/wt/recover-p2p/build/bin/../../tune/Qwen4-35B-A3B-UD-Q4_K_XL.tune: 2 entries
+weights: 555 matrices + 325 arrays, 12.31 GB on the device, 7.8 s
+qwen4: n-gram table /home/user/models/qwen4-udq4/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf, 11.52 GB (host mmap)
+weights: 19 matrices + 11 arrays, 0.47 GB on the device, 0.5 s
+qwen35: MTP head: /home/user/ruby red/assets/mtp-Qwen4-35B-A3B-1207-Q8_0.gguf (a separate file; the built-in head is not loaded)
+qwen4: host KV: 2.8 GB host RAM a slot (196608 ctx), VRAM ring 4096 rows + 12288 cached blocks a layer (0.05 s)
+g9-server: warm-up prefill 2.48 s (G9_WARMUP=0 skips)
+g9-server: VRAM 15.0 of 17.2 GB in use
+g9-server: qwen4-35b-a3b-ud-q4_k_xl on http://127.0.0.1:8080 (ctx 196608 a slot, 1 slots, mtp 6)
+g9-server: MTP head: /home/user/ruby red/assets/mtp-Qwen4-35B-A3B-1207-Q8_0.gguf (--mtp-file) | depth 6 (auto: the head file's 3, raised), gap 4 (the head file's), draft vocab 65536 (the head file's), controller off (the head file's settings)
+g9-server: drafts: as long as they are likely all right (G9_MTP_JOINT=0: the head file's gap)
+fit: weights 13.7 GB + buffers 3.2 GB + KV 1 KiB a token x 196608 tokens: 17.1 of 17.1 GB free (most that fits: --ctx 261120)
+g9: G9_RS_P2P: rank 0 (card 1) writes its halves and flags into card 0's VRAM (uncached, 3.0 MiB)
+g9: G9_RS_P2P: rank 1 (card 0) writes its halves and flags into card 1's VRAM (uncached, 3.0 MiB)
+g9: G9_RS_P2P=2: symmetric (can-access-peer 1->0 1, 0->1 1)
+g9: row split: half of the heads and of every expert's rows on card 1, half on card 0, the rest on both
+g9: tune /home/user/helios900/helios-g9/run/wt/recover-p2p/build/bin/../../tune/Qwen4-35B-A3B-UD-Q4_K_XL.tune: 2 entries
+weights: 555 matrices + 325 arrays, 12.31 GB on the device, 7.5 s
+qwen4: n-gram table /home/user/models/qwen4-udq4/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf, 11.52 GB (host mmap)
+weights: 19 matrices + 11 arrays, 0.47 GB on the device, 0.5 s
+qwen35: MTP head: /home/user/ruby red/assets/mtp-Qwen4-35B-A3B-1207-Q8_0.gguf (a separate file; the built-in head is not loaded)
+qwen4: host KV: 2.8 GB host RAM a slot (196608 ctx), VRAM ring 4096 rows + 12288 cached blocks a layer (0.05 s)
+g9: tune /home/user/helios900/helios-g9/run/wt/recover-p2p/build/bin/../../tune/Qwen4-35B-A3B-UD-Q4_K_XL.tune: 2 entries
+weights: 555 matrices + 325 arrays, 12.31 GB on the device, 7.8 s
+qwen4: n-gram table /home/user/models/qwen4-udq4/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf, 11.52 GB (host mmap)
+weights: 19 matrices + 11 arrays, 0.47 GB on the device, 0.5 s
+qwen35: MTP head: /home/user/ruby red/assets/mtp-Qwen4-35B-A3B-1207-Q8_0.gguf (a separate file; the built-in head is not loaded)
+qwen4: host KV: 2.8 GB host RAM a slot (196608 ctx), VRAM ring 4096 rows + 12288 cached blocks a layer (0.05 s)
+g9-server: warm-up prefill 2.53 s (G9_WARMUP=0 skips)
+g9-server: VRAM 15.0 of 17.2 GB in use
+g9-server: qwen4-35b-a3b-ud-q4_k_xl on http://127.0.0.1:8080 (ctx 196608 a slot, 1 slots, mtp 6)
+g9-server: MTP head: /home/user/ruby red/assets/mtp-Qwen4-35B-A3B-1207-Q8_0.gguf (--mtp-file) | depth 6 (auto: the head file's 3, raised), gap 4 (the head file's), draft vocab 65536 (the head file's), controller off (the head file's settings)
+g9-server: drafts: as long as they are likely all right (G9_MTP_JOINT=0: the head file's gap)
+fit: weights 13.7 GB + buffers 3.2 GB + KV 1 KiB a token x 196608 tokens: 17.1 of 17.1 GB free (most that fits: --ctx 261120)
+g9: G9_RS_P2P: rank 0 (card 1) writes its halves and flags into card 0's VRAM (uncached, 3.0 MiB)
+g9: G9_RS_P2P: rank 1 (card 0) writes its halves and flags into card 1's VRAM (uncached, 3.0 MiB)
+g9: G9_RS_P2P=2: symmetric (can-access-peer 1->0 1, 0->1 1)
+g9: row split: half of the heads and of every expert's rows on card 1, half on card 0, the rest on both
+g9: tune /home/user/helios900/helios-g9/run/wt/recover-p2p/build/bin/../../tune/Qwen4-35B-A3B-UD-Q4_K_XL.tune: 2 entries
+weights: 555 matrices + 325 arrays, 12.31 GB on the device, 7.5 s
+qwen4: n-gram table /home/user/models/qwen4-udq4/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf, 11.52 GB (host mmap)
+weights: 19 matrices + 11 arrays, 0.47 GB on the device, 0.5 s
+qwen35: MTP head: /home/user/ruby red/assets/mtp-Qwen4-35B-A3B-1207-Q8_0.gguf (a separate file; the built-in head is not loaded)
+qwen4: host KV: 2.8 GB host RAM a slot (196608 ctx), VRAM ring 4096 rows + 12288 cached blocks a layer (0.05 s)
+g9: tune /home/user/helios900/helios-g9/run/wt/recover-p2p/build/bin/../../tune/Qwen4-35B-A3B-UD-Q4_K_XL.tune: 2 entries
+weights: 555 matrices + 325 arrays, 12.31 GB on the device, 7.9 s
+qwen4: n-gram table /home/user/models/qwen4-udq4/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf, 11.52 GB (host mmap)
+weights: 19 matrices + 11 arrays, 0.47 GB on the device, 0.5 s
+qwen35: MTP head: /home/user/ruby red/assets/mtp-Qwen4-35B-A3B-1207-Q8_0.gguf (a separate file; the built-in head is not loaded)
+qwen4: host KV: 2.8 GB host RAM a slot (196608 ctx), VRAM ring 4096 rows + 12288 cached blocks a layer (0.05 s)
+g9-server: warm-up prefill 2.39 s (G9_WARMUP=0 skips)
+g9-server: VRAM 15.0 of 17.2 GB in use
+g9-server: qwen4-35b-a3b-ud-q4_k_xl on http://127.0.0.1:8080 (ctx 196608 a slot, 1 slots, mtp 6)
+g9-server: MTP head: /home/user/ruby red/assets/mtp-Qwen4-35B-A3B-1207-Q8_0.gguf (--mtp-file) | depth 6 (auto: the head file's 3, raised), gap 4 (the head file's), draft vocab 65536 (the head file's), controller off (the head file's settings)
+g9-server: drafts: as long as they are likely all right (G9_MTP_JOINT=0: the head file's gap)
+fit: weights 13.7 GB + buffers 3.2 GB + KV 1 KiB a token x 196608 tokens: 17.1 of 17.1 GB free (most that fits: --ctx 261120)
+g9: G9_RS_P2P: rank 0 (card 1) writes its halves and flags into card 0's VRAM (uncached, 3.0 MiB)
+g9: G9_RS_P2P: rank 1 (card 0) writes its halves and flags into card 1's VRAM (uncached, 3.0 MiB)
+g9: G9_RS_P2P=2: symmetric (can-access-peer 1->0 1, 0->1 1)
+g9: row split: half of the heads and of every expert's rows on card 1, half on card 0, the rest on both
+g9: tune /home/user/helios900/helios-g9/run/wt/recover-p2p/build/bin/../../tune/Qwen4-35B-A3B-UD-Q4_K_XL.tune: 2 entries
+weights: 555 matrices + 325 arrays, 12.31 GB on the device, 7.5 s
+qwen4: n-gram table /home/user/models/qwen4-udq4/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf, 11.52 GB (host mmap)
+weights: 19 matrices + 11 arrays, 0.47 GB on the device, 0.4 s
+qwen35: MTP head: /home/user/ruby red/assets/mtp-Qwen4-35B-A3B-1207-Q8_0.gguf (a separate file; the built-in head is not loaded)
+qwen4: host KV: 2.8 GB host RAM a slot (196608 ctx), VRAM ring 4096 rows + 12288 cached blocks a layer (0.05 s)
+g9: tune /home/user/helios900/helios-g9/run/wt/recover-p2p/build/bin/../../tune/Qwen4-35B-A3B-UD-Q4_K_XL.tune: 2 entries
+weights: 555 matrices + 325 arrays, 12.31 GB on the device, 7.8 s
+qwen4: n-gram table /home/user/models/qwen4-udq4/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf, 11.52 GB (host mmap)
+weights: 19 matrices + 11 arrays, 0.47 GB on the device, 0.5 s
+qwen35: MTP head: /home/user/ruby red/assets/mtp-Qwen4-35B-A3B-1207-Q8_0.gguf (a separate file; the built-in head is not loaded)
+qwen4: host KV: 2.8 GB host RAM a slot (196608 ctx), VRAM ring 4096 rows + 12288 cached blocks a layer (0.05 s)
+g9-server: warm-up prefill 2.42 s (G9_WARMUP=0 skips)
+g9-server: VRAM 15.0 of 17.2 GB in use
+g9-server: qwen4-35b-a3b-ud-q4_k_xl on http://127.0.0.1:8080 (ctx 196608 a slot, 1 slots, mtp 6)
+g9-server: MTP head: /home/user/ruby red/assets/mtp-Qwen4-35B-A3B-1207-Q8_0.gguf (--mtp-file) | depth 6 (auto: the head file's 3, raised), gap 4 (the head file's), draft vocab 65536 (the head file's), controller off (the head file's settings)
+g9-server: drafts: as long as they are likely all right (G9_MTP_JOINT=0: the head file's gap)
+fit: weights 13.7 GB + buffers 3.2 GB + KV 1 KiB a token x 196608 tokens: 17.1 of 17.1 GB free (most that fits: --ctx 261120)
+g9: G9_RS_P2P: rank 0 (card 1) writes its halves and flags into card 0's VRAM (uncached, 3.0 MiB)
+g9: G9_RS_P2P: rank 1 (card 0) writes its halves and flags into card 1's VRAM (uncached, 3.0 MiB)
+g9: G9_RS_P2P=2: symmetric (can-access-peer 1->0 1, 0->1 1)
+g9: row split: half of the heads and of every expert's rows on card 1, half on card 0, the rest on both
+g9: tune /home/user/helios900/helios-g9/run/wt/recover-p2p/build/bin/../../tune/Qwen4-35B-A3B-UD-Q4_K_XL.tune: 2 entries
+weights: 555 matrices + 325 arrays, 12.31 GB on the device, 7.5 s
+qwen4: n-gram table /home/user/models/qwen4-udq4/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf, 11.52 GB (host mmap)
+weights: 19 matrices + 11 arrays, 0.47 GB on the device, 0.4 s
+qwen35: MTP head: /home/user/ruby red/assets/mtp-Qwen4-35B-A3B-1207-Q8_0.gguf (a separate file; the built-in head is not loaded)
+qwen4: host KV: 2.8 GB host RAM a slot (196608 ctx), VRAM ring 4096 rows + 12288 cached blocks a layer (0.05 s)
+g9: tune /home/user/helios900/helios-g9/run/wt/recover-p2p/build/bin/../../tune/Qwen4-35B-A3B-UD-Q4_K_XL.tune: 2 entries
+weights: 555 matrices + 325 arrays, 12.31 GB on the device, 7.9 s
+qwen4: n-gram table /home/user/models/qwen4-udq4/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf, 11.52 GB (host mmap)
+weights: 19 matrices + 11 arrays, 0.47 GB on the device, 0.5 s
+qwen35: MTP head: /home/user/ruby red/assets/mtp-Qwen4-35B-A3B-1207-Q8_0.gguf (a separate file; the built-in head is not loaded)
+qwen4: host KV: 2.8 GB host RAM a slot (196608 ctx), VRAM ring 4096 rows + 12288 cached blocks a layer (0.05 s)
+g9-server: warm-up prefill 2.46 s (G9_WARMUP=0 skips)
+g9-server: VRAM 15.0 of 17.2 GB in use
+g9-server: qwen4-35b-a3b-ud-q4_k_xl on http://127.0.0.1:8080 (ctx 196608 a slot, 1 slots, mtp 6)
+g9-server: MTP head: /home/user/ruby red/assets/mtp-Qwen4-35B-A3B-1207-Q8_0.gguf (--mtp-file) | depth 6 (auto: the head file's 3, raised), gap 4 (the head file's), draft vocab 65536 (the head file's), controller off (the head file's settings)
+g9-server: drafts: as long as they are likely all right (G9_MTP_JOINT=0: the head file's gap)
+fit: weights 13.7 GB + buffers 3.2 GB + KV 1 KiB a token x 196608 tokens: 17.1 of 17.1 GB free (most that fits: --ctx 261120)
+g9: G9_RS_P2P: rank 0 (card 1) writes its halves and flags into card 0's VRAM (uncached, 3.0 MiB)
+g9: G9_RS_P2P: rank 1 (card 0) writes its halves and flags into card 1's VRAM (uncached, 3.0 MiB)
+g9: G9_RS_P2P=2: symmetric (can-access-peer 1->0 1, 0->1 1)
+g9: row split: half of the heads and of every expert's rows on card 1, half on card 0, the rest on both
+g9: tune /home/user/helios900/helios-g9/run/wt/recover-p2p/build/bin/../../tune/Qwen4-35B-A3B-UD-Q4_K_XL.tune: 2 entries
+weights: 555 matrices + 325 arrays, 12.31 GB on the device, 7.4 s
+qwen4: n-gram table /home/user/models/qwen4-udq4/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf, 11.52 GB (host mmap)
+weights: 19 matrices + 11 arrays, 0.47 GB on the device, 0.5 s
+qwen35: MTP head: /home/user/ruby red/assets/mtp-Qwen4-35B-A3B-1207-Q8_0.gguf (a separate file; the built-in head is not loaded)
+qwen4: host KV: 2.8 GB host RAM a slot (196608 ctx), VRAM ring 4096 rows + 12288 cached blocks a layer (0.05 s)
+g9: tune /home/user/helios900/helios-g9/run/wt/recover-p2p/build/bin/../../tune/Qwen4-35B-A3B-UD-Q4_K_XL.tune: 2 entries
+weights: 555 matrices + 325 arrays, 12.31 GB on the device, 7.8 s
+qwen4: n-gram table /home/user/models/qwen4-udq4/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf, 11.52 GB (host mmap)
+weights: 19 matrices + 11 arrays, 0.47 GB on the device, 0.5 s
+qwen35: MTP head: /home/user/ruby red/assets/mtp-Qwen4-35B-A3B-1207-Q8_0.gguf (a separate file; the built-in head is not loaded)
+qwen4: host KV: 2.8 GB host RAM a slot (196608 ctx), VRAM ring 4096 rows + 12288 cached blocks a layer (0.05 s)
+g9-server: warm-up prefill 2.50 s (G9_WARMUP=0 skips)
+g9-server: VRAM 15.0 of 17.2 GB in use
+g9-server: qwen4-35b-a3b-ud-q4_k_xl on http://127.0.0.1:8080 (ctx 196608 a slot, 1 slots, mtp 6)

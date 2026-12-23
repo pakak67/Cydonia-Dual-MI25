@@ -1,0 +1,24 @@
+#!/usr/bin/env python3
+import sys, json, hashlib, os
+from pathlib import Path
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from simlib import load, jitter
+s = load(); a = sys.argv
+gs = {}
+for p in Path(os.environ["HG9_SIMROOT"]).joinpath("bench/gsm8k-200.jsonl").read_text().splitlines():
+    q = json.loads(p); gs[q["question"][:80]] = q["answer"]
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *x): pass
+    def out(self, d):
+        b = json.dumps(d).encode(); self.send_response(200); self.send_header("content-length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    def do_GET(self): self.out({"status": "ok"})
+    def do_POST(self):
+        r = json.loads(self.rfile.read(int(self.headers["content-length"]))); q = r["messages"][-1]["content"]; n = r["max_tokens"]
+        g = gs.get(q[:80]); h = int(hashlib.md5(q[:200].encode()).hexdigest(), 16)
+        if g is not None: t = f"Steps.\nAnswer: {g if h % 100 < 84 - s['acc'] - 400 * s['kld'] else 1}"
+        elif "north gate" in q: t = "7421"
+        else: t = f"reply {h % 10**6} {s['text']} " + "word " * 30
+        k = max(24, min(n, 400)); pn = max(8, len(q) // 4)
+        kind = 310 if "Python file" in q else 178 if "Output only the code" in q else 150
+        self.out({"choices": [{"message": {"content": t}, "finish_reason": "stop"}], "timings": {"prompt_n": pn, "prompt_ms": 1000 * pn / (1500 * s["prefill"] * jitter()), "predicted_n": k, "predicted_ms": 1000 * k / (kind * s["decode"] * jitter())}})
+ThreadingHTTPServer((a[a.index("--host") + 1], int(a[a.index("--port") + 1])), H).serve_forever()

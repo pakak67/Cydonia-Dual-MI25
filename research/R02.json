@@ -1,0 +1,361 @@
+{
+ "scout": "R02",
+ "summary": "Prefill map for Qwen4-35B-A3B UD-Q4_K_XL under G9_RSPLIT, 1024-token chunk (one of two chunks of a 2048 prompt; G9_PCHUNK=1024 default). Local row-split config: E=2048, hc=4 streams (HW=8192), rank=256; 30 GDN layers (H=16, Hk=8, state128, inner2048, key_dim1024, conv_dim4096, qkv_gate N=6144) and 10 attention layers (8 q /1 kv heads x256; attn_output and ssm_out column-cut K=2048); 256 experts top-8, F=512 -> gate/up N=256 rows/card, down K=256 columns/card; PLE at blk1; shared expert/router/hc mixers/indexer/PLE mirrored. Paths on gfx900: int8 GEMM is off, dense Q8_0/BF16 use dequant-to-fp16 + rocBLAS fp16 (K<=4096) or k_gemm_hk 8x1024 for hc down K=8192; trunk experts use mmqk_pk packed 16-bit 16-column items; Q8_0 MTP-head experts use emulated int8 k_mmq. Dense attention path holds for both chunks because lim=idx_topk+idx_pool-1=2051 >= pbase+nt. FLOPs per card per 1024 chunk (GFLOP; chunk1 pbase0 / chunk2 pbase1024): GDN 30x34.36=1030.8; attention projections+out+idx 284.5 plus dense core 85.9/171.8; routed experts 1030.8 unpadded (1143.5 with 8-row padding, 40 layers); shared expert 128.8; hc mixers 350.6 (81 mixers on 512 tokens each); router 43.0 mirrored; PLE 43.0 mirrored; total 2997.4/3083.3 GFLOP/card = 183/188 ms at 16.41 TFLOP/s, or 5.995/6.167 TFLOP on both cards (~5.85-6.02 GFLOP/token). Exchange per card per chunk: 4 per trunk layer x2 MiB fp16 each way (161 calls, 322 MiB) + PLE whole R 16 MiB fp32; with MTP on +16 MiB final whole +32 MiB ts_h +8 MiB MTP sums =394 MiB each way (338 without MTP). All use k_ts_xch/k_ts_suml with spin flags, default grid only 16 blocks, G9_RS_DMA not used; x8 floor 59.9 ms/chunk at 6.9 GB/s, up to ~180 ms if the kernel's 1/3-link-rate comment holds. HBM: 3.57 GB dense dequant traffic + 9.73 GB experts (read once) or 23.89 GB (2.45x item reread) =13.3-27.5 GB/card/chunk, 33-69 ms at 398 GB/s. Limiters ranked: dense fp16 GEMM rate (unmeasured here), mmqk_pk instruction efficiency (~42% pk_mad -> ~6.7 TFLOP/s equivalent, ~171 ms/chunk), x8 exchange kernels (51-60 ms ideal, up to ~180 ms), HBM/causal-waste. MTP prefill (default server score path) adds a full blk40 pass over all 1024 pairs/chunk (~160 GFLOP/card + 56 MiB each way).",
+ "findings": [
+  {
+   "claim": "Model geometry from GGUF metadata: E=2048; 40 trunk layers = 30 GDN + 10 attention (blocks 3..39 step4); hc=4, hc_rank=256 (mixer down N=260); PLE at blk1 (ngram_size=3, heads_per_ngram=8 ->16 heads x128=2048, conv_kernel=4); indexer 4 heads x128, idx_topk=2048, idx_pool=4 -> dense-exact limit 2051; 256 experts top-8, expert_ff=512, shexp_ff=512. Under G9_RSPLIT rs_config halves n_head 16->8, n_head_kv 2->1, ssm_k_heads 16->8, ssm_v_heads 32->16, ssm_inner 4096->2048; per card key_dim=1024, conv_dim=4096, attn_qkv_gate N=6144, attn_q/k/v N=4096+256+256, attn_output/ssm_out K=2048 (column cut by rs_ko), expert gate/up N=256 and down K=256 (rs_fcol). PLE, router, hc mixer, shared-expert and indexer weights are not cut (mirrored); shared expert and hc mixers are token-parallel under hcp.",
+   "evidence": [
+    "GGUF import: forge.gguf.read on Qwen4-...-00001-of-00002.gguf: qwen4exp.{embedding_length=2048, block_count=41, nextn_predict_layers=1, expert_count=256, expert_used_count=8, expert_feed_forward_length=512, hyper_connection.count=4, low_rank=256, attention.head_count=16, head_count_kv=2, key_length=256, indexer.top_k=2048, compress_ratios 0/4, ple.layers=[1], ple.ngram_size=3, ple.heads_per_ngram=8, ssm.inner_size=4096, state_size=128, time_step_rank=32, group_count=16}",
+    "src/models/qwen3.8-27b/tsplit.inc:436-451 rs_slice and 463-470 rs_config; 495-518 ts_slice (head/column cuts)",
+    "src/models/qwen4-35b-a3b/qwen4_rsplit.inc:1166 fcol = Wd.L.K == F/2",
+    "src/models/qwen3.8-27b/qwen35.hip:2487-2494 merged GDN row views; 2409 c_=rs_config(c0)"
+   ],
+   "kind": "read in source",
+   "confidence": 0.95,
+   "applies_to_gfx900": true,
+   "effect": "These are the local shapes used for every FLOP and byte count below; any change to rs_slice/rs_config changes the map."
+  },
+  {
+   "claim": "On gfx900 Gemm::int8_path is false by default (gemm_i8_default returns false for gcnArchName gfx900, G9_GEMM_I8 unset), so dense Q8_0/BF16 prefill is dequant-to-fp16 + rocBLAS fp16: single rocBLAS fp16 GEMM for K<=4096, and K>4096 (only hc mixer down K=8192) split into nc=8 kc=1024 pieces through k_gemm_hk (N=260 <=1024) then k_h2h_sum. G9_MMQK_PK is on for Q4_K/Q5_K/Q6_K expert items (mmqk_pk_cols=16, k_mmqk_lp<...,16,4>); Q8_0 expert matrices (the external Q8_0 MTP head) are not accepted by mmqk_pk_cols and use mv_mmq_items/k_mmq emulated int8 instead.",
+   "evidence": [
+    "src/kernels/gemm.hip:1418-1431 gemm_i8_default/gemm_i8on; 1434-1452 GEMM_F16=4096, GEMM_KC=1024, gemm_hk",
+    "src/kernels/gemm.hip:1453 int8_path; 1455-1550 run_multi fp16 path; 1503-1515 k_gemm_hk branch; 1553-1575 run_h",
+    "src/kernels/mmqk_pk.inc:108-169 k_mmqk_lp; 226-235 mmqk_pk_cols returns 16 only for Q4_K/Q5_K/Q6_K",
+    "src/kernels/mv.hip:829-846 mv_mmq_cols accepts Q8_0 and returns 16; src/models/qwen3.8-27b/qwen35.hip:3445-3463 selects mmq vs pk"
+   ],
+   "kind": "read in source",
+   "confidence": 0.95,
+   "applies_to_gfx900": true,
+   "effect": "Defines the matmul path for every dense and expert matrix; Q8_0 MTP experts use the int8 emulation path, not mmqk_pk."
+  },
+  {
+   "claim": "Prefill routing: G9_PCHUNK default 1024 makes a 2048-token prompt two chunks (pbase=0 and 1024). Since lim=idx_topk+idx_pool-1=2048+4-1=2051 and both chunks satisfy pbase+nt<=2051 (1024 and 2048), q4_attn returns false and layer_attn uses the dense prefill path gemm_->attn, not QSA selection. In q4_body mode 2, hcp_on(1024) is true (nt/2=512>mv_cols_=24, gemm_ exists, hc down/up dq_supported and not int8), so q4_body_pf runs: hc mixers and shared expert on half the tokens/card, trunk block-output sums exchange only own tokens (TsComm spt). pp8192 crosses lim from chunk 3 on and uses q4_attn/QSA, not mapped here.",
+   "evidence": [
+    "src/models/qwen4-35b-a3b/qwen4_host.inc:545 q4_body_pf; 702-737 q4_prefill chunk loop; 679-684 pairs()",
+    "src/models/qwen4-35b-a3b/qwen4_hcpf.inc:61-67 hcp_on; 69-119 q4_body_pf",
+    "src/models/qwen3.8-27b/qwen35.hip:2558-2573 pm_/mv_cols_=NMAX; 3265-3270 dense prefill attention branch",
+    "src/models/qwen4-35b-a3b/qwen4_qsa.inc:827-830 q4_attn returns false when pbase+nt<=lim",
+    "GGUF metadata: idx_topk=2048, compress_ratios=4 -> lim=2051"
+   ],
+   "kind": "read in source",
+   "confidence": 0.95,
+   "applies_to_gfx900": true,
+   "effect": "The 2048 prompt stays in the dense exact range; at pp8192 the later chunks take the QSA selection/qsread path."
+  },
+  {
+   "claim": "GDN layer (x30), per card: layer_gdn_pf calls mvm over the two local views attn_qkv (N=4096) + attn_gate (N=2048) of attn_qkv_gate [K=2048, N=6144, Q8_0] -> one rocBLAS fp16 GEMM of 2*1024*6144*2048=25.77 GFLOP (dequant k_dq_q8v4 for both matrices on sdq, k_f2h4 input, k_h2f_split output); then k_gdn_pf_pre3 (conv + Q8_0 alpha/beta raw), k_gdn_pf_scan_c (16 heads x128x128 fp32 state), k_gdn_pf_post (norm+q8); ssm_out [K=2048, N=2048, Q8_0] -> rocBLAS fp16 =2*1024*2048*2048=8.59 GFLOP, then rs_h16 comm_->sum (xch fp16, own halves). Total per layer/card 34.36 GFLOP; 30 layers =1030.8 GFLOP/card/chunk. Dense weight bytes: qkv_gate 12.58M weights Q8_0 =13.37 MB read +25.17 MB fp16 write per layer; ssm_out 4.46 MB read +8.39 MB write; x30 =401 MB read +755 MB write +134 MB read +252 MB write =1.54 GB read+write/chunk/card.",
+   "evidence": [
+    "src/models/qwen3.8-27b/qwen35.hip:3660-3716 layer_gdn_pf; 3098-3133 out_gdn_f/rs_kcut; 3086-3096 rs_h16/rs_ksum",
+    "src/models/qwen3.8-27b/tsplit.inc:314-322 TsComm::sum spt path -> xch",
+    "GGUF tensors: blk.N.attn_qkv_gate [2048,12288] Q8_0; ssm_out [4096,2048] Q8_0; ssm_beta_alpha [2048,64] Q8_0",
+    "Derived: 2*1024*6144*2048=25.77 GFLOP; 2*1024*2048*2048=8.59 GFLOP; Q8_0=34/32 B/weight"
+   ],
+   "kind": "derived",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "GDN projections are 34% of per-card chunk FLOPs; each GDN layer also performs one 2 MiB each-way fp16 sum exchange."
+  },
+  {
+   "claim": "Attention layer (x10), per card: q/k/v grouped mvm over local N=4096+256+256=4608, K=2048, Q8_0 -> one rocBLAS fp16 GEMM =19.33 GFLOP; indexer.k_proj BF16 [K=2048,N=128] is mirrored full and runs as fp16 dequant+rocBLAS =0.537 GFLOP (q_proj is not run in the dense path because q4_attn returns false); k_attn_prep writes local KV (1 kv head x256 f16); gemm_->attn with local G=8, rows=G*nt=8192, hd=256 runs QK S=K^TQ fp32 with nk=1024/2048 -> 4.295/8.590 GFLOP, k_attn_softmax, PV O=VP fp32 -> 4.295/8.590 GFLOP, k_attn_gate; out_attn [K=2048,N=2048,Q8_0] rocBLAS fp16=8.59 GFLOP then rs_h16 sum fp16. Per layer/card: projections+idx+out=28.46 GFLOP, dense core 8.59 (chunk1) or 17.18 (chunk2); 10 layers=284.5 +85.9/171.8 GFLOP. S/P buffers per layer/card: S 33.6/67.1 MB f32, P 16.8/33.6 MB f16; masked future keys waste 50% (chunk1, nk=1024) and 25% (chunk2, nk=2048) of QK/PV work.",
+   "evidence": [
+    "src/models/qwen3.8-27b/qwen35.hip:3224-3318 layer_attn; 3147-3165 out_attn",
+    "src/kernels/gemm.hip:1686-1757 k_attn_q2h/k_attn_softmax/k_attn_gate/Gemm::attn (nk=pbase+t1, rows=G*tb, budget G9_ATTN_PF_MB)",
+    "src/models/qwen4-35b-a3b/qwen4_host.inc:519-533 qsa_index (k_proj only in dense path)",
+    "Derived: 2*1024*4608*2048=19.33; 2*1024*128*2048=0.537; 2*8192*256*nk per GEMM"
+   ],
+   "kind": "derived",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "Attention projections+out are 9.5% of per-card chunk FLOPs; dense core adds 2.9-6.2% depending chunk and is computed rectangularly unless tiled."
+  },
+  {
+   "claim": "MoE layer (x40), per card: router k_router_gemm<32,32,true> reads F32 ffn_gate_inp [N=256,K=2048] mirrored and computes 2*1024*256*2048=1.074 GFLOP/card/layer (42.95 GFLOP/chunk, 2.1 MB F32 read/layer/card) then k_moe_route2. Device MoE grouping (k_moe_group+k_moe_rows) is active because fcol=true makes mdev true; routed gate/up Q4_K local [K=2048,N=256/exp] and down Q5_K local [K=256,N=2048] run through mmqk_pk_items<16,...> with 8-row expert padding and 16-row items. Unpadded FLOPs=2*1024*8*(2*2048*256+256*2048)=25.77 GFLOP/card/layer; expected padding 3.5 rows/expert (896 rows=+10.9%) ->28.59 GFLOP/card/layer (40 layers: 1030.8 unpadded /1143.5 padded). E[items/expert]=2.455, 628 items/layer, mean nr=14.46; expert weight bytes 243.3 MB/layer/card read once or 597 MB with 2.455 item rereads (9.73 vs 23.89 GB/chunk/card). Shared expert on half tokens/card (512) with full mirrored Q8_0 Sg/Su [K2048,N512] and Sd [K512,N2048] via fp16 rocBLAS + k_silu_mul + k_moe_out x2 =3.22 GFLOP/card/layer; 40 layers=128.8 GFLOP/card.",
+   "evidence": [
+    "src/models/qwen3.8-27b/qwen35.hip:3349-3583 layer_moe; 3380-3396 k_router_gemm; 3445-3485 device items/mdev; 3558-3575 shared-expert token split and comm sum",
+    "src/models/qwen4-35b-a3b/qwen4.inc:273-335 k_router_gemm",
+    "src/kernels/mmqk_pk.inc:108-169,226-249; src/kernels/mv.hip:829-846",
+    "src/models/qwen3.8-27b/tsplit.inc:422-428 rs_fcol default for Qwen4",
+    "Derived multinomial over 1024 tokens top8/256 experts: Epad=3.50/pro expert, Eitems=2.455, avg nr=14.46; 2*8192*(2*2048*256+256*2048)=25.77 GFLOP"
+   ],
+   "kind": "derived",
+   "confidence": 0.88,
+   "applies_to_gfx900": true,
+   "effect": "Routed experts are 34% of chunk FLOPs (38% with padding) and 73-90% of HBM reads; item kernel instruction efficiency and weight reread are first-order."
+  },
+  {
+   "claim": "Mixers/PLE/total per card per 1024 chunk: 81 hc mixers (2/layer + output_hc), each on 512 tokens with mirrored full Q8_0 weights; down [K=8192,N=260] via run_h -> k_dq_q8v4 + k_gemm_hk (nc=8, kc=1024, grid 3x8x8=192 blocks) + k_h2h_sum, up [K=256,N=8192] via run_h -> rocBLAS fp16. Each mixer 2*512*260*8192 + 2*512*8192*256 =2.181+2.147=4.328 GFLOP/card -> 350.6 GFLOP/card/chunk; weight dequant 4.49 MB read +8.45 MB fp16 write per mixer. PLE once per chunk at blk1: both cards run full nt=1024 key BF16 [K2048,N8192] + value BF16 [K2048,N2048] as separate fp16-dequant rocBLAS GEMMs =42.95 GFLOP/card (duplicated on both cards), 41.94 MB read +41.94 MB write; host gather 16*1024 IQ4_NL rows (72 B each=1.18 MB) into 8 MiB fp32 then H2D 8 MiB/card (q4_stage); k_ple_gate/k_ple_conv; PLE whole R exchange 16 MiB fp32 each way. Per-card totals/chunk: 2997.4 GFLOP (chunk1 pbase0) /3083.3 GFLOP (chunk2 pbase1024), compute floor 182.7/187.9 ms at 16.41 TFLOP/s; both cards 5.995/6.167 TFLOP (5.85/6.02 GFLOP/token).",
+   "evidence": [
+    "src/models/qwen4-35b-a3b/qwen4_hcpf.inc:80-99 mix() geometry, xch, PLE whole; 61-67 hcp_on",
+    "src/kernels/gemm.hip:1553-1575 run_h; 468-522 k_gemm_hk; 1434-1452 GEMM_F16/GEMM_KC",
+    "src/models/qwen4-35b-a3b/qwen4_host.inc:434-498 ple_gather/ple_in/ple_apply; 311-338 q4_stage/q4_embed",
+    "src/models/qwen4-35b-a3b/qwen4.inc:98-143 k_ple_gate/k_ple_conv",
+    "GGUF: hc down [8192,260] Q8_0, hc up [256,8192] Q8_0, ple_key [2048,8192] BF16, ple_value [2048,2048] BF16; per_layer_token_embd file2 [128,160003584] IQ4_NL (72 B/row)"
+   ],
+   "kind": "derived",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "Totals and compute floor; PLE is 1.4% of FLOPs but its 16 MiB whole-R exchange and duplicate H2D sit on the x8 path."
+  },
+  {
+   "claim": "Exchange map per trunk layer: 2 mixer xch (after hc_attn and hc_ffn) + 1 attn/GDN output sum + 1 FFN output sum = 4 exchanges of 512*2048 fp16 =2 MiB each way per card (8.39 MB/layer), plus output_hc xch =161 calls/chunk and 322 MiB each way. With G9_HC_PF on, all sums use TsComm spt/spo (own half only); with MTP on there is also a final whole-R 16 MiB fp32 each way, q4_mtp ts_h all-reduce 32 MiB fp32 each way (rank1 sends zeros), and MTP block out/MoE sums 8 MiB each way: 394 MiB each way/chunk, 338 MiB without MTP. All go through k_ts_xch/k_ts_suml (TsComm::xch / sum spt or long path), which spin on per-piece host flags. Grid is lblk()=G9_TS_LONG=16 blocks of 256 threads, TSL_PC=1024 floats (4 KiB) per piece, TSL_FLOATS=2^21 floats per launch. G9_RS_DMA (default 128 KiB) is checked only in TsComm::join, not in xch/sum, so CFG-02/03 do not affect default prefill.",
+   "evidence": [
+    "src/models/qwen4-35b-a3b/qwen4_hcpf.inc:89 xch per mixer; 94 whole R; 99 post/whole at PLE; 118 final whole when mtp_on_",
+    "src/models/qwen3.8-27b/tsplit.inc:83-85 TSL constants; 88-150 k_ts_suml; 153-215 k_ts_xch; 256 lblk=G9_TS_LONG default16; 306-322 xch/sum spt path",
+    "src/models/qwen3.8-27b/qwen35.hip:3086-3096 rs_h16/rs_ksum; 3160-3164 out_attn sum; 3572 layer_moe sum; 2359-2366 ts_h",
+    "src/models/qwen4-35b-a3b/qwen4_rsplit.inc:1125-1150 join DMA threshold only"
+   ],
+   "kind": "derived",
+   "confidence": 0.92,
+   "applies_to_gfx900": true,
+   "effect": "The default prefill exchange path is the long-sum kernel with only 16 blocks; DMA switches and PF-03's join patch do not touch it."
+  },
+  {
+   "claim": "x8 link is a co-limiter: 394 MiB each way/chunk =413 MB; at GPU0 measured 6.90 GB/s H2D /7.08 GB/s D2H the floor is 59.9 ms/chunk (338 MiB without MTP ->51.4 ms). The copy-engine-off rates are 5.70/6.48 GB/s and the source comment qwen4_rsplit.inc:1124 states a kernel writes host memory at a third of the link's rate; at ~1/3 (2.3 GB/s) the same 413 MB costs ~180 ms/chunk, equal to the 188 ms FP16 compute floor. Exchanges are on the main stream and followed by spin barriers, so they are serialized with compute, not hidden; GPU1 (x16, 13.51/14.13 GB/s) finishes its side early and spins at each flag, so GPU0's x8 rate sets the pace. Swapping rank0/home to GPU1 (CFG-01) does not fix prefill because both ranks exchange symmetrically.",
+   "evidence": [
+    "sources/digests/rig-facts.md:10-12 (GPU0 root port x8, host/device 6.90/7.08 GB/s, GPU1 x16 13.51/14.13, copy-engine-off 5.70/6.48)",
+    "src/models/qwen4-35b-a3b/qwen4_rsplit.inc:1123-1124 'a kernel writes host memory at a third of the link's rate'",
+    "src/models/qwen3.8-27b/tsplit.inc:116-128,185-194 per-piece flag spin in k_ts_suml/k_ts_xch",
+    "Derived: 394 MiB*2/1e6=413 MB; 413/6.9=59.9 ms; /2.3=179.6 ms; compare 2997.4 GFLOP/16.41=182.7 ms"
+   ],
+   "kind": "derived",
+   "confidence": 0.7,
+   "applies_to_gfx900": true,
+   "effect": "On this rig the x8 exchange kernel is the first thing to fix before the 16.4 TFLOP/s math ceiling can be approached."
+  },
+  {
+   "claim": "HBM traffic per card per 1024 chunk (trunk): dense weight dequant reads 1.31 GB + writes 2.26 GB fp16 =3.57 GB (GDN qkv 1.16 GB, mixers 1.05 GB, ssm_out 0.39 GB, shared expert 0.39 GB, attention proj/out 0.43 GB, router F32 0.084 GB, PLE 0.084 GB); routed expert weights 9.73 GB if each expert matrix is read once per chunk or 23.89 GB if each item rereads its expert (E[items/expert]=2.455; L2 4 MB may capture some consecutive items). Total 13.3-27.5 GB =>33.4-69.0 ms at 398.15 GB/s pure read. Expert arithmetic intensity per item is low: 16 tokens x 64-weight chunk, and the same expert weight rows are loaded by 2-3 item blocks per layer.",
+   "evidence": [
+    "GGUF tensor shapes/types from forge.gguf.read: Q4_K 144 B/256 weights, Q5_K 176 B/256, Q8_0 34 B/32, BF16 2 B",
+    "src/kernels/mmqk_pk.inc:109-169 grid (n_rg, n_items) and weight pointer W0 + e*mat_bytes + blockIdx.x*rg_bytes",
+    "src/models/qwen3.8-27b/qwen35.hip:3445-3485 items/PAD 8, mdev path; 3558-3575 shared expert",
+    "sources/digests/rig-facts.md:16 HBM pure read 379.6-413.3, mean 398.15 GB/s",
+    "Derived by script: per-card expert bytes/layer=256*(2*256*2048*0.5625+2048*256*0.6875)=243.27 MB; x40x2.4546=23.89 GB"
+   ],
+   "kind": "derived",
+   "confidence": 0.85,
+   "applies_to_gfx900": true,
+   "effect": "HBM is not the sole limit but the 2.45x expert reread adds ~26 GB/chunk of avoidable traffic and latency."
+  },
+  {
+   "claim": "Limiter ranking on one 16.41 TFLOP/s card: (1) dense fp16 GEMM rate: dense-like work is ~1960-2000 GFLOP/card/chunk (GDN 1030.8 + attn proj/out 284.5 + mixers 350.6 + shared 128.8 + PLE43 + core 86/172, router separate), i.e. 119-122 ms at 16.41 TFLOP/s; its actual rocBLAS/k_gemm_hk rate is unmeasured on this rig (PF-02). (2) mmqk_pk expert inner loop: per token per 64-weight chunk about 32 pk_mad instructions against ~40 XOR/mask/shift y-unpack/load/scale instructions (~42% math), so effective rate ~6.7 TFLOP/s equivalent at peak; padded 1143.5 GFLOP/card then costs ~171 ms alone, close to the entire 188 ms compute floor. (3) x8 exchanges: 51-60 ms at link rate, up to ~180 ms at 1/3 rate, serialized. (4) HBM 33-69 ms and attention core masked-key waste/softmax. Published fork speed (MI25 250 W, both x16) pp4096 1807 tok/s =2.27 s=566 ms/chunk =33% of the 188 ms compute floor; nothing has been measured on this 150 W/x8 rig yet.",
+   "evidence": [
+    "Derived totals from findings above (2997.4/3083.3 GFLOP/card/chunk; 182.7/187.9 ms at 16.41)",
+    "src/kernels/mmqk_pk.inc:45-67 pk_dot, 70-94 pk_chunk, 128-168 k_mmqk_lp loop (instruction count estimated from source)",
+    "sources/digests/ruby-gfx900.md:15 published pp4096 1807 tok/s, 19 says not run on this rig, 71-75 prefill notes",
+    "src/kernels/gemm.hip:1432-1452 fp16 GEMM defaults; src/models/qwen4-35b-a3b/qwen4_rsplit.inc:1124 kernel exchange rate",
+    "src/models/qwen3.8-27b/qwen35.hip:3812-3816 G9_GEMM_PROF dequant/GEMM split; forge/profiler.py PF-02 packet"
+   ],
+   "kind": "derived",
+   "confidence": 0.65,
+   "applies_to_gfx900": true,
+   "effect": "Points the first measurements at rocBLAS TFLOP/s, expert pk instruction time, and k_ts_xch GB/s."
+  },
+  {
+   "claim": "MTP prefill overhead when MTP is loaded: the scored server path passes --mtp-file mtp-Qwen4-35B-A3B-1207-Q8_0.gguf + --mtp auto (bench.py server_cmd, hg9/config.json args), so g9-server:766 calls prefill(toks, n, mtp_d_>0=true); q4_prefill:730 then runs pairs() over P=1024 pairs each chunk. q4_mtp runs full blk.40 for all 1024 pairs on both cards: eh_proj 4 calls of [K4096,N2048] Q8_0 fp16 GEMM =68.7 GFLOP/card mirrored (weight dequant repeated 4x: 35.7 MB read +67.1 MB write), hc_attn+hc_ffn mixers 17.3, qkv/attn ~19.3+idx0.54+core8.59/17.18+out8.59, router1.07, routed Q8_0 experts ~25.8 (padded maybe28.6) through emulated int8 k_mmq items (rs_mtp cuts rows/cols but mmqk_pk_cols rejects Q8_0), shared3.22. Only the last pair's residual row is copied to mtph_; want_logits=false returns before hc_head/lm_head, so earlier rows' block outputs are discarded except their KV and indexer cache writes. Extra exchanges: ts_h 32 MiB fp32 all-reduce each way, final whole R 16 MiB each way, MTP block sums 8 MiB each way =56 MiB each way/chunk. Estimate ~160 GFLOP/card/chunk (160/3083=5.2% of the 1024-token chunk) plus 56 MiB each way.",
+   "evidence": [
+    "src/models/qwen4-35b-a3b/qwen4_host.inc:679-684 pairs(); 702-737 q4_prefill; 742-793 q4_mtp",
+    "tools/g9-server.cpp:766 m.prefill(w.data(), e-a, mtp_d_>0); forge/bench.py:60-68 server_cmd --mtp-file; bench.py: measure pp512/pp2048/pp8192 via Server",
+    "forge/gguf.read on mtp-Qwen4-35B-A3B-1207-Q8_0.gguf: blk.40 all matrices Q8_0, expert dims [2048,512,256] etc",
+    "src/models/qwen3.8-27b/qwen35.hip:2359-2366 ts_h all-reduce; tsplit.inc:432-451 rs_mtp (Q8_0 cut), 495-518; src/models/qwen4-35b-a3b/qwen4_rsplit.inc:1176 k_ffn<Q8_0,Q8_0>",
+    "Derived: 4*2*1024*2048*4096=68.72 GFLOP eh_proj; 56 MiB each way =117 MB each way"
+   ],
+   "kind": "derived",
+   "confidence": 0.8,
+   "applies_to_gfx900": true,
+   "effect": "MTP prefill is paid on every scored pp prompt; most of it computes hidden rows that are thrown away."
+  },
+  {
+   "claim": "CFG-06 (G9_PCHUNK=2048, expected +4%) is not supported by the map: per-layer exchange bytes scale with nt (mixer xch and sum carry 0.5*nt*E fp16 each way) and PLE/MTP whole R scale with nt, so exchange bytes/token are unchanged; only ~161 launches and flag round trips per chunk are halved (order 0.5-2 ms). But gemm_->attn computes rectangular nk=pbase+nt per query tile: one 2048 chunk computes 2*(2*16384*256*2048)=34.36 GFLOP/layer/card vs 8.59+17.18=25.77 for two 1024 chunks (+33%, +85.9 GFLOP/card over 10 layers =+1.4% of the 6080 GFLOP/card 2048-prompt total), plus 33% more S/P HBM and softmax exp; with G9_ATTN_PF_MB=512MiB tb>nt so no causal tiling. Net is likely small or negative; prefer A/B 512/1024/2048 rather than assuming +4%.",
+   "evidence": [
+    "src/models/qwen4-35b-a3b/qwen4_host.inc:702-712 chunk loop; qwen4_hcpf.inc:89,94 xch/whole sizes",
+    "src/kernels/gemm.hip:1729-1756 tb/nk=pbase+t1 and one loop per t0",
+    "src/kernels/tsplit.inc:306-322 long sums; env.md:92 G9_PCHUNK default 1024 and 60 G9_ATTN_PF_MB 512",
+    "Derived: single 2048 chunk core=34.36 GFLOP/layer/card; two 1024 chunks=25.77; diff 8.59*10=85.9 GFLOP/card =1.41% of 6080"
+   ],
+   "kind": "derived",
+   "confidence": 0.75,
+   "applies_to_gfx900": true,
+   "effect": "Rules down an expected +4% from larger chunks; fixed launch savings are small vs added masked attention work."
+  },
+  {
+   "claim": "Gemm::attn already limits keys per query tile to nk=pbase+t1, so lowering G9_ATTN_PF_MB forces causal tiling without code: tb=min(nt, budget/(G*nkmax*6)), G=8, nt=1024. Default 512 MiB gives tb>nt for every chunk (one rectangular tile, 0% saving). At 64 MiB: pp2048 chunk1 (nkmax1024) tb=1024 still 0% saving, chunk2 (nkmax2048) tb=682 saves 11.1% of QK/PV work (7.4% average over the two chunks); pp8192 chunks save 6.8% total. At 32 MiB: pp2048 chunks get tb=682/341 saving 22.2%/16.7% (18.5% average), pp8192 saves 8.8% total. At 16 MiB: pp2048 saves 25.0% average, pp8192 9.9%, but pp8192 tb drops to 42-341, risking rocBLAS efficiency. Cost: more launches and changed reduction grouping (KLD gate). pp512 nkmax=512 stays one tile even at 64 MiB.",
+   "evidence": [
+    "src/kernels/gemm.hip:1729-1756 budget/tb and nk=pbase+t1",
+    "docs/env.md:60 G9_ATTN_PF_MB default 512 MiB, sets query tiles a pass",
+    "Derived script: tb and sum(rows*nk) vs rectangular for budgets 512/128/64/32/16 MiB; pp2048 32MiB tb 682/341 saves 18.5%, pp8192 saves 8.8%"
+   ],
+   "kind": "derived",
+   "confidence": 0.6,
+   "applies_to_gfx900": true,
+   "effect": "Cheap config experiment to cut masked-key QK/PV/HBM work on pp2048/pp8192; no effect on pp512 or short chunks."
+  },
+  {
+   "claim": "Other waits and host paths in a chunk: gemm_->take waits hipStreamWaitEvent(st_,ev_dq_[slot]) for prefetched dequantized weights; prefetch waits ev_mm_ before slot reuse; any schedule mismatch synchronizes sdq and dequantizes inline. q4_embed uploads 8 MiB fp32/card via pinned staging and records pin_ev_; ple_gather waits on the madvise thread (while pla_->at<pla_need_ sleep 50us), runs host IQ4_NL row conversion, then q4_stage waits pin_ev_ before reusing the pinned buffer and uploads 8 MiB pemb_; k_moe_group/mdev path avoids per-layer ids host readback/sync. With G9_KV_HOST=1 the 2048 prompt stays in the VRAM ring: kvh_flush is only called when n_past_-hc_ >= qsa_H_+QSA_LAG and H=max(2048,(1024+NMAX+lag)/4*4), so no D2H KV flush happens by token 2048.",
+   "evidence": [
+    "src/kernels/gemm.hip:1368-1407 prefetch/take/begin; 1542-1543 ev_mm record",
+    "src/models/qwen4-35b-a3b/qwen4_host.inc:311-338 q4_stage/q4_embed; 434-466 ple_gather; 519 qsa_index",
+    "src/models/qwen4-35b-a3b/qwen4_qsa.inc:541-546 qsa_half; 704-727 kvh_flush",
+    "src/models/qwen3.8-27b/qwen35.hip:3453-3459 mdev selection; 2592-2598 myq/mrows buffers"
+   ],
+   "kind": "read in source",
+   "confidence": 0.88,
+   "applies_to_gfx900": true,
+   "effect": "Explains exposed non-exchange waits (dequant events, ple_gather pin wait) and confirms host-KV flush is not a per-chunk prefill cost at 2K."
+  },
+  {
+   "claim": "q4_mtp repeats eh_proj dequantization 4 times per chunk: qwen4_host.inc:758-760 loops r=0..NC=4096 step ehc=mnb_=1024 calling mv(nx+'eh_proj.weight', cat_+r*2E, 2E, hres_+r*E, 1024). The matrix is Q8_0 [K=4096,N=2048] (8.92 MB quantized, 16.78 MB fp16) and because gemm schedule/group matches the same W each call, each call re-dequantizes 8.92 MB read+16.78 MB write (x4=35.7 MB read+67.1 MB write) and converts 1024x4096 fp32 input each time. hres_ is allocated NB*HW=4096*E floats exactly, so one call with nt=NC=4096 (same W, same K) fits and produces the same 68.72 GFLOP in one rocBLAS GEMM with one dequant.",
+   "evidence": [
+    "src/models/qwen4-35b-a3b/qwen4_host.inc:744, 750-760 eh_proj loop",
+    "src/models/qwen3.8-27b/qwen35.hip:2573 NB=pm_=1024; 2603 hbuf_ NB*HW; 2623-2626 hres_ NB*HW*4",
+    "forge/gguf.read MTP head: blk.40.nextn.eh_proj.weight [4096,2048] Q8_0",
+    "Derived: 4 calls x (2*1024*2048*4096)=68.72 GFLOP total; 4096 rows*2048 E floats = hres_ size"
+   ],
+   "kind": "read in source",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "Can be folded into the MTP ticket; saves 3/4 of eh_proj dequant traffic and GEMM launches without changing FLOPs."
+  },
+  {
+   "claim": "Seed PF-03's upstream reference (upstream-pin:src/models/qwen4-35b-a3b/rs_pf.inc) only accelerates TsComm::join: its rs_pf_join is called for the join path (upstream v2 exchanges ~8.5 KB/token through join). In this fork's default Qwen4 row split G9_RS_KO=1 and G9_RS_FFN_COL=1 make out_attn/out_gdn_f/layer_moe use rs_h16 comm_->sum and q4_body_pf use xch/sum, so join is not called per layer and porting rs_pf.inc alone would not change default prefill exchanges. The exchange work must target TsComm::xch and the spt/long sum path (more blocks, larger pieces or a DMA/two-stream xch/sum).",
+   "evidence": [
+    "git show upstream-pin:src/models/qwen4-35b-a3b/rs_pf.inc: headers and rs_pf_join(C, r, src, ss, dst, ds, w, n, s) \u2014 join arguments only",
+    "src/models/qwen3.8-27b/tsplit.inc:418-428 rs_ko/rs_fcol defaults for Qwen4; qwen4_rsplit.inc:1125-1150 TsComm::join",
+    "src/models/qwen4-35b-a3b/qwen4_hcpf.inc:89,94,99,118 xch/sum; src/models/qwen3.8-27b/qwen35.hip:3120-3125,3160-3164,3572"
+   ],
+   "kind": "read in source",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "Corrects the scope of seed PF-03; a join-only port would show no gain on the current prefill path."
+  }
+ ],
+ "tickets": [
+  {
+   "id": "R02-PK-Y",
+   "title": "Pre-unpack MoE q8_1 activations into the mmqk_pk even/odd layout once a row",
+   "kind": "code",
+   "lane": "prefill",
+   "exact": true,
+   "expected_gain_pct": 3.5,
+   "confidence": 0.35,
+   "cost": "M",
+   "priority": 90,
+   "source": "R02",
+   "files": [
+    "src/kernels/mmqk_pk.inc",
+    "src/models/qwen3.8-27b/qwen35.hip"
+   ],
+   "why": "Routed experts are 1030.8 GFLOP/card/chunk unpadded (1143.5 with 8-row padding), 34-38% of the 2997/3083 GFLOP/card chunk, and take ~171 ms/chunk at the ~6.7 TFLOP/s equivalent of the current inner loop. In pkm::pk_chunk/pk_dot (mmqk_pk.inc:45-94) every token and every 64-weight chunk recomputes ye/yo with v=yv[i]^X, ye=v&M, yo=(v>>8)&M (~32 instructions) on top of 32 v_pk_mad_u16 and ~12 load/scale/fma instructions. Moving that byte+128/even-odd split once per row (into the MoE row buffer, width E=2048 for gate/up and F/2=256 for down) removes ~42% of the inner-loop instructions: ~76 -> ~48 instructions per token per chunk, ~1.58x faster expert kernel. If experts are 30% of chunk wall, prefill gains ~10-11%, score gain 0.4*10.5 ~4.2%; even if half is realized/overlapped, ~2.1%, so expected 3.5% of score. The extra activation traffic is tiny (60 MB vs 600 MB/layer/card weights).",
+   "how": "1) In src/kernels/mmqk_pk.inc define a packed activation row layout, e.g. per 64 weights: uint32 ds[2] (the two q8_1 block header words currently at p[0] and p[9]) + uint64 ye[8],yo[8] (16 u64 =128 B), row stride = (K/64)*136 B aligned; compute ye/yo with exactly the operations at mmqk_pk.inc:89-90 so values are bit-identical. 2) Change pk_chunk/pk_dot to read the packed row and skip the XOR/MASK/shift/load of yv (keep pk_bias, q unpack, pk_mad, pk_hadd, fmaf order unchanged). 3) In src/models/qwen3.8-27b/qwen35.hip add k_moe_rows_pk (same grid/rows as k_moe_rows:2155, reads q8_1 token rows and writes packed rows) and use it in layer_moe's device path (3467-3485) when pk[0..2] are true; for the down projection either have a variant of k_swiglu_q8:2166 write the packed hidden rows directly, or write q8_1 to mhq_ and launch a small conversion kernel mhq_ -> packed buffer (myq_ is free after gate/up; gate/up run before swiglu at 3479-3481). Keep the existing q8_1 path for non-pk matrices (Q8_0 MTP head uses k_mmq). 4) Grow myq_ at qwen35.hip:2592 to mrows_max_ * packed_row_bytes(E) + sizes for down (for pm_=1024 mrows_max_=9984 -> ~43 MB vs current ~23 MB). 5) Add a G9_MMQK_PK_Y=0 fallback switch; verify outputs bit-exact with hg9 exact and check hg9 kstats VGPR/spills and code size (<32 KB) for pkm::k_mmqk_lp<Q4_K/Q5_K/Q6_K,16,4>.",
+   "accept": "hg9 exact passes; hg9 kstats shows no new spills and code <=32 KB; hg9 ab/quick prefill shows >=1% on pp2048 or pp8192, with rocprof showing the expert kernel time reduced; G9_MMQK_PK_Y=0 restores trunk speed.",
+   "risks": "More VRAM ~20 MB/card; if pk_chunk is actually memory-latency bound the instruction saving is smaller than predicted; packed layout must map q8_1 block0 to ye/yo[0..3] and block1 to ye/yo[4..7] and ds[0]/ds[1] correctly for Q4_K/Q5_K/Q6_K; keep the Q8_0 MTP path on q8_1."
+  },
+  {
+   "id": "R02-XCH-BLKS",
+   "title": "A/B more blocks for prefill exchanges: G9_TS_LONG=64 (also 32/128)",
+   "kind": "config",
+   "lane": "prefill",
+   "exact": true,
+   "expected_gain_pct": 2.0,
+   "confidence": 0.35,
+   "cost": "S",
+   "priority": 88,
+   "source": "R02",
+   "files": [
+    "src/models/qwen3.8-27b/tsplit.inc",
+    "src/models/qwen4-35b-a3b/qwen4_hcpf.inc"
+   ],
+   "config_patch": {
+    "env": {
+     "G9_TS_LONG": "64"
+    }
+   },
+   "why": "Prefill does 161 k_ts_xch/k_ts_suml launches per 1024 chunk carrying 394 MiB each way with MTP (338 without). TsComm::xch/sum launch them with gridDim.x=lblk()=G9_TS_LONG (default 16) blocks of 256 threads; tsplit.inc:83-85 uses 4 KiB pieces (TSL_PC=1024 floats), so a 2 MiB exchange is 1024 pieces and each block pair processes ~32 sequentially, using at most 16 of 64 CUs. Ideal x8 time is 59.9 ms/chunk at 6.90 GB/s versus a 188 ms FP16 compute floor, but the source notes a kernel writes host memory at a third of the link rate (qwen4_rsplit.inc:1124), i.e. up to ~180 ms/chunk. Raising blocks to 64 gives 4 waves/CU and 4x fewer serial pieces per block with no arithmetic change. If it cuts 25-50 ms/chunk (~4-9% of a ~566 ms chunk) the score gains 0.4*4..9 =1.6-3.6%; expected 2.0%.",
+   "how": "Controller writes G9_TS_LONG=64 in the config env (it is already read by lblk() at tsplit.inc:256 and used at 311/327) and runs the gate; also test 32 and 128, and G9_TS_LONG=0 as a control (0 disables lbuf and uses the short k_ts_sum path). For diagnosis run rocprofv3 kernel trace on pp2048 and sum k_ts_xch/k_ts_suml ms and GB/s on each card (kernel names in profile output). No code change needed. The flag array is indexed per piece b (not per block), and for np>=1024 pieces grid 64 gives P=128 <= np so every block has work; empty blocks are harmless.",
+   "accept": "Gate A/B of the config candidate: >=+0.5% score, no metric down >1%, hg9 exact passes, no hangs; profile confirms exchange time/GB/s improvement.",
+   "risks": "More blocks can increase flag traffic/PCIe contention and may not help if the 16 blocks already saturate the x8 link; if no gain, proceed to R02-XCH-DMA. Values are bit-identical because each piece's bytes and arithmetic are unchanged."
+  },
+  {
+   "id": "R02-MTP-LAST",
+   "title": "MTP prefill: compute only the last pair's outputs, keep K/V and indexer rows",
+   "kind": "code",
+   "lane": "prefill",
+   "exact": false,
+   "expected_gain_pct": 2.0,
+   "confidence": 0.45,
+   "cost": "M",
+   "priority": 84,
+   "source": "R02",
+   "files": [
+    "src/models/qwen4-35b-a3b/qwen4_host.inc",
+    "src/models/qwen3.8-27b/qwen35.hip",
+    "src/models/qwen3.8-27b/tsplit.inc"
+   ],
+   "why": "The scored server runs --mtp-file mtp-Qwen4-35B-A3B-1207-Q8_0.gguf + --mtp auto (forge/bench.py:60-68, hg9/config.json), and g9-server:766 passes mtp_d_>0 to prefill, so every pp512/pp2048/pp8192 chunk calls q4_prefill pairs() over P=1024 pairs (qwen4_host.inc:679-684,730). q4_mtp:742-793 computes full blk40 (eh_proj 68.7 GFLOP/card mirrored, mixers 17.3, qkv 19.3, dense core 8.6/17.2, out 8.6, MoE Q8_0 via emulated int8 k_mmq ~33, router/shared) over all 1024 pairs on both cards, yet copies only the last row to mtph_ and passes want_logits=false. Extra exchanges are 56 MiB each way/chunk (ts_h 32 MiB fp32 all-reduce, final whole R 16 MiB, MTP sums 8 MiB). Estimated extra ~160 GFLOP/card/chunk (~5.2% of chunk compute) +56 MiB each way (14% of 394 MiB; 8.5 ms at link/25-35 ms at kernel rates) + MTP attention S/P traffic; skipping earlier-token QK/PV/out/MoE/hc_ffn saves ~60-90 GFLOP and ~56 MiB, about 15-35 ms/chunk =3-6% prefill ->0.4*4~1.6%, expected 2.0%. Separately q4_mtp:758-760 calls eh_proj 4 times and re-dequantizes its 8.92 MB Q8_0 weight 4x; one call with nt=4096 removes 3/4 of that dequant.",
+   "how": "In qwen4_host.inc q4_mtp add a fast path for n>NMAX and want_logits==false (called only from q4_prefill pairs): (a) keep q4_record_pool_positions(pos0,n), qsa_index(il,n,pos0) and k_attn_prep for all n positions so MTP KV and indexer caches are complete; (b) replace the 4-call eh_proj loop (758-760) by one mv call with nt=NC=n*hc=4096 (same W [K=4096,N=2048], hres_ has NB*HW=4096*E floats) and keep hc_pre hc_attn for all n (needed to feed K/V projections); (c) run k/v projections only for all n (skip q rows; local N=512 for k+v, or run full qkv only if simpler), and write K/V via a k_attn_prep variant with q skipped; (d) for the last token only run q/gate projection, one-query attention (k_attn_split<8> for GQA 8 or q4_attn-like dense one query over nk<=lim), out_attn, hc_ffn mixer, layer_moe on 1 token (hits q4_moe_rs k_ffn<Q8_0,Q8_0>), hc_post, copy hl to mtph_; (e) avoid the 32 MiB ts_h all-reduce and the trunk final whole R (qwen4_hcpf.inc:118): both cards can get the last one/two residual rows by copying them from the owning rank (64 KB) since q4_body_pf already has own-token R; (f) keep a G9_MTP_PF_LAST=0 fallback and the old path for the QSA/dense edge cases. If this is too large, do steps (d)-(e) first (skip earlier hidden rows' QK/PV/out/hc_ffn/MoE while still running qkv prep for all tokens) which already removes ~45 GFLOP and the 56 MiB exchanges.",
+   "accept": "Server pp512/pp2048/pp8192 with MTP on improves >=1% in hg9 ab/quick prefill; KLD and greedy replies pass the gate (exact=false because last-query attention sum order may differ); MTP draft acceptance does not collapse; G9_MTP_PF_LAST=0 reproduces trunk.",
+   "risks": "MTP hidden/draft logits can shift slightly and change draft acceptance; must keep MTP KV and indexer rows for all prompt positions or later drafting/QSA breaks; last token's attention kernel must match dense semantics up to lim; needs careful testing at chunk boundaries pbase=0 and 1024."
+  },
+  {
+   "id": "R02-XCH-DMA",
+   "title": "Prefill exchanges: two-stream/copy-engine path for TsComm::xch and spt sum",
+   "kind": "code",
+   "lane": "prefill",
+   "exact": true,
+   "expected_gain_pct": 2.5,
+   "confidence": 0.3,
+   "cost": "L",
+   "priority": 70,
+   "source": "R02",
+   "depends": [
+    "R02-XCH-BLKS"
+   ],
+   "files": [
+    "src/models/qwen3.8-27b/tsplit.inc",
+    "src/models/qwen4-35b-a3b/qwen4_rsplit.inc",
+    "src/models/qwen4-35b-a3b/qwen4_hcpf.inc"
+   ],
+   "why": "If R02-XCH-BLKS does not bring k_ts_xch/k_ts_suml near the measured 6.90/7.08 GB/s host link, the source's own comment (qwen4_rsplit.inc:1124: a kernel writes host memory at a third of the link's rate) means 394 MiB each way/chunk can cost ~180 ms on GPU0, nearly the 188 ms compute floor and serialized by spin flags. A copy-engine/two-stream exchange can cut that to ~60 ms ideal (saving ~100 ms/chunk on a ~566 ms chunk = ~15% prefill ->0.4*15=6% score; conservatively half ~3%, expected 2.5%). Note PF-03/upstream rs_pf.inc only covers TsComm::join (upstream-pin rs_pf.inc), while default prefill uses TsComm::xch/sum and never calls join, so this is new work on the xch/sum path.",
+   "how": "In src/models/qwen3.8-27b/tsplit.inc implement a DMA path inside TsComm::xch and the spt branch of TsComm::sum for exchanges >=G9_RS_DMA (default 128 KiB), gated by a new env (e.g. G9_RS_XDMA) with kernel fallback: reuse the upstream-pin rs_pf.inc pattern (pinned host buffers per rank, device staging, flag kernel k_pf_flag/k_pf_wait with 30 s limit, chunks <=8 MiB, two streams per card so D2H of piece i+1 overlaps H2D of piece i because PCIe is full duplex) but for xch/sum semantics: (a) xch(half=false, add=false) for bulk copies can pipeline raw bytes; (b) xch(half=true, add=false/false) needs the same fp32->fp16 rounding as k_ts_xch:169-179 (pack to fp16 in a small kernel into device staging, DMA out/in, unpack with ts_hf); (c) sum spt (half=true, add=true) receives the peer's fp16 partial into device staging and runs a small add kernel into the own rows in the same order as k_ts_xch:216-220; (d) for the 16 MiB fp32 PLE/MTP whole-R xch use 8 MiB pieces; keep host pointer device-mapped as existing lbuf. Do not let an SDMA copy wait on another stream's event (rig-facts.md:39 reports such copies crawl); follow upstream rs_pf's approach but measure whether a cpu-sync or event-free copy is faster. Add checks that every block/piece does the same sequence on both ranks (deadlock/timeout safety), and compare exact outputs and rocprof k_ts_xch time.",
+   "accept": "Gate A/B >=+0.5% score, no metric down >1%; hg9 exact passes (same values/rounding); rocprof shows exchange time at >=50% of measured host link rate; G9_RS_XDMA=0 restores current kernels.",
+   "risks": "High complexity and deadlock risk between ranks; pinned buffer VRAM/host memory; fp16/add semantics must match k_ts_xch exactly; SDMA event waits crawl on these cards; no P2P copies (16 GB BAR), so all data still goes through pinned host RAM."
+  },
+  {
+   "id": "R02-ATT-TILE",
+   "title": "Force causal query tiling in prefill attention via G9_ATTN_PF_MB=32 (A/B 16/64)",
+   "kind": "config",
+   "lane": "prefill",
+   "exact": false,
+   "expected_gain_pct": 0.4,
+   "confidence": 0.35,
+   "cost": "S",
+   "priority": 60,
+   "source": "R02",
+   "files": [
+    "src/kernels/gemm.hip"
+   ],
+   "config_patch": {
+    "env": {
+     "G9_ATTN_PF_MB": "32"
+    }
+   },
+   "why": "Gemm::attn already sets nk=pbase+t1 for each query tile (gemm.hip:1729-1756), but budget=512 MiB makes tb exceed nt for 1024-token chunks, so one rectangular tile computes all pbase+nt keys for every query (chunk1 wastes 50% of QK/PV work on masked future keys, chunk2 25%: 85.9 GFLOP/card over 10 layers for a 2048 prompt, 1.4% of its 6080 GFLOP/card total). Causal tiling removes a fraction of this: at 32 MiB qwen4's pp2048 chunks get tb=682/341 and save 22.2%/16.7% of QK/PV work (18.5% average), pp8192 saves 8.8% total; at 64 MiB pp2048 saves 7.4% average and pp8192 6.8%; at 16 MiB pp2048 saves 25.0% and pp8192 9.9% but tiles become small (tb 42-341 at pp8192). Attention core (GEMM + S/P HBM + softmax) is ~13% of pp8192 work and ~4% of pp2048; saving ~18% of pp2048 core and ~9% of pp8192 core gives ~0.5-1% of those prompt times -> score ~0.35*0.7 =0.25-0.4%, expected 0.4%. pp512 (nkmax512) stays one tile at 32/64 MiB.",
+   "how": "Controller writes G9_ATTN_PF_MB=32 in config env and runs the gate; also A/B 16 and 64 (lower values give smaller tiles/more launches). No code change. Check pp2048/pp8192 separately and watch rocBLAS call time and softmax kernel time; the switch only sets tb in gemm.hip:1730-1731 and changes rocBLAS K/N shapes, so KLD/replies may move slightly.",
+   "accept": "Gate A/B >=+0.5% score, no metric down >1%, KLD within the gate budget; pp512 unchanged (single tile); verify attention core FLOPs/time drop in rocprof.",
+   "risks": "Too-small tiles hurt rocBLAS efficiency and increase launch count; exact=false because reduction grouping over nk changes; for pp512 no gain."
+  }
+ ],
+ "open_questions": [
+  "What rocBLAS fp16 TFLOP/s does this 150 W native-ROCm build reach for N=6144/4608/2048, K=2048 and for the attention GEMMs? PF-02 must report it; only then can dense GEMM be ranked against experts and exchanges.",
+  "What is the measured GB/s of k_ts_xch/k_ts_suml on GPU0 (x8) and GPU1 (x16) for 2 MiB and 16 MiB exchanges? The 'third of the link rate' is a source comment, not a measurement on this rig.",
+  "How much L2 reuse actually happens between the 2.45 items of the same expert in mmqk_pk? HBM expert reads lie between 9.73 GB and 23.89 GB per card/chunk.",
+  "Does increasing mmqk_pk item width to 32/64 (with kstats spill check) beat pre-unpacking activations, or are both needed? Item width also changes padding and item count.",
+  "How does G9_HC_PF=0 trade on this x8 rig? Published +10.8% pp2048 was on MI50; on this rig token-parallel mixers save 350.6 GFLOP/card/chunk for 18 MiB each way extra exchange.",
+  "pp8192 crosses the dense-exact limit 2051 from chunk 3 on and runs q4_attn/QSA selection (q_proj BF16, k_qs_score, topk, k_qs_e/w/v). That path is not covered by this dense map and needs its own FLOP/byte map.",
+  "Does the server's pp2048 prompt (with chat template) have slightly more than 2051 tokens, making its last short chunk take the QSA selection path? Check prompt_n in the gate logs.",
+  "Confirm that nothing consumes MTP mtph_ for earlier prompt positions (only last row is copied and hpend is used): a grep showed mtph_ only as mtp_h() return; verify draft/checkpoint paths before skipping earlier tokens.",
+  "Does G9_PCHUNK=512 improve pp8192 (less masked attention work) enough to offset doubling launches/barriers and MTP/attachment fixed costs? Test 512/1024/2048.",
+  "How long does the PLE host gather take on a warm page cache (the engine prints 'qwen4 ple gather' at exit), and does each rank duplicate the 8 MiB H2D upload and gather?",
+  "For G9_PCHUNK=2048 tests on 16 GB cards, does the larger chunk (scores/probabilities budget 512 MiB, MoE rows) fit the 14.2 GiB/card fit at 196K context?",
+  "Is the Q8_0 MTP-head expert k_mmq emulated-int8 path a significant fraction of q4_mtp time? Measure it before deciding whether to write a packed 16-bit path for Q8_0 or simply skip earlier MTP tokens."
+ ]
+}

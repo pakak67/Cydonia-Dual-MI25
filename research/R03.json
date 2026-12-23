@@ -1,0 +1,269 @@
+{
+ "scout": "R03",
+ "summary": "Upstream 2.1.3 (upstream-pin, 124 commits ahead of 9f68dec) has eight real speed candidates plus several rule-outs. Seven are already in workflow/backlog.json: DEC-01 (G9_RS_BAL spin), DEC-02 (k_ffn readfirstlane/spills), DEC-03 (GDN 64-block column split), DEC-04 (P2P buffers in peer VRAM), DEC-08 (fused GDN verify), PF-01 (G9_PF_ATT, branch seed/pf-att ready), PF-03 (rs_pf large exchanges). The one speed change the seed backlog does not hold is upstream 4f85fcb G9_RS_MTP part 1: in 2.1.3 each row-split card reads its own mirrored hbuf_/mtph_ for the MTP head instead of exchanging h through k_ts_sum; part 2 (head expert row cut) is default off upstream and already present in fork's own G9_RS_MTP (tsplit.inc:429-444). Fork still calls ts_h at qwen4_host.inc:752, and upstream misses fork's q4_prefill pairs path (qwen4_host.inc:679-684) where every prompt chunk exchanges P*HW floats = P*32 KiB each way; one ticket R03-01 covers both (expected ~0.7% score, mainly prefill pp512/2048/8192). Rule-outs with code evidence: G9_PF_MMQ is int8/v_dot4 only and gfx900 defaults to fp16 GEMM (applies_to_gfx900 false); G9_RS_OUT/G9_RS_FOLD/G9_RS_HC/G9_RS_HC_FN/G9_RS_FFN3/G9_RS_FFN2 are off by default or slower/wrong upstream and conflict with fork's G9_RS_KO/FFN_COL/ORD/SHH and G9_HCF_XF/k_hcw kernels; G9_RS_MTP_MOE is slower upstream and already covered by fork's cut; 16a801c is one-card 3-4-slot only. Already in fork: 2886c23 = 49eea37 eh_proj matvecs. Non-speed robustness: 9fbe10f host-KV PagePins/G9_PLE_LOCK, c477177 pageable upload staging. Trap for porters: final upstream code defaults differ from upstream docs/env.md for G9_RS_BAL (off vs 1), G9_RS_P2P (on vs 0), G9_RS_PF (off vs 1), G9_RS_OUT/FOLD/HC/HC_FN/FFN3 (off). Also: fork's default prefill exchanges use TsComm::sum/k_ts_suml, not join (PF-03), DEC-03/DEC-08 must respect G9_Q4_GRAPH (QInt<&Q4Step::conv>, TsComm::sq, no lazy hipMalloc), DEC-04 must cover k_ts_suml lbuf/lflg or restrict P2P to decode, and upstream kernels use direct __builtin_amdgcn_sdot4 (rs_ffn5:144, rs_gdn:85,573, rs_ffn3:202, rs_out:42-43, mmq_pf:110-117) where fork needs g9_sdot4.",
+ "findings": [
+  {
+   "claim": "Upstream f245ef0 (G9_RS_FFN5, code default on at upstream qwen4_rsplit.inc:747) adds k_ffn5 with readfirstlane on the wave index and item expert ids so row bases become SGPRs and the shared-down loop unrolled by 2; spills fell 42 -> 12-20 (scratch 164-168 -> 44-56 B) and upstream MI50 measured plain 133.8 -> 139.8 and MTP 4 +3-4% same text. It needs v_dot4: rs_ffn5.inc:144 calls __builtin_amdgcn_sdot4 directly, and its kq_sb/q4_yload calls use direct sdot4 at upstream qwen4_dec.inc:584,609,640-641; on gfx900 these must be g9_sdot4. Fork's k_ffn is a different, later kernel (fork qwen4_rsplit.inc:257-545): rolled kq_sb_r/g9_sdot4 (:86-125,:118), q8v4_dot g9_sdot4 (qwen4_dec.inc:38-58), g9_code_pf<28> (:261), 64 blocks (:12), G9_RS_FFN_COL/dcol, G9_RS_ORD, G9_RS_SHH, and its largest variant is reported at 128 VGPRs, 1 spill, ~36.7 KB (clang 17 hint, digest) with no readfirstlane on wave/ids (:260,:318,:415). Take only the readfirstlane technique; do not copy the file. DEC-02 is already in the seed backlog.",
+   "evidence": [
+    "git show f245ef0: src/models/qwen4-35b-a3b/rs_ffn5.inc:8 reads wave with __builtin_amdgcn_readfirstlane(tid/64); lines 83,95,153,162 readfirstlane A.ids; commit text: spills 42 -> 12-20, MI50 plain 133.8 -> 139.8, MTP 4 code 314.2 -> 323.9 tok/s, same text.",
+    "git show upstream-pin:src/models/qwen4-35b-a3b/rs_ffn5.inc: line 144 l0 = __builtin_amdgcn_sdot4(0x01010101, yi[q*9+1+j], l0, false); kq_sb uses __builtin_amdgcn_sdot4 at upstream qwen4_dec.inc:584,609 and q4_yload at :640-641. Fork src/kernels/g9_dot.h:3-9 states gfx900 has no v_dot4/fdot2 and emulates sdot4.",
+    "Fork k_ffn: src/models/qwen4-35b-a3b/qwen4_rsplit.inc:257 (definition), :260 no readfirstlane for wave, :318 and :415 A.ids[z]/A.ids[t*KX+k] used directly; :261 g9_code_pf<28>; :12 RS_G=64; :86-125 kq_sb_r with g9_sdot4 at :118; qwen4_dec.inc:725-739 q4_yload uses g9_sdot4.",
+    "Fork's cut differs: qwen4_rsplit.inc:20 A.dcol and :362-364 down column cut; upstream k_ffn5 has no dcol/ORD/SHH and launches 60 blocks (upstream qwen4_rsplit.inc:753), fork launches RS_G=64 blocks (fork qwen4_rsplit.inc:12). Digest ruby-gfx900.md static table (clang 17, not this rig's compiler): rs::k_ffn largest 128 VGPRs, 1 spilled, ~36,700 B."
+   ],
+   "kind": "read in source",
+   "confidence": 0.8,
+   "applies_to_gfx900": true,
+   "effect": "DEC-02 already in seed backlog. Port only readfirstlane on block-uniform wave/ids into fork's rolled k_ffn; upstream's 4.5% is from 42 spills, fork already reports ~1, so expected gain is lower/uncertain."
+  },
+  {
+   "claim": "Upstream 9f2f84d..f6160c8 (G9_RS_GDN, code default on: upstream rs_gdn.inc:265-267) replaces k_gdn_head + k_rs_join on decode with k_rsg_head: each head's 128 state columns are cut over P=4 blocks (P=4 when H<=16, so H=16 heads/card on the Qwen4 row split gives 64 blocks x 512 threads), steps 1-3 are repeated per block, the last block does gated norm + q8_1, and the join can be fused. Upstream f6160c8 measured untraced 131.9 -> 134.6 tok/s same text (+2.0% plain). It needs v_dot4 at rs_gdn.inc:85 for the Q8_0 alpha/beta dot; replace with g9_sdot4 (fork gdn_head_body already uses g9_sdot4 at qwen35.hip:296). Fork's row split has H = 32/2 = 16 per card (GGUF time_step_rank=32; rs_config halves it, tsplit.inc:465-467) and still launches k_gdn_head<<<H,512>>> = 16 blocks a card (fork qwen35.hip:3192-3200). Port touches qwen35.hip layer_gdn (:3176-3201), qwen35.h (DevBuf rsg_ like upstream qwen35.h:198) and ctor allocation near rsj_ (:2580). DEC-03 is in the seed backlog.",
+   "evidence": [
+    "Upstream rs_gdn.inc:1-18 header (P=4 for 16 heads, P=2 for 32, 64 blocks, steps 1-3 repeated), :25-26 k_rsg_head<SV,BF,P,JOIN,SW> launched with H*P blocks at :319-322; direct __builtin_amdgcn_sdot4 at :85; G9_GDN_PF=0 disables it at :278-280; G9_RS_GDN_C off/not exact at :877; G9_RS_GDN_P/J/SW switches at :281-283,300.",
+    "Fork row split: tsplit.inc:465-467 halves n_head,n_head_kv,ssm_k_heads,ssm_v_heads,ssm_inner; fork qwen35.hip:3192-3200 launches k_gdn_head<128,BF,true> <<<H,512>>> (16 blocks/card), then out_gdn(il,1). Fork gdn_head_body:296 and qwen4_dec.inc:38-58 already use g9_sdot4; gfx900 has no v_dot4 (g9_dot.h:3-9).",
+    "Trap: upstream rs_gdn host, when join=true, ends with its own mv_q8 on rsj_.p (rs_gdn.inc:324-326). Fork's default G9_RS_KO=1 cuts ssm_out by columns and calls mvq8n+rs_ksum (qwen35.hip:3098-3104, rs_ksum :3090); the port must call fork's out_gdn(il,1) instead and skip the fused join, or it bypasses G9_RS_KO/mv9/i8.",
+    "Trap: fork G9_Q4_GRAPH captures layer_gdn in a decode pass (qwen4_graph.inc; env.md G9_Q4_GRAPH). Upstream passes host p=n_past_&1 for conv ping-pong (rs_gdn.inc:319-321) and J.seq=++comm_->seq[r] (:315); fork's k_gdn_head takes QInt<&Q4Step::conv> par + half (qwen35.hip:416-417) and TsComm::sq<&Q4Step::seq> (tsplit.inc:243-247). Allocate rsg_ in the ctor: upstream allocates lazily at rs_gdn.inc:294-296, which would call hipMalloc during capture.",
+    "Trap: upstream rs_gdn uses TsComm::fl(r,r,slot)=dfl[r][r]+slot*... (upstream tsplit.inc:64, rs_p2p.inc:51); fork TsComm has only dflags/dbuf/rb/rf/lbuf (tsplit.inc:219-247) and no fl()/dfl. Adapt to fork's pointers if the join is kept at all."
+   ],
+   "kind": "read in source",
+   "confidence": 0.75,
+   "applies_to_gfx900": true,
+   "effect": "DEC-03 already in seed backlog. P=4 column split is the part worth taking; drop the JOIN template because fork default uses G9_RS_KO=1 (column-cut ssm_out/attn_output). Must be made Q4 graph-safe."
+  },
+  {
+   "claim": "Upstream 8ccbd1a/b9953d8/9271139 fuse the draft-check GDN (k_gdn_pf_pre + k_gdn_pf_scan_c + k_gdn_pf_post + row-split join) into one launch k_rsg_ver2 (upstream rs_gdn.inc:524-810); b9953d8 measured MTP 4 prose +1.7% same text. 9271139 restricts both fused verify kernels to the row split (|| !rs_ at rs_gdn.inc:766,778) after check-n found one-card columns differ (27/29 Qwen4, 28/29 27B, max diff 2.9/1.18). The fused verify needs v_dot4 at rs_gdn.inc:573 -> g9_sdot4. Fork's layer_gdn_n currently runs 3 launches in the G9_GDN_COLS branch (fork qwen35.hip:3626-3642: k_gdn_pf_pre, k_gdn_pf_scan_c<128,256,8,true>, k_gdn_pf_post); release row split (G9_RSPLIT=0,1) has rs_ true, so the row-split-only restriction is satisfied. DEC-08 in the seed backlog.",
+   "evidence": [
+    "git show 8ccbd1a: k_rsg_ver fuses verify GDN (G9_RS_GDN_V on; MTP 4 traced -0.044 ms a token, untraced flat, same text); b9953d8: k_rsg_ver2 folds pre too, MTP 4 prose +1.7%, same text, G9_RS_GDN_C off not exact.",
+    "git show 9271139: rs_gdn.inc:766 and :778 add || !rs_; commit text: one card check-n 27 of 29 columns differ (Qwen4, max 2.9) and 28 of 29 (27B, 1.18), greedy/MTP text changed; G9_RS_GDN_V=0 restores 0 of 29.",
+    "Upstream rs_gdn.inc:573 direct __builtin_amdgcn_sdot4 in k_rsg_ver2; fork layer_gdn_n at qwen35.hip:3626-3642 runs pre+scan_c+post at :3629-3642; hook point is before the pre launch at :3632 with qst/zst. Fork Q4 graph: pass QInt<&Q4Step::conv> or keep this path graph-excluded (nog) if needed; skip JOIN when G9_RS_KO=1; preserve G9_OUT_YF or run G9_OUT_YF=0 A/B."
+   ],
+   "kind": "read in source",
+   "confidence": 0.7,
+   "applies_to_gfx900": true,
+   "effect": "DEC-08 already in seed backlog. Take after DEC-03; row split only (matches release config), expected upstream +1.7% MTP prose to verify on gfx900."
+  },
+  {
+   "claim": "Upstream 95af337 adds rs_p2p.inc; final 2.1.3 code defaults it ON (rs_p2p.inc:17-18: if (e && !atoi(e)) return; // on by default), contradicting upstream docs/env.md:191 which says default 0. It checks hipDeviceCanAccessPeer both ways, calls hipDeviceEnablePeerAccess and puts rank B's exchange buffers/flags in A's VRAM (uncached or fine-grained); only pointers change, no v_dot4. Upstream measured +0.6% plain and +1.3% MTP 4. Fork's TsComm (tsplit.inc:219-247) has no dfl/fl(): add dfl[2][2], fl(r,q,slot), p2p_mem/p2p_dev/p2p_b, p2p_init/free and call p2p_init in the ctor. Fork's exchange sites differ: dbuf/dflags for k_ts_sum and k_ts_sum_own (tsplit.inc:325-351), rb/rf for k_ffn down xswap (qwen4_rsplit.inc:528) and k_ffm (qwen4_rsplit.inc:1059-1073), plus lbuf/lflg/seq3 for k_ts_suml long sums (tsplit.inc:83-215,235-239), which upstream rs_p2p.inc does not cover. DEC-04 in the seed backlog.",
+   "evidence": [
+    "Upstream rs_p2p.inc:17-18 default on; :19-31 hipDeviceCanAccessPeer both ways, b=can[1]?1:0, hipDeviceEnablePeerAccess; :32-50 hipExtMallocWithFlags uncached/fine-grained buffers on A; :53-62 assigns dbuf/dfl/rb/rf for both ranks; docs/env.md:191 says default 0. 95af337 commit text: Card 1 reaches card 0 only, MI50 micro MTP 0 +0.6/+0.7%, MTP 4 +1.3/+1.3%, same text.",
+    "Fork tsplit.inc:219-247 TsComm fields (buf, flags, dbuf, dflags, rbuf, rflg, rb/rf, stg, lbuf/lflg/seq3, dg/q0/nog); no dfl/fl()/p2p members; ctor :258-293; join sets nog[r]=true (qwen4_rsplit.inc:1126).",
+    "Fork default decode uses k_ts_sum/k_ts_sum_own via dbuf/dflags (tsplit.inc:332-351) and k_ffn/k_ffm xswap via rb/rf; prefill long sums use k_ts_suml with lbuf/lflg (tsplit.inc:83-215,325-331). Moving B's lbuf (2 x 8 MiB floats) to A's VRAM adds ~16 MiB and puts prefill on the 3 GB/s peer path; decide per site.",
+    "Digest ruby-gfx906.md: P2P needs hipDeviceCanAccessPeer and a 16 GB BAR; the sockets allow it here (3 GB/s measured). results/host.json: GPU0 path_width 8, GPU1 path_width 16, vram_gib 15.984 each. sources/helios/adjudication.md:52-53: measured H2D/D2H 6.90/7.08 GB/s (GPU0 x8) and 13.51/14.13 GB/s (GPU1 x16)."
+   ],
+   "kind": "read in source",
+   "confidence": 0.7,
+   "applies_to_gfx900": true,
+   "effect": "DEC-04 already in seed backlog. Default in upstream code is ON; on this rig test both directions and cover fork's dbuf/dflags/rb/rf; keep k_ts_suml host path if peer path is slower."
+  },
+  {
+   "claim": "Upstream a1c5286 adds G9_RS_BAL: the two row-split host threads spin with 16 __builtin_ia32_pause() instead of yielding in TsWorker::wait/loop (upstream tsplit.inc:130-175). Commit b3aadab then made it default OFF: a two-text --switch micro was flat at MTP 0 and 4, and a spinning thread costs a core. Final code requires the env var to be set (upstream qwen35.hip:2682 getenv(\"G9_RS_BAL\") && atoi(...) != 0), while upstream docs/env.md:187 still says default 1. No v_dot4. Fork's TsWorker waits with std::this_thread::yield() in wait() and loop() (fork tsplit.inc:362-380). DEC-01 is in the seed backlog; if ported, make it default off or A/B it with the two host threads pinned to separate physical cores.",
+   "evidence": [
+    "git show a1c5286 diff: tsplit.inc adds TsWorker(dev, bal), relax() doing 16 __builtin_ia32_pause() if bal_ else yield, used in wait() and loop(); commit text says traces show both cards' kernels equal within 0.2% and imbalance is host launch gaps.",
+    "git show b3aadab: qwen35.hip changes bal default to rs_ && (getenv(\"G9_RS_BAL\") && atoi(getenv(\"G9_RS_BAL\")) != 0); commit text: two-text --switch micro 1216-034729 flat on both texts at MTP 0 and 4, a spinning host thread costs a core for nothing.",
+    "upstream docs/env.md:187 says G9_RS_BAL default 1; upstream qwen35.hip:2682 code default off. Fork tsplit.inc:362-380 TsWorker wait/loop both call std::this_thread::yield()."
+   ],
+   "kind": "read in source",
+   "confidence": 0.85,
+   "applies_to_gfx900": true,
+   "effect": "DEC-01 already in seed backlog. Upstream's final default is off and its measurement flat; expect small or zero gain, but cheap and exact."
+  },
+  {
+   "claim": "Upstream ac293c6 (G9_PF_ATT, code default on at qwen4_qsa.inc:694) adds k_qs_e2 and k_qs_v2 for Qwen4 prompt attention: k_qs_e2 reads each key row one 64-byte line at a time (the four parts sharing a line summed side by side, so a line comes from L2 once instead of four times) and k_qs_v2 puts 2 dims on a lane with half2 loads and the next entries in flight; same products, sums and order. It needs no v_dot4: the patch uses __half22float2 and scalar f32 multiply-add, no sdot4/fdot builtins (grep of seed branch qwen4_qsread.inc). The fork branch seed/pf-att (c939a53 on bf79ba3) is the upstream commit applied to fork trunk-1; diff vs hg9/trunk is only docs/env.md, qwen4_qsa.inc and qwen4_qsread.inc. With release G9_KV_HOST=1, qsa_read_group() = qsa_group() = 64 (fork qwen4_qsa.inc:552-555), and QSA starts past lim=idx_topk+idx_pool-1=2051 (GGUF indexer.top_k=2048; compress_ratios nonzero 4), so it runs for pp8192 (~7.5K tokens) and longer prompts, not pp512/pp2048 (~0.5K/1.9K). PF-01 is in the seed backlog.",
+   "evidence": [
+    "git show ac293c6: qwen4_qsa.inc:691-705 hooks k_qs_e2<1> and k_qs_v2<2>; qwen4_qsread.inc:158-326 adds the kernels with comment same products, sums and order, so the same bits; env.md row G9_PF_ATT default 1.",
+    "git log --oneline -3 seed/pf-att: c939a53 G9_PF_ATT: k_qs_e2/k_qs_v2..., bf79ba3, 6e81e3f; git diff --stat $(git merge-base seed/pf-att hg9/trunk) seed/pf-att: docs/env.md 2, qwen4_qsa.inc 5, qwen4_qsread.inc 167.",
+    "git show seed/pf-att:src/models/qwen4-35b-a3b/qwen4_qsread.inc | grep -nE dot4|sdot|fdot: no matches; lines 43-45 use __half22float2 and plain f32 multiply-add. Digest ruby-gfx906.md says the branch compiles for gfx900; workflow/backlog.json PF-01 says clang 17, no spills, 97 and 69 VGPRs, never run.",
+    "Fork qwen4_qsa.inc:550-555 qsa_read_group() returns kvh_ ? qsa_group() : max(512,qsa_group()); qsa_group()=64 (:388-389); branch condition qwen4_qsa.inc:806 if (qsa_read_group() >= n && n > NMAX). GGUF qwen4exp.attention.indexer.top_k=2048, compress_ratios=[0,0,0,4,...], so lim=2051."
+   ],
+   "kind": "read in source",
+   "confidence": 0.8,
+   "applies_to_gfx900": true,
+   "effect": "PF-01 already in seed backlog and seed/pf-att is ready to build/run. Only QSA prompts >2051 tokens (pp8192, not pp512/pp2048) take the path, so score weight is 0.15 (pp8192) plus long chat turns."
+  },
+  {
+   "claim": "Upstream a235e97 rs_pf.inc cuts TsComm::join exchanges of G9_RS_DMA KiB..8 MiB into up to 8 pieces, one stream sending a piece while a second receives the other card's piece; it uses its own pinned buffers (2 x 8 MiB/card) and 16 MiB VRAM/card, needs no v_dot4, and is bit-identical. Final code defaults it OFF: rs_pf.inc:63 returns true only when G9_RS_PF is set non-zero (a63a659 round-1 verdict made it default off), while upstream docs/env.md:192 still says default 1. It hooks only TsComm::join (upstream qwen4_rsplit.inc:630-631). In fork's default row split (G9_RS_KO=1, G9_RS_FFN_COL=1, G9_RS_SHX=1) prompt exchanges are NOT join: partial outputs go through TsComm::sum/sum_own (fork qwen35.hip:3090-3094,3122,3162,3572) and, for n>=131072 floats, k_ts_suml (tsplit.inc:83-215,325-341, lbuf/lflg); join remains only when KO/FFN_COL are off or via rs_out_i8 (qwen35.hip:3128,3141,3169), plus rs_gdn/rs_fold once ported. PF-03 is in the seed backlog but its how targets join; on fork it must target sum/k_ts_suml.",
+   "evidence": [
+    "git show a235e97: rs_pf.inc:1-15 description (pieces, two streams, flags, CAP 8 MiB, 16 MiB VRAM, own pinned buffers), :63 inline bool on() { ... getenv(\"G9_RS_PF\") && atoi(...) != 0; }; commit message says default on, built not run; a63a659 round-1 verdict sets it off; docs/env.md:192 says 1.",
+    "Fork TsComm::sum (tsplit.inc:325-341) selects k_ts_suml when lbuf[0] && n >= TS_FLOATS/2 (131072) && n%TSL_PC==0; k_ts_suml/k_ts_xch at tsplit.inc:83-215 use lbuf/lflg and flags TSL_FLAGS; sum_own at :345-351 uses dbuf/dflags; fork qwen4_rsplit.inc:1123-1148 TsComm::join sets nog[r]=true (graph disabled) and only runs for explicit join calls.",
+    "Fork default prefill callers: out_gdn_f rs_kcut branch qwen35.hip:3118-3122 (comm_->sum half=true), out_attn :3150-3162 (comm_->sum half=true), FFN G9_RS_SHX :3572 (comm_->sum half=true), rs_ksum :3090-3094; join callers :3109,:3129,:3141,:3169,:3365,:3582 only for KO=0 or FFN_COL=0 or rs_out_i8. Defaults from fork tsplit.inc:415-444 (rs_ko/rs_fcol) and env.md G9_TS_LONG=16/G9_RS_KO=1/G9_RS_FFN_COL=1.",
+    "Measured link asymmetry this rig: sources/helios/adjudication.md:52-53 GPU0 root port x8 H2D/D2H 6.90/7.08 GB/s, GPU1 x16 13.51/14.13 GB/s; results/host.json path_width 8/16. Fork rs_pf keeps its own buffers and upstream rs_p2p.inc does not move them."
+   ],
+   "kind": "read in source",
+   "confidence": 0.8,
+   "applies_to_gfx900": true,
+   "effect": "PF-03 already in seed backlog. As written, porting rs_pf.inc hooks only join and would not touch fork's default prefill exchanges; redesign for sum/k_ts_suml (or copy-engine partial sums) and measure on x8 GPU0."
+  },
+  {
+   "claim": "Upstream 4d3f190 G9_PF_MMQ adds k_mmq_pf (mmq_pf.inc) which issues the next 128-k slice's global loads before the current int8 dot4 loop and stores them after it, for Q8_0 v4 weights on k_mmq<1,true,true>. It directly needs v_dot4: __builtin_amdgcn_sdot4 eight times in the inner loop (mmq_pf.inc:110-117) and patches only the int8 GEMM (upstream gemm.hip:1418-1422). gfx900 has no v_dot4, and fork's Gemm::int8_path defaults to false on gfx900 (fork gemm.hip:1415-1431; default is fp16 dequant + rocBLAS / k_gemm_hk, G9_GEMM_F16=4096; K-quant experts use mmqk_pk.inc, gemm.hip:1278 and gemm.h:23-26). Emulated sdot4 costs about 3 ALU ops per byte (g9_dot.h:5-9), so an emulated int8 path would lose to the fp16 GEMM. Rule out.",
+   "evidence": [
+    "git show upstream-pin:src/kernels/mmq_pf.inc:1-12 describes k_mmq_pf, :110-117 s0 = __builtin_amdgcn_sdot4(...) eight times; upstream gemm.hip:1418-1422 selects k_mmq_pf for pf and replaces k_mmq<1,true,true>.",
+    "Fork src/kernels/gemm.hip:1415-1431 comment int8 GEMM needs v_dot4... gfx900 has no dot instructions... so there the default is the fp16 dequant + rocBLAS path, gemm_i8_default returns false for gfx900, G9_GEMM_F16/GEMM_KC/GEMM_HK on gfx900; fork gemm.hip:1278 includes mmqk_pk.inc for K-quant experts; src/kernels/g9_dot.h:3-9 gfx900 emulates sdot4 at ~3 ALU ops a byte."
+   ],
+   "kind": "read in source",
+   "confidence": 0.9,
+   "applies_to_gfx900": false,
+   "effect": "Not applicable to gfx900: the whole int8 GEMM it optimizes is off by default here; no port."
+  },
+  {
+   "claim": "Upstream 331ddb9 rs_out.inc cuts ssm_out/attn_output across the row split by output rows, joins the inputs and exchanges output halves inside one launch; it uses __builtin_amdgcn_sdot4 directly at rs_out.inc:42-43 (needs g9_sdot4 on gfx900). Final code defaults it off (rs_out.inc:163 requires G9_RS_OUT set; a63a659 round-1 verdict slower or text differs; e72765e notes plain text differs). Fork already has a different default-on answer: G9_RS_KO=1 for Qwen4 MoE cuts ssm_out/attn_output by columns and sums partial outputs (fork qwen35.hip:3101-3104,3118-3122; rs_ksum :3090), documented as decode +5-6% and 180 MB/card less (fork docs/env.md G9_RS_KO), with G9_TS_G, G9_RS_I8, G9_TS_F16, mv9/G9_OUT_YF. Porting rs_out would conflict with and regress that path. Rule out.",
+   "evidence": [
+    "Upstream rs_out.inc:1-17 description (one launch per card joins input and exchanges output halves; k_mv_fast arithmetic); :42-43 __builtin_amdgcn_sdot4; :163 static on requires G9_RS_OUT; a63a659 round-1 verdict lists G9_RS_OUT default off (slower or text differs); e72765e says G9_RS_GDN plain text differs.",
+    "Fork default: qwen35.hip:3098-3113 out_gdn checks rs_kcut(Wo,c_.ssm_inner) then mvq8n+rs_ksum; :3118-3126 out_gdn_f same with rs_h16 comm_->sum; tsplit.inc:415-424 rs_ko/rs_fcol defaults on for Qwen4 MoE; fork docs/env.md G9_RS_KO row reports decode +5-6% and 180 MB/card less."
+   ],
+   "kind": "read in source",
+   "confidence": 0.85,
+   "applies_to_gfx900": true,
+   "effect": "Rule out: upstream turned it off (slower/text differs) and fork's G9_RS_KO is the default-on, higher-performing variant already."
+  },
+  {
+   "claim": "Upstream b7c86bd rs_fold.inc folds k_rs_join into the first output matvec of one-column GDN/attention blocks (block 0 runs the join, other blocks wait on a VRAM flag then run k_mv_fast). It uses no v_dot4 itself, but it hooks upstream mv.hip's k_mv_fast, which is not fork's mv path (fork has mv_gfx900/mv9 and G9_RS_KO/rs_ksum). Final code defaults it off (rs_fold.inc:114 requires set; a760237 off by default until its build and two-card micro-test pass; a63a659 text differs). Fork's default G9_RS_KO=1 avoids the join for ssm_out/attn_output entirely (qwen35.hip:3101,3118 -> rs_ksum), so there is no one-column join to fold in the release config. Rule out.",
+   "evidence": [
+    "Upstream rs_fold.inc:1-12 description; :114 static const bool on = getenv(\"G9_RS_FOLD\") && atoi(getenv(\"G9_RS_FOLD\")) != 0; b7c86bd commit: 40 launches/token fewer on each card, bit-identical; a760237 switches it off by default; a63a659 text differs.",
+    "Fork qwen35.hip:3098-3126: with G9_RS_KO=1 rs_kcut is true, out_gdn/out_gdn_f run mvq8n/mv + rs_ksum (comm_->sum/sum_own) without comm_->join; fork's mv.hip/mv_gfx900.hip differ from upstream mv.hip."
+   ],
+   "kind": "read in source",
+   "confidence": 0.8,
+   "applies_to_gfx900": true,
+   "effect": "Rule out: upstream default off, fork mv differs, and fork's default G9_RS_KO removes the join it folds."
+  },
+  {
+   "claim": "Upstream 72cc12a rs_ffn3.inc (G9_RS_FFN3, default off at upstream qwen4_rsplit.inc:736; a63a659 round-1 verdict slower) and 29d7fe6 k_ffn2 (G9_RS_FFN2 wave-task, bit-identical, slower, off by default; digest quotes 112.7 vs 132 tok/s plain) are two k_ffn reschedulings. rs_ffn3.inc:202 uses __builtin_amdgcn_sdot4(0x01010101,...) directly (needs g9_sdot4). Fork's k_ffn (qwen4_rsplit.inc:257-545) is a later, different kernel: 64 blocks, rolled kq_sb_r with g9_sdot4, G9_RS_ORD (expert repeats side by side), G9_RS_FFN_COL (column-cut down), G9_RS_SHH, g9_code_pf and G9_FFN_TS. Porting either would conflict with those and upstream itself rejected them. Rule out.",
+   "evidence": [
+    "Upstream rs_ffn3.inc:1-18 description (shared gate/up on blocks RB0.. during router, per-block routing after bar1, 2 grid barriers; bit-identical); :202 direct __builtin_amdgcn_sdot4; upstream qwen4_rsplit.inc:736 default off; a63a659 round-1 verdict G9_RS_FFN3 default off (slower or text differs).",
+    "git show 29d7fe6: G9_RS_FFN2 wave-task k_ffn2 (bit-identical, slower: off by default); digest ruby-gfx906.md: G9_RS_FFN2 112.7 against 132.",
+    "Fork qwen4_rsplit.inc:257-545 k_ffn with G9_RS_ORD (:20,:285-297,:368), G9_RS_FFN_COL dcol (:20,:349,:362-364), G9_RS_SHH (:1226, k_ffn :371-393), kq_sb_r :86-125, g9_code_pf :261."
+   ],
+   "kind": "read in source",
+   "confidence": 0.85,
+   "applies_to_gfx900": true,
+   "effect": "Rule out both; the only k_ffn candidate worth taking is the readfirstlane technique in DEC-02."
+  },
+  {
+   "claim": "Upstream 3d710af/f7b5136 rs_hc.inc rewrite the one-column and 2-8 column hc mixer (k_rshc_f / k_rshc_fn): loads in the order needed, waves sync the down half through an LDS counter instead of s_barrier, up weights arrive after the barrier, 12 blocks x n_rg grid. Its q8v4_dot needs v_dot4 upstream (direct sdot4 at upstream qwen4_dec.inc:45-55; fork's qwen4_dec.inc:38-58 already uses g9_sdot4). Both switches are default OFF in final upstream code (rs_hc.inc:489-490 require setenv; e72765e round-2 verdict G9_RS_HC/G9_RS_HC_FN slower). Fork already implements the same gfx900 insight and more: G9_HCF_XF in k_q4_hcf loads activations before weights and up weights after the barrier arrival (fork qwen4_dec.inc:276-282; commit 1fdca6f measured hc norm 14.4 -> 10.0 us, no-draft decode 91.6 -> 95.8 tok/s), k_hcw covers 1-4 columns with two wave groups (bc08083, +4-8% on MI25), k_hcfn up to 8/16 columns, k_hcx 4-12 columns (qwen4_host.inc:116-129). Rule out.",
+   "evidence": [
+    "Upstream rs_hc.inc:1-14 description (loads in order, LDS counter, no s_barrier, up weights after grid barrier, deadline); :489-490 rs_hc_on/rs_hc_fn_on require getenv; e72765e: G9_RS_HC, G9_RS_HC_FN slower, default off.",
+    "Upstream q8v4_dot direct sdot4: upstream qwen4_dec.inc:45-55; fork qwen4_dec.inc:38-58 uses g9_sdot4; fork g9_dot.h:3-9 no v_dot4 on gfx900.",
+    "Fork already has the barrier fix: qwen4_dec.inc:276-282 G9_HCF_XF comment gfx900 has no back-off barrier: LLVM waits for every outstanding load before each s_barrier... now the up weights stream in while the block waits at the grid barrier; commit 1fdca6f numbers hc norm 14.4 -> 10.0 us, no-draft 91.6 -> 95.8 tok/s; fork qwen4_host.inc:116-129 k_hcx 64 blocks 4-12 columns, :126-129 k_hcw 60 blocks 1-4 columns; commit bc08083 +4-8% MI25."
+   ],
+   "kind": "read in source",
+   "confidence": 0.85,
+   "applies_to_gfx900": true,
+   "effect": "Rule out: upstream default off/slower; fork's k_q4_hcf G9_HCF_XF, k_hcw, k_hcfn, k_hcx already contain the technique and are tuned for MI25."
+  },
+  {
+   "claim": "Upstream 4f85fcb rs_mtp.inc has two parts. Part 1 (rs_mtp.inc:1-11,21-24,55-72, default ON): tag hbuf_/mtph_, each rank reads its own mirrored copy and writes h+0.0f, skipping k_ts_sum before a draft step; part 2 (G9_RS_MTP_MOE, rs_mtp.inc:12-19,25-27): cut all-Q8_0 MTP head experts by rows and run k_ffn, default OFF in final code after e72765e called it slower. Fork already has its own default-on row-cut MTP head weight path in tsplit.inc:429-444 (G9_RS_MTP: Q8_0 head gate/up/down experts and attn_output cut, k_ffn + rs_ksum), so part 2 is not needed. Fork lacks part 1: q4_mtp still calls ts_h (qwen4_host.inc:752), which runs hipMemcpyAsync/memset + comm_->sum of n*HW floats (qwen35.hip:2359-2366) on every draft call, and fork's mtp() does not tag h (qwen35.hip:4127-4128). Upstream also does not tag hcat_ built inside q4_prefill pairs (upstream qwen4_host.inc:443-447), although fork's pairs() runs on both ranks inside prefill()'s ts_run (fork qwen35.hip:3742, q4_prefill :674-684) and hbuf_ is whole/mirrored after each chunk (q4_hcpf.inc:117-118; q4_host.inc:610), so each prompt chunk exchanges P*HW floats = P*32 KiB each way in ts_h. Ticket R03-01.",
+   "evidence": [
+    "Upstream rs_mtp.inc:21-24 rs_mtp_on default on; :25-27 rs_mtp_moe_on requires G9_RS_MTP_MOE set (default off); :38-42 k_rs_mtp_h does d=s+0.0f; :55-61 tag matches hbuf_/mtph_ on rank0; :64-72 bounds check and launch; upstream qwen4_host.inc:517 h=rs_mtp_h; upstream qwen35.hip:3940-3943 rs_mtp_tag+Scope before ts_run.",
+    "Fork qwen4_host.inc:752 h = ts_h(h, (size_t) n * HW); fork qwen35.hip:2359-2366 ts_h copies/memsets and calls comm_->sum(ts_rank_, d, n, st_); fork qwen35.hip:4127-4128 mtp() fanned wrapper without a tag.",
+    "Fork already cuts head experts: tsplit.inc:429-444 rs_mtp(c) default on for Qwen4 MoE+rs_fcol+rs_ko; :443 rs_slice cuts type Q8_0 MTP block; qwen35.hip:3350-3356 layer_moe uses q4_moe_rs for il==n_layer when rs_mtp; digest ruby-gfx906.md: G9_RS_MTP_MOE slower (tried upstream).",
+    "Engine pairs: fork qwen4_host.inc:679-684 builds hcat_ (hpend_ row0 + hrows rows 1..k-1) and calls q4_mtp; rows 1..k-1 come from hbuf_ which is whole and mirrored at chunk end (q4_hcpf.inc:117-118 whole()+memcpy for mtp_on_; q4_host.inc:606-611), while hpend_ row0 is written rank0-only by server at tools/g9-server.cpp:701 and :778. Upstream pairs at upstream qwen4_host.inc:443-447 still ends in q4_mtp -> rs_mtp_h -> ts_h because hcat_ is not tagged."
+   ],
+   "kind": "read in source",
+   "confidence": 0.8,
+   "applies_to_gfx900": true,
+   "effect": "Part 1 is missing in fork and is the one upstream 2.1.3 speed change not already in the seed backlog; port it and extend it to fork's engine-owned q4_prefill pairs (Ticket R03-01)."
+  },
+  {
+   "claim": "Upstream 16a801c groups verification rows for 3-4 Qwen4 writers sharing up to 8 rows (new src/core/verify_batch.h max_slots=4, max_rows=8, max_drafts=3; new qwen4_verify_batch.inc; g9-server changes and G9_MTP_BUDGET gates). On one MI50 at 170 W three equal writers rose 245.6 -> 270.8 tok/s and staggered four writers 245.8 -> 263.5 tok/s. It requires one card, 3-4 slots, q8_0 device KV, slot scheduler, G9_MTP_BATCH and warm-up; upstream docs/env.md:159 says on a split over cards or missing conditions it logs why it is off. The campaign release is row split G9_RSPLIT=0,1 single-slot (run/engine/hg9/config.json) and forge/bench.py:154 starts the benchmark server with no --slots; spec says many users is not a goal. Rule out for score; no ticket.",
+   "evidence": [
+    "git show 16a801c --stat: src/core/verify_batch.h, src/models/qwen4-35b-a3b/qwen4_verify_batch.inc, qwen35.h/hip, qwen4_batch.inc, tools/g9-server.cpp, tests; commit text: opt in G9_MTP_BUDGET=1 on one card and device q8_0 KV, MI50 3 equal writers 245.6 -> 270.8 tok/s, 4 writers 245.8 -> 263.5.",
+    "verify_batch.h:11-14 max_slots=4, max_rows=8, max_drafts=3; upstream docs/env.md:159 G9_MTP_BUDGET default 0, requires three/four slots, q8_0 device KV, slot scheduler, G9_MTP_BATCH, warm-up; off on a split over cards. Release run/engine/hg9/config.json env G9_RSPLIT=0,1, G9_KV_HOST=1, args --mtp auto, ctx 196608; forge/bench.py:154 Server(...) no slots."
+   ],
+   "kind": "read in source",
+   "confidence": 0.9,
+   "applies_to_gfx900": false,
+   "effect": "Not applicable: release is a single-slot two-card row split; feature is one-card 3-4 slot only and explicit off on split over cards."
+  },
+  {
+   "claim": "Upstream c477177 adds src/core/upload.h (upload_pageable with 32 KiB chunks below ROCclr's 64 KiB auto-registration threshold, pin_upload_pair) and reuses the split staging ring in Qwen35::mtp_upload for large one-card Qwen4 MTP prefill uploads. It is a stall/robustness fix, not a throughput change: commit reports 120.2 tok/s in both runs, automatic HSA registrations 53 -> 0 with two slots, and all seven logprob probes preserved. Fork's mtp_upload still does one pageable hipMemcpyAsync when split_ is false (fork qwen35.hip:4272-4287; row split has split_=0 so it takes that branch), and q4_mtp calls mtp_upload(embd, n) with n=P up to 1024 on prefill pairs (qwen4_host.inc:750), i.e. >64 KiB pageable transfers every chunk. No score ticket on measured evidence; consider if G9_SLOW_MS or rocprof shows HSA stalls.",
+   "evidence": [
+    "git show c477177: upload.h:6-15 upload_pageable copies in 32 KiB chunks and synchronizes; :19-31 pin_upload_pair; qwen35.hip mtp_upload changes condition to stage one-card Qwen4 too; commit text: ten capped streams 120.2 tok/s in both runs, HSA registrations 53 -> 0, forcing second pin failure freed first.",
+    "Fork qwen35.hip:4272-4287 mtp_upload: if (n <= NMAX || !split_) { hipMemcpyAsync(mtpe_.p, up_rows(rows,n), bytes, H2D, st_); return; }; fork qwen4_host.inc:750 calls mtp_upload(embd, n); server prefill passes mtp_pairs=true for prompts >24 tokens (tools/g9-server.cpp:765-766), so prefill pairs call q4_mtp with n=P."
+   ],
+   "kind": "read in source",
+   "confidence": 0.75,
+   "applies_to_gfx900": true,
+   "effect": "Reliability only: removes HSA page-registration stalls from pageable MTP uploads; commit measured equal throughput (120.2 both), so no score gain claimed."
+  },
+  {
+   "claim": "Upstream 9fbe10f pins host-KV blocks that fall outside the driver's pinned pool as io_uring registered buffers (PagePins, G9_KV_HOST_PIN=1 default, upstream qwen4_qsa.inc:450-530) and adds G9_PLE_LOCK=1 to mlock the 11.5 GB n-gram table in RAM (upstream docs/env.md:65-66). Both preserve output. This is a stall guard: upstream replaced 74 s of GPU-stopped time in a 170 s run with <=0.1 s when another program fragmented memory, not a clean-state speedup. Fork has the 2.1.0 movable-block path and warning (fork qwen4_qsa.inc:610-629) but no PagePins and no G9_PLE_LOCK. Release uses G9_KV_HOST=1 ctx 196608 (run/engine/hg9/config.json), whose host KV (~4-6 GB) should fit the ~65 GB pinned pool on a quiet box; treat as optional robustness, not a score ticket.",
+   "evidence": [
+    "git show 9fbe10f --stat: qwen4_qsa.inc PagePins (io_uring_setup/REGISTER_BUFFERS2/UPDATE) +81 lines, qwen35.hip G9_PLE_LOCK; CHANGELOG 2.1.2: one MI50 two slots 256K 13.3 GB outside pool: GPU stood still 74 s of ~170 s before, <=0.1 s now; G9_KV_HOST_PIN=0 off.",
+    "Upstream qwen4_qsa.inc:450-530 PagePins and kvh_block/kvh_report; upstream docs/env.md:65-66 G9_KV_HOST_PIN=1, G9_PLE_LOCK=0; fork qwen4_qsa.inc:610-629 kvh_block mmap+hipHostRegister stores kvh_mov_ and kvh_report warns movable memory... pauses replies, at times for seconds; no G9_KV_HOST_PIN/G9_PLE_LOCK in fork env.md."
+   ],
+   "kind": "read in source",
+   "confidence": 0.7,
+   "applies_to_gfx900": true,
+   "effect": "No clean-run speed gain; prevents multi-second GPU stalls from movable host KV or evicted n-gram table. Optional host/robustness port, not a score ticket."
+  },
+  {
+   "claim": "Upstream 2886c23 qwen4 MTP head: a decode's pairs through eh_proj matvecs, not the prefill GEMM is already in the fork as 49eea37: identical message, author/time and 7-line diff in qwen4_host.inc (ehc = n <= NMAX ? mv_cols_ : mnb_; loop stepping ehc instead of mnb_; fork qwen4_host.inc:755-759). Fork's commit measured on two MI25s: draft step 1.18 -> 0.98 ms, MTP auto 151.9 -> 154.3 tok/s, check-n 0/51 and 0/2777 columns, api-test 58/58, KLD unchanged. No port.",
+   "evidence": [
+    "git show 2886c23 and git show 49eea37: same title/body, same 1-file diff replacing for (int r = 0; r < NC; r += mnb_) with const int ehc = n <= NMAX ? mv_cols_ : mnb_; for (int r = 0; r < NC; r += ehc) in qwen4_host.inc.",
+    "Fork src/models/qwen4-35b-a3b/qwen4_host.inc:755-759 contains const int ehc = n <= NMAX ? mv_cols_ : mnb_; for (int r = 0; r < NC; r += ehc) mv(nx + \"eh_proj.weight\", ...); fork commit 49eea37 body: dual MI25, UD-Q4_K_XL, 12-07 head, G9_RSPLIT=0,1: draft step 1.18 -> 0.98 ms, MTP auto 151.9 -> 154.3 tok/s."
+   ],
+   "kind": "read in source",
+   "confidence": 0.95,
+   "applies_to_gfx900": true,
+   "effect": "Already present in fork; no work."
+  },
+  {
+   "claim": "Other upstream 2.1.3 server changes since 9f68dec are layer-split or multi-slot scheduling and API/correctness fixes, not row-split single-user speed: G9_SPLIT_FIFO/G9_READ_TRAIN/G9_SPLIT_HOP/G9_SPLIT_RESUME/G9_SHARE_GRACE_MS (a0fa193,b12da24,d3ea270,fddbe14,d341ba5,c4743ec,2d52bcf,94a8c3f), writer budget shared rows for 3-4 writers (6b45d96,16a801c), checkpoint LRU (703b3f2), stopped-read cleanup/API fixes (37013d1,1e94b7e,2c0b489,eaef37e,7b60c09,1ae6d15,1908849,831d57c,c9d26b1), loader checks (0333597). Release is single-slot row split (run/engine/hg9/config.json; forge/bench.py server has no --slots) and the score measures one user; none is worth a port for it.",
+   "evidence": [
+    "git log 9f68dec..upstream-pin commits listed above; upstream docs/env.md:195-200 G9_SPLIT_FIFO/RESUME/HOP/READ_TRAIN/SHARE_GRACE_MS all layer-split or --slots>1; 2d52bcf commit says issue-37 switches opt-in after FIFO lost reuse (297.7 s vs 184.7 s).",
+    "Release config run/engine/hg9/config.json: env G9_RSPLIT=0,1, G9_KV_HOST=1, args --mtp auto; forge/bench.py:146-190 measure() starts Server without --slots and sends sequential chat requests; docs/spec.md:10 many users at once is not a target."
+   ],
+   "kind": "read in source",
+   "confidence": 0.85,
+   "applies_to_gfx900": false,
+   "effect": "Out of scope for the score; row split single slot is the release configuration."
+  },
+  {
+   "claim": "Effective defaults in upstream 2.1.3 code do not match upstream docs/env.md for many new switches, so a porter must read the code: G9_RS_BAL off in code (upstream qwen35.hip:2682) vs docs 1 (:187); G9_RS_P2P on in code (rs_p2p.inc:18) vs docs 0 (:191); G9_RS_PF off in code (rs_pf.inc:63) vs docs 1 (:192); G9_RS_OUT/FOLD/HC/HC_FN/FFN3 all require the env var to be set (off: rs_out.inc:163, rs_fold.inc:114, rs_hc.inc:489-490, qwen4_rsplit.inc:736); G9_RS_MTP on but G9_RS_MTP_MOE off (rs_mtp.inc:22,26); G9_RS_GDN, G9_RS_FFN5, G9_PF_ATT, G9_PF_MMQ on (rs_gdn.inc:266, qwen4_rsplit.inc:747, qwen4_qsa.inc:694, gemm.hip:1418).",
+   "evidence": [
+    "git show upstream-pin:docs/env.md line 187 G9_RS_BAL 1, line 189 G9_RS_FFN5 1, line 191 G9_RS_P2P 0, line 192 G9_RS_PF 1.",
+    "git grep over upstream-pin source: qwen35.hip:2682 G9_RS_BAL requires getenv&&atoi; rs_p2p.inc:17-18 returns unless arg non-zero (on by default); rs_pf.inc:63 requires getenv&&atoi; rs_out.inc:163, rs_fold.inc:114, rs_hc.inc:489-490, qwen4_rsplit.inc:736 require getenv&&atoi; rs_mtp.inc:22 on, :26 MOE requires getenv&&atoi."
+   ],
+   "kind": "read in source",
+   "confidence": 0.95,
+   "applies_to_gfx900": true,
+   "effect": "Read upstream code/commits, not docs or commit titles, when porting; several defaults were retracted after A/B but docs were not updated."
+  }
+ ],
+ "tickets": [
+  {
+   "id": "R03-01",
+   "title": "Own-copy MTP head input h on the row split, including prompt prefill pairs",
+   "kind": "code",
+   "lane": "spec",
+   "exact": true,
+   "expected_gain_pct": 0.7,
+   "confidence": 0.4,
+   "cost": "S",
+   "files": [
+    "src/models/qwen3.8-27b/qwen35.h",
+    "src/models/qwen3.8-27b/qwen35.hip",
+    "src/models/qwen4-35b-a3b/qwen4_host.inc",
+    "src/models/qwen4-35b-a3b/rs_mtph.inc",
+    "docs/env.md"
+   ],
+   "why": "Upstream 4f85fcb (G9_RS_MTP) part 1 is on by default in 2.1.3 (rs_mtp.inc:21-24) and removes the k_ts_sum exchange of the MTP head input h when h is hbuf_ or mtph_; upstream never measured part 1 alone (built only, not run on a GPU). Fork still calls ts_h on every q4_mtp call (qwen4_host.inc:752 -> qwen35.hip:2359-2366), and its own G9_RS_MTP (tsplit.inc:429-444) only cuts head expert/attn_output weights, so part 1 is not in the seed backlog. The fork also has a bigger instance upstream missed: q4_prefill's pairs() (qwen4_host.inc:679-684) builds hcat_ on both ranks inside fanned prefill (qwen35.hip:3742) and then calls q4_mtp with k=P tokens; ts_h exchanges P*HW floats = P*8192*4 B = P*32 KiB per rank each way via comm_->sum/k_ts_suml. Release config uses --mtp auto (depth 6 for the 12-07 head, mtp_head.cpp:100-105) and the server passes mtp_pairs=true for prompts >24 tokens (g9-server.cpp:765-766). Arithmetic at measured GPU0 x8 rate 6.90/7.08 GB/s (sources/helios/adjudication.md:52): pp512 one chunk P~500 -> 2*16 MB/6.9 = 4.6 ms of ~0.31 s (~1.5%); pp2048 two chunks P~950 -> 2*60.8 MB/6.9 = 17.6 ms of ~1.1 s (~1.6%); pp8192 eight chunks P~1000 -> 8*64 MB/6.9 = 74 ms of ~4.7 s (~1.6%). Weighted prefill part 0.40 * ~1.5% = ~0.6% score. Decode draft steps also drop (up to 6 calls/cycle, 32-192 KB each; ~0.1-0.2% score). Expected ~0.7% score, exact (k_rs_mtph_h adds +0.0f, matching k_ts_sum's h + zero). The seed backlog has no MTP h-exchange ticket.",
+   "how": "1. Read upstream git show upstream-pin:src/models/qwen4-35b-a3b/rs_mtp.inc lines 1-72 (part 1 only; ignore rs_mtp_cut/rs_mtp_moe because fork's tsplit.inc:429-444 already cuts Q8_0 head experts/attn_output by rows, default on, and upstream turned its MOE part off as slower). Upstream hooks are qwen35.hip:3940-3943 (tag before ts_run) and qwen4_host.inc:517 (rs_mtp_h).\n2. Add src/models/qwen4-35b-a3b/rs_mtph.inc and include it in qwen35.hip after qwen4_rsplit.inc (fork line 2327), inside namespace g9. Contents: kernel __global__ void __launch_bounds__(256) k_rs_mtph_h(const float *s, float *d, int n) { int i = blockIdx.x*256+threadIdx.x; if (i<n) d[i] = s[i] + 0.0f; }; namespace tag storing {const TsComm *c; int buf; size_t off} plus a scope that clears it; Qwen35::rs_mtph_tag(const float *h) runs only when rs_ && comm_ && ts_rank_==0 && c_.qwen4 && G9_RS_MTPH on, and compares h against hbuf_.as<float>() and mtph_.as<float>() to store buffer id + offset (never compare rank0's pointer on rank1; both ranks use the stored id/offset on their own copy); rs_mtph_h(h,n): if tag invalid/off or bounds fail (off+n > b.n/4 || n*4 > ts_hin_.n) return ts_h(h,n), else launch k_rs_mtph_h from b+off into ts_hin_ (allocated in ctor qwen35.hip:2691 when comm_) and return it. Declare the two methods in qwen35.h next to ts_h.\n3. Decode path: in Qwen35::mtp (fork qwen35.hip:4127-4128), inside if (ts_fan()), call rs_mtph_tag(h) before ts_run and hold the clearing scope until ts_run returns. In q4_mtp replace h = ts_h(h, (size_t)n*HW) (fork qwen4_host.inc:752) with h = rs_mtph_h(h, (size_t)n*HW). Server decode hits this: settle sets S.ph = m.h_n(0) (hbuf_) and extra drafts call m.mtp(m.mtp_h()) (mtph_) (g9-server.cpp:1003,1013,1147); server-assembled S.hb and hcat keep ts_h through the invalid tag.\n4. Prefill pairs extension: in fork q4_prefill's pairs lambda (qwen4_host.inc:679-684) hrows/hbuf_ rows 1..k-1 are mirrored on both ranks at chunk end (q4_hcpf.inc:117-118 whole()+copy; q4_body mode 1 qwen4_host.inc:610; G9_HC_OWN is reset at the last layer :595), but hpend_ row0 is not guaranteed mirrored because server writes m.hpend() on the main/rank0 thread only (tools/g9-server.cpp:701,778). So exchange only row0: on both ranks call const float *h0 = ts_h(hpend_.as<float>(), HW); then hipMemcpyAsync h0 -> hcat_.p (HW*4), copy own hrows rows 1..k-1 -> hcat_+HW, update own hpend_ from hrows+(k-1)*HW as before. Then call q4_mtp with an own flag: add bool h_own=false to q4_mtp (declared in qwen35.h, only the pairs() call passes true; server/g9-gen calls keep false), or a thread_local flag set only inside pairs(); inside q4_mtp if h_own && rs_ && comm_ copy hcat_ -> ts_hin_ with k_rs_mtph_h (bounds-checked, else ts_h) and use ts_hin_ instead of rs_mtph_h. Do NOT tag hcat_ by pointer globally: server forward_n chunks fill hcat_ on rank0 only then call m.mtp(m.hcat(),...) (g9-server.cpp:776-779,478-482; g9-gen.cpp:458-461,466-470).\n5. Switch/document: G9_RS_MTPH default 1 in docs/env.md; leave existing G9_RS_MTP (tsplit.inc:429-444 head-expert cut) untouched. For A/B, G9_RS_MTPH=0 restores ts_h everywhere.\n6. Verify: build in the container via the ticket worktree; hg9 exact (widths 1..24, check-n 0, same logits/text); hg9 quick prefill and hg9 quick decode/--switch micro; add a temporary stderr counter of k_rs_mtph_h vs ts_h calls to confirm hits (decode: every draft call; prefill: P tokens per chunk). Test pp512/pp2048/pp8192 via the gate A/B, plus second-turn prefix reuse, short prompts <=24 tokens, and G9_HC_OWN=1 / G9_RS_FFN_COL=0/1 / G9_RS_KO=0/1. Expected: ts_h GPU time removed, no new VRAM beyond existing ts_hin_ (already sized max(NMAX,pm_)*HW*4).",
+   "accept": "The gate's own A/B: score at least +0.5% and larger than its standard error, no metric down more than 1%, same greedy replies and equal KLD/top-1/PPL (exact). hg9 exact passes at widths 1..24. pp512, pp2048 and pp8192 each rise; a call counter shows zero ts_h exchanges for tagged hbuf_/mtph_ draft calls and only one HW-row exchange per prompt chunk.",
+   "risks": "If rank1's hbuf_ diverges in any configuration (e.g. G9_HC_OWN active in a forward_n pairs call, or a future server path fills hcat_ on one rank), outputs change: start with the decode tag only (upstream part 1), verify, then add the hcat_ pairs extension; on any bounds fail fall back to ts_h. hpend_ row0 must be broadcast as in step 4 because tools/g9-server.cpp:701,778 writes it on rank0 only. Draft tokens are only drafts (verify decides text) but different drafts change acceptance and speed; the same-text/KLD gates still must pass. No new VRAM, no host memory.",
+   "priority": 78,
+   "source": "upstream 4f85fcb (G9_RS_MTP part 1) + R03 finding; fork extension for q4_prefill pairs"
+  }
+ ],
+ "open_questions": [
+  "PF-03 in workflow/backlog.json says port rs_pf.inc, which hooks TsComm::join; fork default prefill uses TsComm::sum/k_ts_suml (see finding). The orchestrator should amend PF-03 to target sum/k_ts_suml or note the redesign.",
+  "DEC-03/DEC-08 how text omits G9_Q4_GRAPH: layer_gdn/layer_gdn_n are captured in the decode/draft graph (143172f). Confirm QInt<&Q4Step::conv>, TsComm::sq<&Q4Step::seq>, and allocating rsg_ in the ctor before capture.",
+  "DEC-01 (G9_RS_BAL) expects default on, but upstream b3aadab turned it off after a flat two-text micro; test default off unless this rig's core pinning changes the result.",
+  "P2P direction/availability on native ROCm 7.14: digest reports sockets allow it at 3 GB/s but no result file in results/; G9_RS_P2P logs the can-access-peer matrix. Decide whether k_ts_suml lbuf/lflg (16 MiB) move to peer VRAM or stay on host.",
+  "Does fork's own G9_RS_MTP head-expert row cut default on (tsplit.inc:429-444) actually speed up the 12-07 Q8_0 head on this rig? It is undocumented in env.md and upstream found its equivalent slower.",
+  "PF-01 (seed/pf-att) compiles clang17 never run and hits only QSA prompts >2051 tokens (pp8192, not pp2048 ~1900); measure its gain on gfx900 before scheduling other prefill work.",
+  "c477177's pageable-upload stall (>64 KiB) is unobserved on gfx900 ROCm 7.14; run a pp512-8192 MTP session with G9_SLOW_MS=250 and check rocprof/HSA registrations.",
+  "At 196K context host KV is ~4-6 GB; check the fork's movable memory log line on release start before considering 9fbe10f PagePins / G9_PLE_LOCK.",
+  "Upstream G9_RS_GDN repeats steps 1-3 on P=4 blocks and uses emulated g9_sdot4 on gfx900; profile GDN phases (G9_PARTS) before/after DEC-03 to see if the MI50 +2% transfers.",
+  "For R03-01 prefill pairs, verify rank0/rank1 hbuf_ stay bit-identical under G9_HC_PF + G9_RS_FFN_COL + G9_TS_F16 + G9_HC_OWN=1; hpend_ row0 must stay exchanged because g9-server.cpp:701,778 writes it rank0-only."
+ ]
+}

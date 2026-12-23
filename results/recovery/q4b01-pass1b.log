@@ -1,0 +1,73 @@
+=== 07:17:16 q4b01 sv64 boundary ===
+ready 21.0
+512 0.62
+513 0.58
+514 0.54
+1024 0.87
+1025 0.82
+2048 1.56
+8192 7.0
+27823 24.51
+549 0.6
+549 0.11
+1025 0.51
+549 0.11
+[exit 0, 60 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-071720-500611.log]
+=== 07:18:20 q4b01 sv64 screen ===
+ready 20.5
+code 0 0 217.06
+code 1 0 258.14
+prose 0 0 160.25
+prose 1 0 135.06
+edit 0 0 406.6
+pp2048 0 0 1199.99
+[exit 0, 36 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-071826-509622.log]
+=== 07:19:02 q4b01 sv32 boundary ===
+ready 21.0
+512 0.62
+513 0.58
+514 0.54
+1024 0.88
+1025 0.82
+2048 1.59
+8192 7.04
+27823 24.61
+549 0.59
+549 0.11
+1025 0.51
+549 0.11
+[exit 0, 60 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-071905-515380.log]
+=== 07:20:05 q4b01 sv32 screen ===
+ready 21.0
+code 0 0 216.51
+code 1 0 259.12
+prose 0 0 159.92
+prose 1 0 134.84
+edit 0 0 403.9
+pp2048 0 0 1204.7
+[exit 0, 37 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-072011-524397.log]
+=== 07:20:48 q4b01 att32 boundary ===
+ready 20.5
+512 0.59
+513 0.58
+514 0.54
+1024 0.87
+1025 0.82
+2048 1.54
+8192 7.0
+27823 24.64
+549 0.59
+549 0.11
+1025 0.51
+549 0.11
+[exit 0, 60 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-072051-530162.log]
+=== 07:21:51 q4b01 att32 prefill ===
+ready 20.5
+pp512 0 0 1087.88
+pp512 0 1 1118.27
+pp2048 0 0 1189.44
+pp2048 0 1 1208.19
+pp8192 0 0 1140.61
+pp8192 0 1 1141.22
+[exit 0, 44 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-072156-539248.log]
+=== PASS 1B COMPLETE 07:22:41 ===

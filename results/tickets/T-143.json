@@ -1,0 +1,78 @@
+{
+ "ticket": {
+  "id": "T-143",
+  "title": "Resolve SDMA event-wait behavior for 2-16 MiB two-stream exchanges with timeout",
+  "kind": "measure",
+  "lane": "prefill",
+  "exact": true,
+  "expected_gain_pct": 0.0,
+  "files": [
+   "run/scratch/R09/pcie_r09b.out",
+   "sources/digests/rig-facts.md"
+  ],
+  "why": "rig-facts:39 says SDMA copies that wait on another stream's event crawl and says use kernel copies or copies waiting on nothing; R12#4 tested only 8-64 KB in-stream copies on 7.14 and saw no 2 ms stall; T-109 and PF-03 rely on large copy-engine two-stream exchanges. The conflict must be resolved with a bounded measurement; two-stream copy is only 12.7% faster at 2 MiB, capping T-109/PF-03 near +0.4% score.",
+  "how": "After HALT is cleared and the health audit passes: under hg9 gpu --max 300 microbench on card0 x8 and card1 x16: 2, 8 and 16 MiB each way with the copy engine in three modes (no dependency, stream-internal, event wait on another stream) and k_ts_xch baseline; wrap each case in timeout 30 s; log temperatures; stop on a trip. Report ms and GB/s each way and whether any event-wait mode hangs or crawls.",
+  "accept": "results/HW_SDMA.md table for 2/8/16 MiB on both cards, event/no-event vs kernel xch, with timeouts and outcomes; conclusion for T-109/PF-03 and whether SDMA event waits must be avoided; no engine change; no hang beyond 30 s.",
+  "risks": "Copy-engine or event wait could hang the GPU; always use a timeout, test one mode at a time, rely on the hg9 watchdog; HALT blocks; short lease.",
+  "review_note": "Resolve SDMA event-wait behavior for 2-16 MiB two-stream exchanges with timeout: conflicting R12#4/#14 vs rig-facts warning; CFG-02 G9_RS_DMA=32 caused illegal memory access/quarantine; do not retest copy-engine until audited; before T-109/CFG-02."
+ },
+ "result": {
+  "status": "blocked",
+  "summary": "BLOCKED by /var/lib/study/HALT: root-owned 49 B file still reads '2026-12-20T05:11:53Z 0000:09:00.0 mem unreadable' at 2026-12-21 01:52 UTC, after the 20:34:27 UTC host boot; run/STATUS.txt warns gpu_halt, no owner-recovery event exists after 05:08:55, and forge/gpu.py:401-403 + docs/directive.md:5,11,29,37,39 forbid a GPU lease. No hg9 gpu, microbench, rocminfo or HIP query ran; no engine change. results/HW_SDMA.md was written with the blocked 2/8/16 MiB table and the full post-HALT protocol.\n\nExisting evidence (does not resolve event-wait behavior): rig-facts:39's warning matches upstream commit 1749b3b ('SDMA copy over 16 KB stalls a busy stream ~2 ms', src/core/device.h:15-18) and has no this-rig event-wait measurement. R12#4 measured on 7.14 same-stream H2D after a spin kernel at 4.9/15.2/156.7 us for 8 KiB/64 KiB/1 MiB and another-stream copy deltas 0.1/2.6/25.6 us at 32 KiB/64 KiB/1 MiB (no ~2 ms stall), but only single-card <=1 MiB with no cross-stream event wait. R09#16 (pcie_r09b.hip:130-143) measured copy-engine H2D+D2H 2 MiB each way with two independent streams and NO events: card0 0.338 ms=6.21 GB/s each way, card1 0.210 ms=9.99 GB/s each way; k_ts_xch baseline 2 MiB fp16 each way 0.387 ms=5.42 GB/s (8 blocks 0.365 ms), 8 MiB fp32 each way 1.343 ms=6.25 GB/s. The 2 MiB copy-engine gain on limiting card0 is 12.7% (0.049 ms/exchange, ~7.8 ms/chunk = ~0.4% score cap). At 8 MiB k_ts_xch 6.25 GB/s vs 64 MiB copy-engine 6.46 GB/s each way card0, so larger-size gain is expected small; 16 MiB each way is unmeasured and exceeds R09's 8 MiB host slot.\n\nConclusion: whether 2-16 MiB SDMA copies that wait on another stream's event hang, crawl or behave like no-dependency is UNRESOLVED; T-109 and any copy-engine/CFG-02 retry must wait for the bounded measurement. PF-03 remains dropped; T-109 stays capped ~0.4%; CFG-02 G9_RS_DMA=32 stays quarantined (events.jsonl:163). G9_RS_DMA is read only in TsComm::join (qwen4_rsplit.inc:1133), not on the default k_ts_xch exchange path. Interim safety rule only (not a measured conclusion): do not add copies that wait on another stream's event. Read-only 01:50-01:52 UTC: caps 140 W card0 / 115 W card1, temps 15-19 C, KFD proc empty, run/gpu.want=gate DEC-01; GPU1 root port 0000:00:03.0 and bridge 0000:07:00.0 read x1/16 idle (same anomaly recorded in results/HW_MEMORY.md at 01:36), so card1 must not be assumed x16 until the health audit verifies width under load.",
+  "exact": true,
+  "evidence": [
+   "Command 2026-12-21 01:50-01:52 UTC: stat /var/lib/study/HALT -> size=49 mtime=2026-12-20 05:11:53.470176076 +0000 owner=root; cat -> '2026-12-20T05:11:53Z 0000:09:00.0 mem unreadable'; run/STATUS.txt -> 'WARNING gpu_halt: ... All GPU work waits until you remove /var/lib/study/HALT'.",
+   "run/STATUS.txt at 01:51 UTC: deadline 2026-12-21T08:37:20+00:00, tickets 2 accepted/2 done/14 dropped/34 failed/1 gating/10 implementing/38 queued/18 ready, 'GPUs free' but gpu_halt warning. /sys/class/kfd/kfd/proc empty; run/gpu.lease.json absent; run/gpu.want='gate DEC-01'; last run/gpu-hours.jsonl entry 2026-12-20T05:11:54 gate CFG-06 s=184.3.",
+   "run/logs/owner-recovery.log last two entries: 2026-12-20T05:08:49Z archived HALT -> HALT.cleared-20261220T050849Z; 2026-12-20T05:08:55Z hg9-campaign.service is active. No owner-recovery entry after 05:08:55. uptime -s = 2026-12-20 20:34:27; current uptime 5:16 at 01:51:21 UTC.",
+   "docs/directive.md:5,11,29,37,39: no GPU work starts under HALT; only CPU work starts; do not remove HALT/reboot/recover; do not start a GPU job while HALT exists. forge/gpu.py:401-403: if HALT.exists() lease timer resets and lease is blocked. Ticket 'how' begins 'After HALT is cleared and the health audit passes'.",
+   "journalctl -b 0 at 01:51 UTC: mi25-watchdog started and sudo hg9-root runtime-pm 0000:06:00.0 on / 0000:09:00.0 on at 2026-12-20 20:36:38; campaign log 20:36:42 [halt] /var/lib/study/HALT: 2026-12-20T05:11:53Z 0000:09:00.0 mem unreadable.",
+   "Read-only hwmon 01:52 UTC: card0 0000:06:00.0 temp1/2/3=15000/15000/19000 mC, power1_cap=140000000, pwm1=24, fan1_input=0; card1 0000:09:00.0 temp1/2/3=15000/16000/19000 mC, power1_cap=115000000, pwm1=24, fan1_input=0.",
+   "Read-only PCIe widths 01:51 UTC: GPU0 0000:00:02.2 8/8, 0000:04:00.0 8/16, 0000:05:00.0 16/16, 0000:06:00.0 16/16 (min x8); GPU1 0000:00:03.0 1/16, 0000:07:00.0 1/16, 0000:08:00.0 16/16, 0000:09:00.0 16/16; all current_link_speed 8.0 GT/s PCIe. results/HW_MEMORY.md §2/§7 recorded the same x1 anomaly at 01:36:56 UTC.",
+   "sources/digests/rig-facts.md:39: 'SDMA copies that wait on another stream's event crawl. Use kernel copies, or copies that wait on nothing.' (no citation on that line); :10-12 host copy rates 6.90/7.08 GB/s GPU0, 13.51/14.13 GPU1.",
+   "git -C run/engine show 1749b3b: commit 'Small host-device copies as shader blits (GPU_FORCE_BLIT_COPY_SIZE=64 default)...' message: 'ROCm sends a copy over 16 KB through the SDMA engine, which stalls a busy stream about 2 ms: the PLE rows of any step with 3 or more columns...'; src/core/device.h:15-18 carries the same claim and setenv GPU_FORCE_BLIT_COPY_SIZE=64.",
+   "research/R12.json findings[4] and run/scratch/R12/new/out3_base.txt:12-26: after 142 us spin kernel, same-stream H2D copy delta_same=4.882/5.973/14.339/156.217 us at 8/16/64 KiB/1 MiB; other-stream delta_other=-0.299/-0.092/2.577/25.626 us; 'No ~2 ms SDMA stall was reproduced on this 7.14 rig.' Only single-card H2D up to 1 MiB, no cross-stream event wait.",
+   "research/R12.json findings[14]; run/scratch/R12/new/out_base_b.txt:113,115 vs out_sdmaoff.txt:113,115: default SDMA enabled on gfx900; HSA_ENABLE_SDMA=0 slows 1 MiB H2D 159.463 vs 209.138 us and 16 MiB 2421.283 vs 2946.120 us (6.929 vs 5.695 GB/s).",
+   "run/scratch/R09/pcie_r09b.hip:130-143: copy-engine H2D on s1 + D2H on s2, two independent non-blocking streams, no events, pinned 2 MiB host buffer, 100 reps on each card. pcie_r09b.out:9-10: card0 0.338 ms=6.21 GB/s each way; card1 0.210 ms=9.99 GB/s each way.",
+   "run/scratch/R09/pcie_r09.out:33-37: k_ts_xch fp16 2 MiB each way blocks=16 0.387 ms=5.42 GB/s (8 blocks 0.365 ms=5.74); fp32 4 MiB each way 0.678 ms=6.19 GB/s; fp32 8 MiB each way 1.343 ms=6.25 GB/s. pcie_r09c.out:1-7: 2 MiB fp16 default 0.435 ms=4.82 GB/s, 8 blocks 0.368 ms=5.70. pcie_bench.out:9,14: 64 MiB H2D+D2H each way card0 6.46 GB/s, card1 10.46 GB/s.",
+   "Arithmetic from R09: 1 - 0.338/0.387 = 12.66% copy-engine gain at 2 MiB on card0; 0.387-0.338=0.049 ms/exchange. R09 make_out.py:48,178: 160 layer exchanges of 2 MiB each way = 320 MiB each way per 1024-token chunk; 0.049 ms x 160 = 7.84 ms/chunk (~1.1% prefill, ~0.4% score cap; reviews/ADJUDICATION.md:81; docs/spec.md:103). 8 MiB k_ts_xch 6.25 GB/s vs 64 MiB copy-engine 6.46 GB/s each way card0: derived small headroom at 8/16 MiB.",
+   "run/engine/src/models/qwen4-35b-a3b/qwen4_rsplit.inc:1123-1148: G9_RS_DMA read at :1133 inside TsComm::join; DMA branch issues hipMemcpyAsync D2H, k_rs_join, hipMemcpyAsync H2D all on stream s (no cross-stream event wait). reviews/ADJUDICATION.md:79-83: TsComm::join not called by default Qwen4 row split path; k_ts_xch already overlaps out/in; PF-03 dropped; T-109 capped ~0.4%; T-143 resolves SDMA event-wait before any copy-engine change.",
+   "run/state/events.jsonl:163 (2026-12-20T02:01:32Z ticket-rejected CFG-02): 'owner quarantine: the G9_RS_DMA=32 candidate produced an illegal memory access at qwen4_host.inc:319 and the GPU reset/HALT at 2026-12-19T21:50Z; do not retest until the copy-engine path is audited (T-143/T-109)'.",
+   "run/engine/src/models/qwen4-35b-a3b/qwen4_host.inc:311-320: q4_stage records/waits pin_ev_ with hipEventSynchronize(pin_ev_) at :319; G9_RS_DMA is read only in qwen4_rsplit.inc:1133, so the recorded CFG-02 causal link is unproven from source and the quarantine remains.",
+   "results/HW_SDMA.md (created by this ticket): status BLOCKED; section 4 table has all 2/8/16 MiB card0/card1 k_ts_xch vs copy-engine no-dependency/stream-internal/event-wait cells marked NOT MEASURED (HALT); section 5 lists bounded post-HALT protocol with timeout -k 5 30 per case, one mode at a time, temps, stop rules, enlarged >=16 MiB host slots."
+  ],
+  "expected_gain_pct": 0.0,
+  "lessons": [
+   "Under HALT a measure ticket must return blocked: /var/lib/study/HALT remained latched at 01:52 UTC after the 20:34:27 boot, no lease since 2026-12-20T05:11:54, and forge/gpu.py:401-403 + directive lines 5/11/29/37/39 forbid starting a GPU job.",
+   "rig-facts:39's SDMA event-wait-crawl warning traces to upstream commit 1749b3b's claim that an SDMA copy >16 KB stalls a busy stream ~2 ms; it has no this-rig event-wait measurement. R12#4 tested only <=1 MiB in-stream or independent-stream copies and saw no 2 ms stall on 7.14.",
+   "Existing R09 copy-engine data (pcie_r09b.hip:130-143) is two independent streams with no events and only 2 MiB, on one card at a time; it cannot answer event-wait behavior or 8/16 MiB. k_ts_xch 2 MiB baseline is 0.387 ms vs 0.338 ms card0 copy-engine (12.7%).",
+   "R09's k_ts_xch host slot is capped at 8 MiB (TSL_FLOATS=1<<21 floats), so a 16 MiB-each-way baseline needs larger host buffers (>=4<<20 floats) in the new microbench; also 8 MiB k_ts_xch (6.25 GB/s each way) is already near the 64 MiB copy-engine rate on card0 (6.46 GB/s each way), so expect little gain above 2 MiB.",
+   "G9_RS_DMA is read only in TsComm::join (qwen4_rsplit.inc:1133) and uses one stream with in-stream ordered copies, not cross-stream event waits; default Qwen4 row split uses k_ts_xch (reviews/ADJUDICATION.md:81; docs/spec.md:103), and CFG-02 stays quarantined (events.jsonl:163).",
+   "GPU1 root port 0000:00:03.0 and bridge 0000:07:00.0 read x1/16 idle at 01:51 UTC (also results/HW_MEMORY.md at 01:36:56), while the endpoint reads x16/16; the health audit must verify GPU1 width under load before any card1 x16 claim."
+  ],
+  "follow_ups": [
+   {
+    "title": "Run T-143 SDMA event-wait bench for 2/8/16 MiB two-stream exchanges",
+    "kind": "measure",
+    "lane": "prefill",
+    "exact": true,
+    "expected_gain_pct": 0.0,
+    "confidence": 0.95,
+    "cost": "S",
+    "files": [
+     "results/HW_SDMA.md",
+     "run/scratch/R09/pcie_r09b.hip",
+     "run/scratch/R09/pcie_r09.hip"
+    ],
+    "why": "T-143 is blocked by /var/lib/study/HALT, so no 2/8/16 MiB copy-engine measurement exists. Existing R09 data covers only 2 MiB copy-engine on two independent streams with no events and one card at a time; R12#4 covers only <=1 MiB single-card in-stream/independent copies. Whether SDMA copies that wait on another stream's event crawl or hang for 2-16 MiB remains unresolved, and T-109 (~0.4% cap) plus any CFG-02 G9_RS_DMA retry wait on it. results/HW_SDMA.md already contains the pre-registered expectations, case matrix and protocol.",
+    "how": "After the owner clears HALT, the recovery sequence and the bounded ./hg9 gpu --max 120 query pass, and T-140 reports safe (including both card link widths under load and both copy rates at current caps): (1) CPU-compile a microbench adapting pcie_r09b.hip copy-engine loop and pcie_r09.hip k_ts_xch kernels with >=16 MiB host slots; do not modify engine. (2) Under hg9 gpu --max 300, one mode at a time, each case wrapped in timeout -k 5 30 ./sdma_bench <2|8|16> <card0|card1> <mode>; log hwmon edge/junction/mem and caps before/after, check KFD proc empty, stop the lease on first timeout/error or temp 77/82/92 C. Modes: k_ts_xch two-card baseline; copy-engine no dependency (two non-blocking streams, H2D concurrent with D2H, no events); copy stream-internal (H2D then D2H on one stream); copy event wait on another stream (s1 H2D -> hipEventRecord -> s2 hipStreamWaitEvent -> D2H, plus cyclic s1<->s2 event ping-pong). Report ms and GB/s each way per size/card/mode and OK/HANG/CRAWL outcome. If GPU1 upstream width is still x1, record it, do not label card1 x16, and report/abort card1 cases. Repeat each case at least twice; fill the table in results/HW_SDMA.md and apply its decision rules to T-109/PF-03/CFG-02.",
+    "accept": "results/HW_SDMA.md table filled for 2/8/16 MiB on card0 and card1: k_ts_xch baseline and copy-engine no-dependency, stream-internal and event-wait ms + GB/s each way, per-case timeout/outcome, temperatures, link widths and caps; explicit conclusion whether event-wait hangs/crawls and whether T-109/PF-03/CFG-02 wait or proceed; no engine change and no hang beyond 30 s per case.",
+    "risks": "Copy-engine or event wait may hang or reset a huge page/card; wrap every case in timeout 30 s, test one mode at a time, rely on the hg9 watchdog, stop on any timeout/trip, log temps. HALT and T-140 gate the run; do not start while HALT exists. Verify GPU1 link width under load first (idle reads x1/16). Copy-engine/CFG-02 stays quarantined until the audit table exists.",
+    "depends": [
+     "T-140"
+    ],
+    "priority": 55,
+    "source": "results/HW_SDMA.md"
+   }
+  ]
+ }
+}

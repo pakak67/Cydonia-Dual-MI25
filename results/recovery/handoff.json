@@ -1,0 +1,240 @@
+{
+  "peak_usd_including_earlier_reviews": 0.284338,
+  "team": {
+    "coordinator": "REPORT.md",
+    "teams": {
+      "performance": {
+        "layout": "Audit the memory assumptions behind asymmetric splits using the Avalon comparison. Design a CPU allocation check.",
+        "latency": "Separate serial layer latency, copy time and peer waiting. Produce a measurement plan and a small offline timing analyzer.",
+        "speculation": "Use the MTP data and controller source. Draft one measured, reversible improvement or reject changes with evidence.",
+        "prefill": "Assess the chunk sweep and host cache constraints. Draft a benchmark or a single isolated candidate."
+      },
+      "correctness": {
+        "exchange": "Audit exchange progress and P2P fallback. Draft an offline C++ regression test.",
+        "validation": "Audit the trial harness for false passes. Draft a focused corrective patch with a unit test.",
+        "cache": "Review cache boundaries and MTP state, including Avalon pitfalls. Draft a regression test with expected invariants.",
+        "regression": "Audit the ABBA scorer, matching and thresholds. Draft a narrow fix and CPU regression tests."
+      }
+    },
+    "failures": []
+  },
+  "calls": {
+    "foreman-initial": {
+      "REPORT": [
+        "stop",
+        false,
+        0.0066783
+      ],
+      "coordinator-plan": [
+        "stop",
+        false,
+        0.0037322999999999996
+      ],
+      "correctness-brief": [
+        "stop",
+        false,
+        0.0050649
+      ],
+      "correctness-cache": [
+        "length",
+        false,
+        0.0092499
+      ],
+      "correctness-exchange": [
+        "length",
+        false,
+        0.0087558
+      ],
+      "correctness-regression": [
+        "length",
+        false,
+        0.0080601
+      ],
+      "correctness-review": [
+        "length",
+        false,
+        0.0076521
+      ],
+      "correctness-validation": [
+        "length",
+        false,
+        0.0092487
+      ],
+      "performance-brief": [
+        "stop",
+        false,
+        0.004743600000000001
+      ],
+      "performance-latency": [
+        "length",
+        false,
+        0.0085692
+      ],
+      "performance-layout": [
+        "length",
+        false,
+        0.008799
+      ],
+      "performance-prefill": [
+        "stop",
+        false,
+        0.0078396
+      ],
+      "performance-review": [
+        "length",
+        false,
+        0.0082749
+      ],
+      "performance-speculation": [
+        "length",
+        false,
+        0.009953099999999998
+      ]
+    },
+    "foreman": {
+      "REPORT": [
+        "stop",
+        false,
+        0.005832899999999999
+      ],
+      "coordinator-plan": [
+        "stop",
+        true,
+        0.0037322999999999996
+      ],
+      "correctness-brief": [
+        "stop",
+        true,
+        0.0050649
+      ],
+      "correctness-cache": [
+        "stop",
+        false,
+        0.006078599999999999
+      ],
+      "correctness-exchange": [
+        "stop",
+        false,
+        0.0063621
+      ],
+      "correctness-regression": [
+        "stop",
+        false,
+        0.00546
+      ],
+      "correctness-review": [
+        "stop",
+        false,
+        0.006697799999999999
+      ],
+      "correctness-validation": [
+        "stop",
+        false,
+        0.007221
+      ],
+      "performance-brief": [
+        "stop",
+        true,
+        0.004743600000000001
+      ],
+      "performance-latency": [
+        "stop",
+        false,
+        0.0051483
+      ],
+      "performance-layout": [
+        "stop",
+        false,
+        0.0057201000000000005
+      ],
+      "performance-prefill": [
+        "stop",
+        true,
+        0.0078396
+      ],
+      "performance-review": [
+        "stop",
+        false,
+        0.006593399999999999
+      ],
+      "performance-speculation": [
+        "stop",
+        false,
+        0.006348899999999999
+      ]
+    },
+    "revisions": {
+      "REPORT": [
+        "stop",
+        false,
+        0.0060357
+      ],
+      "coordinator-plan": [
+        "stop",
+        false,
+        0.005067
+      ],
+      "correctness-brief": [
+        "stop",
+        false,
+        0.0057924
+      ],
+      "correctness-cache": [
+        "stop",
+        false,
+        0.006956999999999999
+      ],
+      "correctness-exchange": [
+        "stop",
+        false,
+        0.0080445
+      ],
+      "correctness-regression": [
+        "stop",
+        false,
+        0.006045599999999999
+      ],
+      "correctness-review": [
+        "stop",
+        false,
+        0.0072908999999999995
+      ],
+      "correctness-validation": [
+        "stop",
+        false,
+        0.0085449
+      ],
+      "performance-brief": [
+        "stop",
+        false,
+        0.0061101
+      ],
+      "performance-latency": [
+        "stop",
+        false,
+        0.0059697
+      ],
+      "performance-layout": [
+        "stop",
+        false,
+        0.0071805
+      ],
+      "performance-prefill": [
+        "stop",
+        false,
+        0.0068727
+      ],
+      "performance-review": [
+        "stop",
+        false,
+        0.0063051
+      ],
+      "performance-speculation": [
+        "stop",
+        false,
+        0.0079251
+      ]
+    }
+  },
+  "review_packet": "run/recovery/foreman/revisions/REPORT.md"
+}

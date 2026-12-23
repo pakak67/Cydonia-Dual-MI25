@@ -1,0 +1,140 @@
+#!/bin/bash
+# /usr/local/sbin/hg9-root (root:root 0755), installed by kickoff.sh: the campaign's only way to root after kickoff.
+# A fixed list of verbs with checked arguments. It can lower a power cap, never raise one; it never touches a VBIOS, a
+# pp_table, clocks or voltages. `sudo hg9-root uninstall` removes it, its sudoers file and the campaign unit.
+set -euo pipefail
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+RUN_USER='@USER@'; RUN_GROUP='@GROUP@'; RUN_HOME='@HOME@'; ROOT='@ROOT@'; MAX_REBOOTS='@MAX_REBOOTS@'
+VAR=/var/lib/hg9; mkdir -p "$VAR"
+bad() { echo "hg9-root: $*" >&2; exit 2; }
+card() { [[ "${1:-}" =~ ^[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]$ ]] && [ "$(cat "/sys/bus/pci/devices/$1/vendor" 2>/dev/null)" = 0x1002 ] || bad "not an AMD card: ${1:-}"; }
+keep() { [ -e "$VAR/orig.$1" ] || printf '%s\n' "$2" > "$VAR/orig.$1"; }       # the value before our first change, for `restore`
+kfd() { [[ "${1:-}" =~ ^[0-9]+$ ]] && [ -d "/sys/class/kfd/kfd/proc/$1" ] || bad "pid ${1:-} does not hold the GPUs"; }
+groups_line() { local g l=""; for g in docker video render systemd-journal adm; do getent group $g >/dev/null && l="$l $g"; done; [ -z "$l" ] || echo "SupplementaryGroups=${l# }"; }
+thp() { sed 's/.*\[\(.*\)\].*/\1/' /sys/kernel/mm/transparent_hugepage/enabled; }
+aspm() { sed 's/.*\[\(.*\)\].*/\1/' /sys/module/pcie_aspm/parameters/policy; }
+
+case "${1:-}" in
+power-cap)                                    # power-cap BDF WATTS: 75..220 W, only downwards
+  card "${2:-}"; [[ "${3:-}" =~ ^[0-9]{2,3}$ ]] && (( $3 >= 75 && $3 <= 220 )) || bad "watts 75..220"
+  for f in /sys/bus/pci/devices/"$2"/hwmon/hwmon*/power1_cap; do
+    cur=$(cat "$f"); w=$(( $3 * 1000000 )); (( w <= cur )) || bad "the cap is $(( cur / 1000000 )) W; this helper never raises it"
+    keep "cap.$2" "$cur"; echo "$w" > "$f"; cat "$f"
+  done ;;
+perf)                                         # perf BDF auto|high
+  card "${2:-}"; [[ "${3:-}" =~ ^(auto|high)$ ]] || bad "auto|high"
+  f=/sys/bus/pci/devices/$2/power_dpm_force_performance_level; keep "perf.$2" "$(cat "$f")"; echo "$3" > "$f"; cat "$f" ;;
+runtime-pm)                                   # runtime-pm BDF on|auto: `on` keeps the card awake
+  card "${2:-}"; [[ "${3:-}" =~ ^(on|auto)$ ]] || bad "on|auto"
+  f=/sys/bus/pci/devices/$2/power/control; keep "rpm.$2" "$(cat "$f")"; echo "$3" > "$f"; cat "$f" ;;
+governor)
+  [[ "${2:-}" =~ ^(performance|schedutil|ondemand|powersave|conservative)$ ]] || bad governor
+  keep governor "$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor)"
+  for f in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do echo "$2" > "$f" 2>/dev/null || true; done
+  cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor ;;
+thp)
+  [[ "${2:-}" =~ ^(always|madvise|never)$ ]] || bad thp
+  keep thp "$(thp)"; echo "$2" > /sys/kernel/mm/transparent_hugepage/enabled; thp ;;
+aspm)
+  [[ "${2:-}" =~ ^(default|performance)$ ]] || bad aspm
+  keep aspm "$(aspm)"; echo "$2" > /sys/module/pcie_aspm/parameters/policy; aspm ;;
+restore)                                      # restore [governor|thp|aspm|perf]: that setting, or without a name every one (caps too), back to what it was
+  [[ "${2:-all}" =~ ^(all|governor|thp|aspm|perf)$ ]] || bad "restore [governor|thp|aspm|perf]"
+  for f in "$VAR"/orig.*; do
+    [ -e "$f" ] || continue
+    n=${f#"$VAR"/orig.}; [ "${2:-all}" = all ] || [ "${n%%.*}" = "$2" ] || continue
+    v=$(cat "$f")
+    case "$n" in
+      cap.*) for h in /sys/bus/pci/devices/"${n#cap.}"/hwmon/hwmon*/power1_cap; do echo "$v" > "$h" || true; done ;;
+      perf.*) echo "$v" > "/sys/bus/pci/devices/${n#perf.}/power_dpm_force_performance_level" || true ;;
+      rpm.*) echo "$v" > "/sys/bus/pci/devices/${n#rpm.}/power/control" || true ;;
+      governor) for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do echo "$v" > "$g" 2>/dev/null || true; done ;;
+      thp) echo "$v" > /sys/kernel/mm/transparent_hugepage/enabled || true ;;
+      aspm) echo "$v" > /sys/module/pcie_aspm/parameters/policy || true ;;
+    esac
+    rm -f "$f"; echo "restored $n = $v"
+  done ;;
+stop-unit)                                    # stop-unit NAME.service PID: only the unit whose process holds the GPUs
+  [[ "${2:-}" =~ ^[A-Za-z0-9@_.:-]+\.service$ ]] || bad unit
+  kfd "${3:-}"; grep -q "/$2" "/proc/$3/cgroup" || bad "pid $3 is not in $2"
+  systemctl stop "$2"; echo "stopped $2" ;;
+kill-kfd)
+  kfd "${2:-}"; kill -TERM "$2" 2>/dev/null || true; sleep 5
+  if [ -d "/sys/class/kfd/kfd/proc/$2" ]; then kill -KILL "$2" 2>/dev/null || true; fi ;;
+kmsg) dmesg 2>/dev/null | grep -i -E 'amdgpu|kfd|pcieport|AER' | tail -200 || true ;;
+install-docker)
+  command -v docker >/dev/null || { apt-get update -qq; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq docker.io; }
+  systemctl enable --now docker; getent group docker >/dev/null || groupadd docker; usermod -aG docker "$RUN_USER"; docker --version ;;
+install-units)                                # both units are written from here, never from a file an agent can edit
+  cat > /etc/systemd/system/hg9-campaign.service <<U
+[Unit]
+Description=CYDONIA build campaign (DeepSeek Flash agents in DeepSeek Harness)
+After=network-online.target docker.service
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=$RUN_USER
+Group=$RUN_GROUP
+$(groups_line)
+Environment=HOME=$RUN_HOME HG9_ROOT=$ROOT PYTHONUNBUFFERED=1
+WorkingDirectory=$ROOT
+ExecStart=/usr/bin/env python3 -m forge run
+Restart=on-failure
+RestartSec=20
+KillMode=mixed
+TimeoutStopSec=150
+LimitMEMLOCK=infinity
+LimitNOFILE=1048576
+
+[Install]
+WantedBy=multi-user.target
+U
+  cat > /etc/systemd/system/cydonia.service <<U
+[Unit]
+Description=CYDONIA inference server (Qwen4-35B-A3B on two MI25)
+After=network-online.target docker.service
+Wants=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+User=$RUN_USER
+Group=$RUN_GROUP
+$(groups_line)
+Environment=HOME=$RUN_HOME HG9_ROOT=$ROOT PYTHONUNBUFFERED=1
+WorkingDirectory=$ROOT
+ExecStart=/usr/bin/env python3 -m forge serve
+Restart=on-failure
+RestartSec=15
+KillMode=mixed
+TimeoutStopSec=90
+LimitMEMLOCK=infinity
+
+[Install]
+WantedBy=multi-user.target
+U
+  systemctl daemon-reload; echo "units installed" ;;
+campaign|server)
+  u=hg9-campaign.service; [ "$1" = server ] && u=cydonia.service
+  [[ "${2:-}" =~ ^(start|stop|restart|enable|disable|status|is-active)$ ]] || bad "$1 start|stop|restart|enable|disable|status"
+  systemctl "$2" "$u" --no-pager ;;
+reboot)                                       # at most MAX_REBOOTS in a campaign; the campaign unit resumes at boot
+  n=$(cat "$VAR/reboots" 2>/dev/null || echo 0); (( n < MAX_REBOOTS )) || bad "already rebooted $n times"
+  echo $(( n + 1 )) > "$VAR/reboots"; sync
+  # systemd can itself hang when amdgpu is wedged (2026-12-20 02:15). Do not
+  # leave the host up with a dead GPU: try a forced systemd reboot, then a
+  # kernel reboot. Restore the allowance only if both fail.
+  if timeout 25 systemctl reboot --force; then exit 0; fi
+  echo "hg9-root: systemctl reboot did not complete; forcing a kernel reboot" >&2
+  sync
+  if reboot -f; then exit 0; fi
+  echo "$n" > "$VAR/reboots"
+  bad "could not reboot; reboot count restored to $n" ;;
+uninstall)
+  "$0" restore || true
+  systemctl disable --now hg9-campaign.service 2>/dev/null || true
+  rm -f /etc/systemd/system/hg9-campaign.service /etc/sudoers.d/hg9 /usr/local/sbin/hg9-root; rm -rf "$VAR"
+  systemctl daemon-reload; echo "removed (cydonia.service, the server, stays; remove it with: systemctl disable --now cydonia; rm /etc/systemd/system/cydonia.service)" ;;
+*) sed -n 2,5p "$0"; grep -oE '^[a-z|-]+\)' "$0" | tr -d ')' | tr '\n' ' '; echo; exit 2 ;;
+esac

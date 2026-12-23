@@ -1,0 +1,101 @@
+fit: weights 9.1 GB + buffers 1.3 GB + KV 6 KiB a token x 131072 tokens: 11.3 of 17.1 GB free (most that fits: --ctx 1014784)
+fit: weights 7.5 GB + buffers 0.9 GB + KV 6 KiB a token x 131072 tokens: 9.2 of 17.1 GB free (most that fits: --ctx 1320960)
+load: setting token '<|message|>' (200023) attribute to USER_DEFINED (16), old attributes: 8
+load: setting token '<|start|>' (200022) attribute to USER_DEFINED (16), old attributes: 8
+dflash2: /home/user/models/muse-glimmer-1.5-30b/dflash-Muse-Glimmer-1.5-30B-Q4_K_M.gguf: 1.66 GB on the card, taps at layers 2 14 26 38 50
+g9-server: muse warm-up 2.30 s (G9_WARMUP=0 skips)
+g9-server: VRAM 8.9 of 17.2 GB in use
+g9-server: muse-glimmer-1.5-30b-ud-q4_k_xl on http://127.0.0.1:8080 (ctx 131072 a slot, 1 slots, mtp 0)
+g9-server: muse prompt 667 (0 reused) 3.58 s, 73 generated (stop), 106.4 tok/s, 6 DFlash2 cycles (11.33 drafts accepted a cycle)
+g9-server: muse prompt 301 (41 reused) 1.45 s, 130 generated (stop), 71.3 tok/s, 21 DFlash2 cycles (5.24 drafts accepted a cycle)
+g9-server: gpu1 throttled: 1110 MHz (top 1500), cap 115 W (at start 115 W), edge 34 C
+g9-server: muse prompt 10009 (41 reused) 76.73 s, 233 generated (stop), 45.5 tok/s, 42 DFlash2 cycles (4.57 drafts accepted a cycle)
+g9-server: muse prompt 11248 (10243 reused) 9.59 s, 748 generated (stop), 30.9 tok/s, 267 DFlash2 cycles (1.81 drafts accepted a cycle)
+g9-server: gpu1 throttled: 1121 MHz (top 1500), cap 115 W (at start 115 W), edge 43 C
+g9-server: muse prompt 12972 (11997 reused) 9.82 s, 331 generated (stop), 46.5 tok/s, 61 DFlash2 cycles (4.44 drafts accepted a cycle)
+g9-server: muse prompt 14467 (12971 reused) 15.47 s, 1139 generated (stop), 28.4 tok/s, 437 DFlash2 cycles (1.61 drafts accepted a cycle)
+g9-server: gpu1 throttled: 1104 MHz (top 1500), cap 115 W (at start 115 W), edge 42 C
+g9-server: muse prompt 16312 (15607 reused) 7.60 s, 228 generated (stop), 40.1 tok/s, 52 DFlash2 cycles (3.38 drafts accepted a cycle)
+g9-server: muse prompt 16786 (16540 reused) 2.77 s, 221 generated (stop), 32.9 tok/s, 62 DFlash2 cycles (2.58 drafts accepted a cycle)
+g9-server: muse prompt 17047 (17008 reused) 0.51 s, 240 generated (stop), 52.0 tok/s, 29 DFlash2 cycles (7.31 drafts accepted a cycle)
+g9-server: gpu0 throttled: 1122 MHz (top 1500), cap 115 W (at start 115 W), edge 35 C
+g9-server: gpu1 throttled: 1112 MHz (top 1500), cap 115 W (at start 115 W), edge 43 C
+g9-server: muse prompt 17930 (17288 reused) 7.16 s, 3125 generated (stop), 26.2 tok/s, 1259 DFlash2 cycles (1.48 drafts accepted a cycle)
+g9-server: gpu1 throttled: 1105 MHz (top 1500), cap 115 W (at start 115 W), edge 44 C
+g9-server: muse prompt 21095 (21056 reused) 0.52 s, 1738 generated (stop), 44.7 tok/s, 274 DFlash2 cycles (5.35 drafts accepted a cycle)
+g9-server: gpu0 throttled: 1115 MHz (top 1500), cap 115 W (at start 115 W), edge 38 C
+g9-server: gpu1 throttled: 1086 MHz (top 1500), cap 115 W (at start 115 W), edge 45 C
+g9-server: muse prompt 22883 (21094 reused) 21.37 s, 2445 generated (stop), 44.5 tok/s, 375 DFlash2 cycles (5.52 drafts accepted a cycle)
+g9-server: gpu0 throttled: 1106 MHz (top 1500), cap 115 W (at start 115 W), edge 37 C
+g9-server: gpu1 throttled: 1092 MHz (top 1500), cap 115 W (at start 115 W), edge 45 C
+g9-server: gpu0 throttled: 1094 MHz (top 1500), cap 115 W (at start 115 W), edge 37 C
+g9-server: gpu1 throttled: 1097 MHz (top 1500), cap 115 W (at start 115 W), edge 45 C
+g9-server: gpu0 throttled: 1104 MHz (top 1500), cap 115 W (at start 115 W), edge 38 C
+g9-server: gpu1 throttled: 1069 MHz (top 1500), cap 115 W (at start 115 W), edge 45 C
+g9-server: gpu0 throttled: 1095 MHz (top 1500), cap 115 W (at start 115 W), edge 38 C
+g9-server: muse prompt 25378 (22882 reused) 31.87 s, 6383 generated (stop), 38.5 tok/s, 1211 DFlash2 cycles (4.27 drafts accepted a cycle)
+g9-server: gpu1 throttled: 1064 MHz (top 1500), cap 115 W (at start 115 W), edge 46 C
+g9-server: gpu1 throttled: 1060 MHz (top 1500), cap 115 W (at start 115 W), edge 48 C
+g9-server: gpu0 throttled: 1124 MHz (top 1500), cap 115 W (at start 115 W), edge 41 C
+g9-server: muse prompt 31889 (25377 reused) 86.14 s, 168 generated (stop), 35.6 tok/s, 31 DFlash2 cycles (4.45 drafts accepted a cycle)
+g9-server: muse prompt 32097 (32058 reused) 0.62 s, 541 generated (stop), 43.4 tok/s, 80 DFlash2 cycles (5.76 drafts accepted a cycle)
+g9-server: gpu1 throttled: 1096 MHz (top 1500), cap 115 W (at start 115 W), edge 46 C
+g9-server: muse prompt 32588 (32096 reused) 7.06 s, 673 generated (stop), 29.6 tok/s, 187 DFlash2 cycles (2.60 drafts accepted a cycle)
+g9-server: muse prompt 13346 (0 reused) 110.03 s, 1827 generated (stop), 33.5 tok/s, 639 DFlash2 cycles (1.86 drafts accepted a cycle)
+g9-server: gpu1 throttled: 1112 MHz (top 1500), cap 115 W (at start 115 W), edge 49 C
+g9-server: gpu1 throttled: 1100 MHz (top 1500), cap 115 W (at start 115 W), edge 48 C
+g9-server: gpu1 throttled: 1064 MHz (top 1500), cap 115 W (at start 115 W), edge 48 C
+g9-server: gpu0 throttled: 1106 MHz (top 1500), cap 115 W (at start 115 W), edge 44 C
+g9-server: gpu1 throttled: 1098 MHz (top 1500), cap 115 W (at start 115 W), edge 49 C
+g9-server: muse prompt 30911 (0 reused) 317.56 s, 4 generated (cancelled), 35.1 tok/s, 1 DFlash2 cycles (3.00 drafts accepted a cycle)
+g9-server: gpu0 throttled: 1103 MHz (top 1500), cap 115 W (at start 115 W), edge 41 C
+g9-server: muse prompt 30911 (30910 reused) 0.05 s, 389 generated (stop), 37.9 tok/s, 72 DFlash2 cycles (4.42 drafts accepted a cycle)
+g9-server: muse prompt 31734 (31301 reused) 6.28 s, 406 generated (stop), 42.3 tok/s, 58 DFlash2 cycles (6.00 drafts accepted a cycle)
+g9-server: gpu1 throttled: 1081 MHz (top 1500), cap 115 W (at start 115 W), edge 47 C
+g9-server: muse prompt 32337 (32140 reused) 2.96 s, 261 generated (stop), 31.4 tok/s, 66 DFlash2 cycles (2.95 drafts accepted a cycle)
+g9-server: muse prompt 32730 (32598 reused) 2.01 s, 347 generated (stop), 26.3 tok/s, 115 DFlash2 cycles (2.03 drafts accepted a cycle)
+g9-server: gpu1 throttled: 1121 MHz (top 1500), cap 115 W (at start 115 W), edge 48 C
+g9-server: gpu1 throttled: 1091 MHz (top 1500), cap 115 W (at start 115 W), edge 47 C
+g9-server: muse prompt 15054 (0 reused) 129.32 s, 1237 generated (stop), 39.3 tok/s, 320 DFlash2 cycles (2.87 drafts accepted a cycle)
+g9-server: gpu1 throttled: 1122 MHz (top 1500), cap 115 W (at start 115 W), edge 49 C
+g9-server: gpu0 throttled: 1119 MHz (top 1500), cap 115 W (at start 115 W), edge 43 C
+g9-server: gpu1 throttled: 1115 MHz (top 1500), cap 115 W (at start 115 W), edge 49 C
+g9-server: gpu0 throttled: 1104 MHz (top 1500), cap 115 W (at start 115 W), edge 42 C
+g9-server: gpu1 throttled: 1087 MHz (top 1500), cap 115 W (at start 115 W), edge 48 C
+g9-server: muse prompt 29287 (0 reused) 293.61 s, 324 generated (stop), 27.2 tok/s, 108 DFlash2 cycles (2.01 drafts accepted a cycle)
+g9-server: gpu0 throttled: 1107 MHz (top 1500), cap 115 W (at start 115 W), edge 41 C
+g9-server: muse prompt 29668 (29612 reused) 0.84 s, 488 generated (stop), 52.9 tok/s, 46 DFlash2 cycles (9.63 drafts accepted a cycle)
+g9-server: gpu1 throttled: 1044 MHz (top 1500), cap 115 W (at start 115 W), edge 47 C
+g9-server: muse prompt 29898 (29667 reused) 3.31 s, 308 generated (stop), 56.8 tok/s, 24 DFlash2 cycles (11.88 drafts accepted a cycle)
+g9-server: muse prompt 30244 (29897 reused) 4.96 s, 522 generated (stop), 40.1 tok/s, 87 DFlash2 cycles (5.01 drafts accepted a cycle)
+g9-server: muse prompt 30983 (30243 reused) 10.63 s, 295 generated (stop), 30.8 tok/s, 78 DFlash2 cycles (2.79 drafts accepted a cycle)
+g9-server: gpu1 throttled: 1115 MHz (top 1500), cap 115 W (at start 115 W), edge 46 C
+g9-server: gpu0 throttled: 1112 MHz (top 1500), cap 115 W (at start 115 W), edge 39 C
+g9-server: muse prompt 31446 (31279 reused) 2.48 s, 549 generated (stop), 25.2 tok/s, 198 DFlash2 cycles (1.78 drafts accepted a cycle)
+g9-server: muse prompt 32046 (31445 reused) 8.73 s, 126 generated (stop), 36.1 tok/s, 30 DFlash2 cycles (3.20 drafts accepted a cycle)
+g9-server: muse prompt 32290 (32172 reused) 1.77 s, 140 generated (stop), 33.9 tok/s, 34 DFlash2 cycles (3.12 drafts accepted a cycle)
+g9-server: muse prompt 32472 (32430 reused) 0.69 s, 476 generated (stop), 29.2 tok/s, 136 DFlash2 cycles (2.51 drafts accepted a cycle)
+fit: weights 9.1 GB + buffers 1.3 GB + KV 6 KiB a token x 131072 tokens: 11.3 of 17.1 GB free (most that fits: --ctx 1014784)
+fit: weights 7.5 GB + buffers 0.9 GB + KV 6 KiB a token x 131072 tokens: 9.2 of 17.1 GB free (most that fits: --ctx 1320960)
+load: setting token '<|message|>' (200023) attribute to USER_DEFINED (16), old attributes: 8
+load: setting token '<|start|>' (200022) attribute to USER_DEFINED (16), old attributes: 8
+dflash2: /home/user/models/muse-glimmer-1.5-30b/dflash-Muse-Glimmer-1.5-30B-Q4_K_M.gguf: 1.66 GB on the card, taps at layers 2 14 26 38 50
+g9-server: muse warm-up 2.31 s (G9_WARMUP=0 skips)
+g9-server: VRAM 8.9 of 17.2 GB in use
+g9-server: muse-glimmer-1.5-30b-ud-q4_k_xl on http://127.0.0.1:8080 (ctx 131072 a slot, 1 slots, mtp 0)
+fit: weights 9.1 GB + buffers 1.3 GB + KV 6 KiB a token x 131072 tokens: 11.3 of 17.1 GB free (most that fits: --ctx 1014784)
+fit: weights 7.5 GB + buffers 0.9 GB + KV 6 KiB a token x 131072 tokens: 9.2 of 17.1 GB free (most that fits: --ctx 1320960)
+load: setting token '<|message|>' (200023) attribute to USER_DEFINED (16), old attributes: 8
+load: setting token '<|start|>' (200022) attribute to USER_DEFINED (16), old attributes: 8
+dflash2: /home/user/models/muse-glimmer-1.5-30b/dflash-Muse-Glimmer-1.5-30B-Q4_K_M.gguf: 1.66 GB on the card, taps at layers 2 14 26 38 50
+g9-server: muse warm-up 2.40 s (G9_WARMUP=0 skips)
+g9-server: VRAM 8.9 of 17.2 GB in use
+g9-server: muse-glimmer-1.5-30b-ud-q4_k_xl on http://127.0.0.1:8080 (ctx 131072 a slot, 1 slots, mtp 0)
+fit: weights 9.1 GB + buffers 2.0 GB + KV 6 KiB a token x 131072 tokens: 12.0 of 17.1 GB free (most that fits: --ctx 901120)
+fit: weights 7.5 GB + buffers 1.6 GB + KV 6 KiB a token x 131072 tokens: 10.0 of 17.1 GB free (most that fits: --ctx 1208320)
+load: setting token '<|message|>' (200023) attribute to USER_DEFINED (16), old attributes: 8
+load: setting token '<|start|>' (200022) attribute to USER_DEFINED (16), old attributes: 8
+dflash2: /home/user/models/muse-glimmer-1.5-30b/dflash-Muse-Glimmer-1.5-30B-Q4_K_M.gguf: 1.66 GB on the card, taps at layers 2 14 26 38 50
+g9-server: muse warm-up 2.31 s (G9_WARMUP=0 skips)
+g9-server: VRAM 8.9 of 17.2 GB in use
+g9-server: muse-glimmer-1.5-30b-ud-q4_k_xl on http://127.0.0.1:8080 (ctx 131072 a slot, 1 slots, mtp 0)

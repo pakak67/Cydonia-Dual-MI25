@@ -1,0 +1,39 @@
+g9: G9_RS_P2P: rank 0 (card 1) writes its halves and flags into card 0's VRAM (uncached, 3.0 MiB)
+g9: G9_RS_P2P: rank 1 (card 0) writes its halves and flags into card 1's VRAM (uncached, 3.0 MiB)
+g9: G9_RS_P2P=2: symmetric (can-access-peer 1->0 1, 0->1 1)
+g9: row split: half of the heads and of every expert's rows on card 1, half on card 0, the rest on both
+g9: tune /home/user/helios900/helios-g9/run/wt/recover-p2p/build/bin/../../tune/Qwen4-35B-A3B-UD-Q4_K_XL.tune: 2 entries
+weights: 574 matrices + 336 arrays, 12.90 GB on the device, 7.8 s
+qwen4: n-gram table /home/user/models/qwen4-udq4/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf, 11.52 GB (host mmap)
+qwen35: MTP head: built-in
+qwen4: host KV: 0.1 GB host RAM a slot (4096 ctx), VRAM ring 4096 rows + 12288 cached blocks a layer (0.01 s)
+g9: tune /home/user/helios900/helios-g9/run/wt/recover-p2p/build/bin/../../tune/Qwen4-35B-A3B-UD-Q4_K_XL.tune: 2 entries
+weights: 574 matrices + 336 arrays, 12.90 GB on the device, 8.0 s
+qwen4: n-gram table /home/user/models/qwen4-udq4/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf, 11.52 GB (host mmap)
+qwen35: MTP head: built-in
+qwen4: host KV: 0.1 GB host RAM a slot (4096 ctx), VRAM ring 4096 rows + 12288 cached blocks a layer (0.01 s)
+qwen4 ple gather: 626 calls 6228 tokens 96.358 ms (0.0155 ms a token; max call 5.037 ms)
+check width 1: 0 of 48 columns differ -> PASS
+check width 2: 0 of 63 columns differ -> PASS
+check width 3: 0 of 70 columns differ -> PASS
+check width 4: 0 of 63 columns differ -> PASS
+check width 5: 0 of 66 columns differ -> PASS
+check width 6: 0 of 63 columns differ -> PASS
+check width 7: 0 of 64 columns differ -> PASS
+check width 8: 0 of 62 columns differ -> PASS
+check width 9: 0 of 63 columns differ -> PASS
+check width 10: 0 of 62 columns differ -> PASS
+check width 11: 0 of 63 columns differ -> PASS
+check width 12: 0 of 60 columns differ -> PASS
+check width 13: 0 of 62 columns differ -> PASS
+check width 14: 0 of 62 columns differ -> PASS
+check width 15: 0 of 62 columns differ -> PASS
+check width 16: 0 of 60 columns differ -> PASS
+check width 17: 0 of 60 columns differ -> PASS
+check width 18: 0 of 59 columns differ -> PASS
+check width 19: 0 of 58 columns differ -> PASS
+check width 20: 0 of 58 columns differ -> PASS
+check width 21: 0 of 59 columns differ -> PASS
+check width 22: 0 of 59 columns differ -> PASS
+check width 23: 0 of 60 columns differ -> PASS
+check width 24: 0 of 60 columns differ -> PASS

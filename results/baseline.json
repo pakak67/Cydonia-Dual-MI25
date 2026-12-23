@@ -1,0 +1,329 @@
+{
+ "baseline": {
+  "plain": 110.619,
+  "code": 247.505,
+  "prose": 151.897,
+  "edit": 441.515,
+  "pp512": 1271.41,
+  "pp2048": 1403.711,
+  "pp8192": 1369.078,
+  "widths_ms": {
+   "1": 9.04,
+   "2": 11.13,
+   "3": 12.86,
+   "5": 15.19,
+   "8": 19.29,
+   "12": 23.71
+  }
+ },
+ "trunk": {
+  "plain": 110.619,
+  "code": 247.505,
+  "prose": 151.897,
+  "edit": 441.515,
+  "pp512": 1271.41,
+  "pp2048": 1403.711,
+  "pp8192": 1369.078,
+  "widths_ms": {
+   "1": 9.04,
+   "2": 11.13,
+   "3": 12.86,
+   "5": 15.19,
+   "8": 19.29,
+   "12": 23.71
+  }
+ },
+ "baseline_kld": {
+  "decode": {
+   "kld": 0.027525,
+   "top1": 91.503,
+   "ppl": 8.5724
+  },
+  "prefill": {
+   "kld": 0.030889,
+   "top1": 91.536,
+   "ppl": 8.541
+  }
+ },
+ "trunk_kld": {
+  "decode": {
+   "kld": 0.027525,
+   "top1": 91.503,
+   "ppl": 8.5724
+  },
+  "prefill": {
+   "kld": 0.030889,
+   "top1": 91.536,
+   "ppl": 8.541
+  }
+ },
+ "baseline_gsm8k": {
+  "n": 200,
+  "right": 194,
+  "acc_pct": 97.0,
+  "items": "11111111111111111111111111111111111111101111111111111111111111111111111111111111111111111111111111111111111111111111111111111111011101111111011111111111111111111111011111111011111111111111111111111111",
+  "seconds": 138
+ },
+ "audited_gsm8k": {
+  "n": 200,
+  "right": 194,
+  "acc_pct": 97.0,
+  "items": "11111111111111111111111111111111111111101111111111111111111111111111111111111111111111111111111111111111111111111111111111111111011101111111011111111111111111111111011111111011111111111111111111111111",
+  "seconds": 138
+ },
+ "baseline_widths": [
+  true,
+  "10 widths, 0 columns differ"
+ ],
+ "baseline_commit": "7e7ba3f0af2f227f6ef813939408d76083a2c8a7",
+ "texts_stable": true,
+ "kld_stable": true,
+ "runs": [
+  {
+   "plain": 110.61946902654869,
+   "widths_ms": {
+    "1": 9.04,
+    "2": 11.09,
+    "3": 12.81,
+    "5": 15.12,
+    "8": 19.25,
+    "12": 23.68
+   },
+   "texts": {
+    "code0": "```python\n\"\"\"\nThread-safe LRU cache with per-entry TTL, max size, hit/miss counters,\nand a memoization decorator.\n\"\"\"\n\nfrom __future__ import annotations\n\nimport functools\nimport threading\nimport time\nfrom collections import OrderedDict\nfrom typing import Any, Callable, Hashable, Optional, TypeVar, Generic\n\nF = TypeVar(\"F\", bound=Callable[..., Any])\nK = TypeVar(\"K\", bound=Hashable)\nV = TypeVar(\"V\")\n\n\nclass LRUCache(Generic[K, V]):\n    \"\"\"Thread-safe LRU cache with per-entry time-to-live support.\n\n    Args:\n        max_size: Maximum number of entries to store. When exceeded,\n            the least-recently-used entry is evicted.\n        default_ttl: Default time-to-live in seconds for cache entries.\n            If ``None``, entries never expire.\n\n    Attributes:\n        hits: Number of cache hits since creation (or last reset).\n        misses: Number of cache misses since creation (or last reset).\n    \"\"\"\n\n    def __init__(self, max_size: int = 128, default_ttl: Optional[float] = None) -> None:\n        if max_size < 1:\n            raise ValueError(\"max_size must be at least 1\")\n        self._max_size: int = max_size\n        self._default_ttl: Optional[float] = default_ttl\n        self._store: OrderedDict[K, tuple[V, Optional[float]]] = OrderedDict()\n        self._lock: threading.Lock = threading.Lock()\n        self._hits: int = 0\n        self._misses: int = 0\n\n    # ------------------------------------------------------------------\n    # Public properties\n    # ------------------------------------------------------------------\n\n    @property\n    def hits(self) -> int:\n        \"\"\"Return the number of cache hits.\"\"\"\n        with self._lock:\n            return self._hits\n\n    @property\n    def misses(self) -> int:\n        \"\"\"Return the number of cache misses.\"\"\"\n        with self._lock:\n            return self._misses\n\n    @property\n    def max_size(self) -> int:\n        \"\"\"Return the maximum cache size.\"\"\"\n        return self._max_size\n\n    def __len__(self",
+    "code1": "```cpp\n#include <iostream>\n#include <fstream>\n#include <sstream>\n#include <string>\n#include <vector>\n#include <limits>\n#include <cmath>\n#include <iomanip>\n#include <algorithm>\n\nenum class ColType { INTEGER, REAL, TEXT };\n\nstruct ColStats {\n    std::string name;\n    ColType type;\n    long long count = 0;\n    double mn = std::numeric_limits<double>::max();\n    double mx = std::numeric_limits<double>::lowest();\n    double sum = 0.0;\n};\n\nstd::vector<std::string> parseCSVLine(const std::string& line) {\n    std::vector<std::string> fields;\n    size_t i = 0, n = line.size();\n    while (i <= n) {\n        std::string field;\n        if (i < n && line[i] == '\"') {\n            ++i;\n            while (i < n) {\n                if (line[i] == '\"') {\n                    if (i + 1 < n && line[i + 1] == '\"') {\n                        field += '\"';\n                        i += 2;\n                    } else {\n                        ++i;\n                        break;\n                    }\n                } else {\n                    field += line[i++];\n                }\n            }\n        } else {\n            while (i < n && line[i] != ',') {\n                field += line[i++];\n            }\n        }\n        fields.push_back(field);\n        if (i < n && line[i] == ',') ++i;\n        else break;\n    }\n    return fields;\n}\n\nbool isInteger(const std::string& s) {\n    if (s.empty()) return false;\n    size_t start = 0;\n    if (s[0] == '-' || s[0] == '+') start = 1;\n    if (start >= s.size()) return false;\n    for (size_t i = start; i < s.size(); ++i) {\n        if (!std::isdigit(static_cast<unsigned char>(s[i]))) return false;\n    }\n    return true;\n}",
+    "prose0": "Tides are the ocean's slow breathing, a rise and fall that happens twice almost every day, and the reason starts with gravity. The Moon pulls on everything on Earth, including the water covering most of our planet. But here is the key detail: it pulls more strongly on the side of Earth facing the Moon than on the far side. Imagine grabbing a lump of soft clay and stretching it slightly from both ends. That is essentially what the Moon does to our oceans. The near side bulges toward the Moon because the pull is strongest there, and the far side bulges outward because Earth is actually being pulled toward the Moon a bit more than the water on the opposite side is. These two bulges are what we experience as high tide, and they sit roughly opposite each other on the globe. As Earth rotates, most coastlines pass through both bulges and the quieter zones between them, giving us two high tides and two low tides in about twenty-four hours and fifty minutes.\n\nThe Sun also tugs on our oceans, though it is so far away that its tidal influence is only about half the Moon's. When the Sun and Moon line up on the same side of Earth, which happens at new moon and full moon, their forces add together and we get spring tides, the most extreme high-and-low pattern of the month. The word \"spring\" here has nothing to do with the season; it means the water springs up higher and drops lower. When the Sun and Moon sit at right angles to each other, as they do during the first and third quarter phases, their pulls partially cancel out and we get neap tides, where the difference between high and low water is unusually small.\n\nNow, why does a bay in Nova Scotia see tides of fifty feet while nearby New England coastlines see barely three? The answer is geometry and resonance. The Bay of Fundy, for example, is shaped like a narrowing funnel, and its length happens to match the time it takes a tidal wave to travel through it. Water sloshes back and",
+    "prose1": "# The Bottle\n\nMaren found it on a Tuesday, wedged between two rocks below the tide line where the sea had been particularly aggressive overnight. The cork was green with age, the glass yellowed like a tooth. She held it up to the gray morning light and saw the roll of paper inside, dry despite everything.\n\nThe handwriting was her father's.\n\nShe knew it immediately—the angular letters, the way he crossed his t's with a slight upward flick, as if each one were a small act of defiance. She hadn't seen his handwriting in thirty-eight years. Not since the morning he left and didn't come back.\n\n*Dear Maren,*\n\n*If you're reading this, then I failed, and the sea took me before I could tell you why. The commission in Halifax—I couldn't sign it. Not after what happened at the harbor. Not after those men. I'm leaving it on the table. I'm going to do what I think is right, and I need you to believe that I loved you more than I was afraid.*\n\n*Keep the lighthouse burning.*\n\n*All my love,*\n*Your Papa*\n\nShe read it twice more standing on the wet rocks, salt spray collecting on her lips. Then she went inside and climbed the one hundred and fourteen steps to the lantern room. The mechanism still turned smoothly—she oiled it well, after all—but the light itself had gone dim these past months, the old bulb flickering like something uncertain.\n\nShe replaced it that afternoon, working by headlamp until the beam cut clean through the dark.\n\nHer father had never signed the commission. He'd gone to the harbor master instead and filed a report about the cargo that came off the Norwegian freighter—weapons, probably, or something worse. Men who'd noticed a quiet man asking questions. She understood now why he'd disappeared, why the family had moved twice more, why he'd never explained himself to anyone, not even her mother.\n\nHe'd kept the lighthouse burning in his own way.",
+    "edit0": "```python\n\"\"\"A small job queue with retries, used by the nightly report builder.\"\"\"\n\nfrom __future__ import annotations\n\nimport json\nimport logging\nimport time\nfrom dataclasses import dataclass, field\nfrom pathlib import Path\nfrom typing import Callable, Dict, List, Optional\n\nlog = logging.getLogger(__name__)\n\n\n@dataclass\nclass Job:\n    name: str\n    payload: dict\n    attempts: int = 0\n    max_attempts: int = 3\n    not_before: float = 0.0\n    errors: List[str] = field(default_factory=list)\n\n    def ready(self, now: float) -> bool:\n        return self.attempts < self.max_attempts and now >= self.not_before\n\n\nclass RetryQueue:\n    \"\"\"Jobs run in the order they were added; a failed job waits longer after every attempt.\"\"\"\n\n    def __init__(self, path: Path, base_delay: float = 2.0) -> None:\n        self.path = path\n        self.base_delay = base_delay\n        self.jobs: List[Job] = []\n        self.handlers: Dict[str, Callable[[dict], None]] = {}\n        if path.exists():\n            self.load()\n\n    def register(self, name: str, handler: Callable[[dict], None]) -> None:\n        if name in self.handlers:\n            raise ValueError(f\"handler for {name} is already registered\")\n        self.handlers[name] = handler\n\n    def add(self, name: str, payload: dict, max_attempts: int = 3) -> Job:\n        job = Job(name=name, payload=payload, max_attempts=max_attempts)\n        self.jobs.append(job)\n        self.save()\n        return job\n\n    def next_job(self, now: Optional[float] = None) -> Optional[Job]:\n        now = time.time() if now is None else now\n        for job in self.jobs:\n            if job.ready(now):\n                return job\n        return None\n\n    def step(self) -> bool:\n        job = self.next_job()\n        if job is None:\n            return False\n        handler = self.handlers.get(job.name)\n        if handler is None:\n            job.errors.append(\"no handler\")\n            job.attempts = job.max_attempts\n            self.save()\n            return True\n        job.attempts += 1\n        try:\n            handler(job.payload)\n        except Exception as exc:\n            job.errors.append(repr(exc))\n            job.not_before = time.time() + self.base_delay * 2 ** (job.attempts - 1)\n            log.warning(\"job %s failed (attempt %d of %d): %s\", job.name, job.attempts, job.max_attempts, exc)\n        else:\n            self.jobs.remove(job)\n            log.info(\"job %s done\", job.name)\n        self.save()\n        return True\n\n    def pending(self) -> int:\n        now = time.time()\n        return sum(1 for job in self.jobs if job.attempts < job.max_attempts)\n\n    def save(self) -> None:\n        data = [job.__dict__ for job in self.jobs]\n        tmp = self.path.with_suffix(\".tmp\")\n        tmp.write_text(json.dumps(data, indent=2))\n        tmp.replace(self.path)\n\n    def load(self) -> None:\n        self.jobs = [Job(**item) for item in json.loads(self.path.read_text())]\n```"
+   },
+   "detail": {
+    "code": [
+     224.6,
+     230.4,
+     228.2,
+     267.3,
+     267.5,
+     266.4
+    ],
+    "prose": [
+     165.2,
+     164.4,
+     165.7,
+     139.3,
+     139.1,
+     139.2
+    ],
+    "edit": [
+     434.4,
+     442.1,
+     445.4
+    ],
+    "pp512": {
+     "tokens": 635,
+     "rates": [
+      1225,
+      1289,
+      1290,
+      1287
+     ]
+    },
+    "pp2048": {
+     "tokens": 2167,
+     "rates": [
+      1411,
+      1406,
+      1407,
+      1421
+     ]
+    },
+    "pp8192": {
+     "tokens": 10300,
+     "rates": [
+      1373,
+      1376
+     ]
+    }
+   },
+   "load_s": 21.0,
+   "code": 248.434639467685,
+   "prose": 151.8608711261581,
+   "edit": 442.09962462378587,
+   "pp512": 1288.2291550292766,
+   "pp2048": 1409.4167751877922,
+   "pp8192": 1374.5535902585013,
+   "temps_max": {
+    "gpu0.edge": 47,
+    "gpu0.junction": 57,
+    "gpu0.mem": 53,
+    "gpu1.edge": 51,
+    "gpu1.junction": 65,
+    "gpu1.mem": 60
+   },
+   "time": "2026-12-19T09:55:24+00:00"
+  },
+  {
+   "plain": 110.25358324145535,
+   "widths_ms": {
+    "1": 9.07,
+    "2": 11.13,
+    "3": 12.86,
+    "5": 15.19,
+    "8": 19.29,
+    "12": 23.72
+   },
+   "texts": {
+    "code0": "```python\n\"\"\"\nThread-safe LRU cache with per-entry TTL, max size, hit/miss counters,\nand a memoization decorator.\n\"\"\"\n\nfrom __future__ import annotations\n\nimport functools\nimport threading\nimport time\nfrom collections import OrderedDict\nfrom typing import Any, Callable, Hashable, Optional, TypeVar, Generic\n\nF = TypeVar(\"F\", bound=Callable[..., Any])\nK = TypeVar(\"K\", bound=Hashable)\nV = TypeVar(\"V\")\n\n\nclass LRUCache(Generic[K, V]):\n    \"\"\"Thread-safe LRU cache with per-entry time-to-live support.\n\n    Args:\n        max_size: Maximum number of entries to store. When exceeded,\n            the least-recently-used entry is evicted.\n        default_ttl: Default time-to-live in seconds for cache entries.\n            If ``None``, entries never expire.\n\n    Attributes:\n        hits: Number of cache hits since creation (or last reset).\n        misses: Number of cache misses since creation (or last reset).\n    \"\"\"\n\n    def __init__(self, max_size: int = 128, default_ttl: Optional[float] = None) -> None:\n        if max_size < 1:\n            raise ValueError(\"max_size must be at least 1\")\n        self._max_size: int = max_size\n        self._default_ttl: Optional[float] = default_ttl\n        self._store: OrderedDict[K, tuple[V, Optional[float]]] = OrderedDict()\n        self._lock: threading.Lock = threading.Lock()\n        self._hits: int = 0\n        self._misses: int = 0\n\n    # ------------------------------------------------------------------\n    # Public properties\n    # ------------------------------------------------------------------\n\n    @property\n    def hits(self) -> int:\n        \"\"\"Return the number of cache hits.\"\"\"\n        with self._lock:\n            return self._hits\n\n    @property\n    def misses(self) -> int:\n        \"\"\"Return the number of cache misses.\"\"\"\n        with self._lock:\n            return self._misses\n\n    @property\n    def max_size(self) -> int:\n        \"\"\"Return the maximum cache size.\"\"\"\n        return self._max_size\n\n    def __len__(self",
+    "code1": "```cpp\n#include <iostream>\n#include <fstream>\n#include <sstream>\n#include <string>\n#include <vector>\n#include <limits>\n#include <cmath>\n#include <iomanip>\n#include <algorithm>\n\nenum class ColType { INTEGER, REAL, TEXT };\n\nstruct ColStats {\n    std::string name;\n    ColType type;\n    long long count = 0;\n    double mn = std::numeric_limits<double>::max();\n    double mx = std::numeric_limits<double>::lowest();\n    double sum = 0.0;\n};\n\nstd::vector<std::string> parseCSVLine(const std::string& line) {\n    std::vector<std::string> fields;\n    size_t i = 0, n = line.size();\n    while (i <= n) {\n        std::string field;\n        if (i < n && line[i] == '\"') {\n            ++i;\n            while (i < n) {\n                if (line[i] == '\"') {\n                    if (i + 1 < n && line[i + 1] == '\"') {\n                        field += '\"';\n                        i += 2;\n                    } else {\n                        ++i;\n                        break;\n                    }\n                } else {\n                    field += line[i++];\n                }\n            }\n        } else {\n            while (i < n && line[i] != ',') {\n                field += line[i++];\n            }\n        }\n        fields.push_back(field);\n        if (i < n && line[i] == ',') ++i;\n        else break;\n    }\n    return fields;\n}\n\nbool isInteger(const std::string& s) {\n    if (s.empty()) return false;\n    size_t start = 0;\n    if (s[0] == '-' || s[0] == '+') start = 1;\n    if (start >= s.size()) return false;\n    for (size_t i = start; i < s.size(); ++i) {\n        if (!std::isdigit(static_cast<unsigned char>(s[i]))) return false;\n    }\n    return true;\n}",
+    "prose0": "Tides are the ocean's slow breathing, a rise and fall that happens twice almost every day, and the reason starts with gravity. The Moon pulls on everything on Earth, including the water covering most of our planet. But here is the key detail: it pulls more strongly on the side of Earth facing the Moon than on the far side. Imagine grabbing a lump of soft clay and stretching it slightly from both ends. That is essentially what the Moon does to our oceans. The near side bulges toward the Moon because the pull is strongest there, and the far side bulges outward because Earth is actually being pulled toward the Moon a bit more than the water on the opposite side is. These two bulges are what we experience as high tide, and they sit roughly opposite each other on the globe. As Earth rotates, most coastlines pass through both bulges and the quieter zones between them, giving us two high tides and two low tides in about twenty-four hours and fifty minutes.\n\nThe Sun also tugs on our oceans, though it is so far away that its tidal influence is only about half the Moon's. When the Sun and Moon line up on the same side of Earth, which happens at new moon and full moon, their forces add together and we get spring tides, the most extreme high-and-low pattern of the month. The word \"spring\" here has nothing to do with the season; it means the water springs up higher and drops lower. When the Sun and Moon sit at right angles to each other, as they do during the first and third quarter phases, their pulls partially cancel out and we get neap tides, where the difference between high and low water is unusually small.\n\nNow, why does a bay in Nova Scotia see tides of fifty feet while nearby New England coastlines see barely three? The answer is geometry and resonance. The Bay of Fundy, for example, is shaped like a narrowing funnel, and its length happens to match the time it takes a tidal wave to travel through it. Water sloshes back and",
+    "prose1": "# The Bottle\n\nMaren found it on a Tuesday, wedged between two rocks below the tide line where the sea had been particularly aggressive overnight. The cork was green with age, the glass yellowed like a tooth. She held it up to the gray morning light and saw the roll of paper inside, dry despite everything.\n\nThe handwriting was her father's.\n\nShe knew it immediately—the angular letters, the way he crossed his t's with a slight upward flick, as if each one were a small act of defiance. She hadn't seen his handwriting in thirty-eight years. Not since the morning he left and didn't come back.\n\n*Dear Maren,*\n\n*If you're reading this, then I failed, and the sea took me before I could tell you why. The commission in Halifax—I couldn't sign it. Not after what happened at the harbor. Not after those men. I'm leaving it on the table. I'm going to do what I think is right, and I need you to believe that I loved you more than I was afraid.*\n\n*Keep the lighthouse burning.*\n\n*All my love,*\n*Your Papa*\n\nShe read it twice more standing on the wet rocks, salt spray collecting on her lips. Then she went inside and climbed the one hundred and fourteen steps to the lantern room. The mechanism still turned smoothly—she oiled it well, after all—but the light itself had gone dim these past months, the old bulb flickering like something uncertain.\n\nShe replaced it that afternoon, working by headlamp until the beam cut clean through the dark.\n\nHer father had never signed the commission. He'd gone to the harbor master instead and filed a report about the cargo that came off the Norwegian freighter—weapons, probably, or something worse. Men who'd noticed a quiet man asking questions. She understood now why he'd disappeared, why the family had moved twice more, why he'd never explained himself to anyone, not even her mother.\n\nHe'd kept the lighthouse burning in his own way.",
+    "edit0": "```python\n\"\"\"A small job queue with retries, used by the nightly report builder.\"\"\"\n\nfrom __future__ import annotations\n\nimport json\nimport logging\nimport time\nfrom dataclasses import dataclass, field\nfrom pathlib import Path\nfrom typing import Callable, Dict, List, Optional\n\nlog = logging.getLogger(__name__)\n\n\n@dataclass\nclass Job:\n    name: str\n    payload: dict\n    attempts: int = 0\n    max_attempts: int = 3\n    not_before: float = 0.0\n    errors: List[str] = field(default_factory=list)\n\n    def ready(self, now: float) -> bool:\n        return self.attempts < self.max_attempts and now >= self.not_before\n\n\nclass RetryQueue:\n    \"\"\"Jobs run in the order they were added; a failed job waits longer after every attempt.\"\"\"\n\n    def __init__(self, path: Path, base_delay: float = 2.0) -> None:\n        self.path = path\n        self.base_delay = base_delay\n        self.jobs: List[Job] = []\n        self.handlers: Dict[str, Callable[[dict], None]] = {}\n        if path.exists():\n            self.load()\n\n    def register(self, name: str, handler: Callable[[dict], None]) -> None:\n        if name in self.handlers:\n            raise ValueError(f\"handler for {name} is already registered\")\n        self.handlers[name] = handler\n\n    def add(self, name: str, payload: dict, max_attempts: int = 3) -> Job:\n        job = Job(name=name, payload=payload, max_attempts=max_attempts)\n        self.jobs.append(job)\n        self.save()\n        return job\n\n    def next_job(self, now: Optional[float] = None) -> Optional[Job]:\n        now = time.time() if now is None else now\n        for job in self.jobs:\n            if job.ready(now):\n                return job\n        return None\n\n    def step(self) -> bool:\n        job = self.next_job()\n        if job is None:\n            return False\n        handler = self.handlers.get(job.name)\n        if handler is None:\n            job.errors.append(\"no handler\")\n            job.attempts = job.max_attempts\n            self.save()\n            return True\n        job.attempts += 1\n        try:\n            handler(job.payload)\n        except Exception as exc:\n            job.errors.append(repr(exc))\n            job.not_before = time.time() + self.base_delay * 2 ** (job.attempts - 1)\n            log.warning(\"job %s failed (attempt %d of %d): %s\", job.name, job.attempts, job.max_attempts, exc)\n        else:\n            self.jobs.remove(job)\n            log.info(\"job %s done\", job.name)\n        self.save()\n        return True\n\n    def pending(self) -> int:\n        now = time.time()\n        return sum(1 for job in self.jobs if job.attempts < job.max_attempts)\n\n    def save(self) -> None:\n        data = [job.__dict__ for job in self.jobs]\n        tmp = self.path.with_suffix(\".tmp\")\n        tmp.write_text(json.dumps(data, indent=2))\n        tmp.replace(self.path)\n\n    def load(self) -> None:\n        self.jobs = [Job(**item) for item in json.loads(self.path.read_text())]\n```"
+   },
+   "detail": {
+    "code": [
+     224.9,
+     228.8,
+     228.5,
+     266.2,
+     267.5,
+     266.3
+    ],
+    "prose": [
+     165.1,
+     165.1,
+     165.5,
+     139.4,
+     139.2,
+     139.2
+    ],
+    "edit": [
+     434.1,
+     432.7,
+     434.6
+    ],
+    "pp512": {
+     "tokens": 635,
+     "rates": [
+      1225,
+      1270,
+      1293,
+      1273
+     ]
+    },
+    "pp2048": {
+     "tokens": 2167,
+     "rates": [
+      1399,
+      1371,
+      1408,
+      1409
+     ]
+    },
+    "pp8192": {
+     "tokens": 10300,
+     "rates": [
+      1367,
+      1371
+     ]
+    }
+   },
+   "load_s": 25.0,
+   "code": 247.50523890047208,
+   "prose": 152.23666651998712,
+   "edit": 434.0629968287468,
+   "pp512": 1271.4097970115172,
+   "pp2048": 1403.7105751154625,
+   "pp8192": 1369.077539851281,
+   "temps_max": {
+    "gpu0.edge": 48,
+    "gpu0.junction": 59,
+    "gpu0.mem": 55,
+    "gpu1.edge": 52,
+    "gpu1.junction": 66,
+    "gpu1.mem": 62
+   },
+   "time": "2026-12-19T09:57:12+00:00"
+  },
+  {
+   "plain": 110.86474501108648,
+   "widths_ms": {
+    "1": 9.02,
+    "2": 11.17,
+    "3": 12.87,
+    "5": 15.2,
+    "8": 19.31,
+    "12": 23.71
+   },
+   "texts": {
+    "code0": "```python\n\"\"\"\nThread-safe LRU cache with per-entry TTL, max size, hit/miss counters,\nand a memoization decorator.\n\"\"\"\n\nfrom __future__ import annotations\n\nimport functools\nimport threading\nimport time\nfrom collections import OrderedDict\nfrom typing import Any, Callable, Hashable, Optional, TypeVar, Generic\n\nF = TypeVar(\"F\", bound=Callable[..., Any])\nK = TypeVar(\"K\", bound=Hashable)\nV = TypeVar(\"V\")\n\n\nclass LRUCache(Generic[K, V]):\n    \"\"\"Thread-safe LRU cache with per-entry time-to-live support.\n\n    Args:\n        max_size: Maximum number of entries to store. When exceeded,\n            the least-recently-used entry is evicted.\n        default_ttl: Default time-to-live in seconds for cache entries.\n            If ``None``, entries never expire.\n\n    Attributes:\n        hits: Number of cache hits since creation (or last reset).\n        misses: Number of cache misses since creation (or last reset).\n    \"\"\"\n\n    def __init__(self, max_size: int = 128, default_ttl: Optional[float] = None) -> None:\n        if max_size < 1:\n            raise ValueError(\"max_size must be at least 1\")\n        self._max_size: int = max_size\n        self._default_ttl: Optional[float] = default_ttl\n        self._store: OrderedDict[K, tuple[V, Optional[float]]] = OrderedDict()\n        self._lock: threading.Lock = threading.Lock()\n        self._hits: int = 0\n        self._misses: int = 0\n\n    # ------------------------------------------------------------------\n    # Public properties\n    # ------------------------------------------------------------------\n\n    @property\n    def hits(self) -> int:\n        \"\"\"Return the number of cache hits.\"\"\"\n        with self._lock:\n            return self._hits\n\n    @property\n    def misses(self) -> int:\n        \"\"\"Return the number of cache misses.\"\"\"\n        with self._lock:\n            return self._misses\n\n    @property\n    def max_size(self) -> int:\n        \"\"\"Return the maximum cache size.\"\"\"\n        return self._max_size\n\n    def __len__(self",
+    "code1": "```cpp\n#include <iostream>\n#include <fstream>\n#include <sstream>\n#include <string>\n#include <vector>\n#include <limits>\n#include <cmath>\n#include <iomanip>\n#include <algorithm>\n\nenum class ColType { INTEGER, REAL, TEXT };\n\nstruct ColStats {\n    std::string name;\n    ColType type;\n    long long count = 0;\n    double mn = std::numeric_limits<double>::max();\n    double mx = std::numeric_limits<double>::lowest();\n    double sum = 0.0;\n};\n\nstd::vector<std::string> parseCSVLine(const std::string& line) {\n    std::vector<std::string> fields;\n    size_t i = 0, n = line.size();\n    while (i <= n) {\n        std::string field;\n        if (i < n && line[i] == '\"') {\n            ++i;\n            while (i < n) {\n                if (line[i] == '\"') {\n                    if (i + 1 < n && line[i + 1] == '\"') {\n                        field += '\"';\n                        i += 2;\n                    } else {\n                        ++i;\n                        break;\n                    }\n                } else {\n                    field += line[i++];\n                }\n            }\n        } else {\n            while (i < n && line[i] != ',') {\n                field += line[i++];\n            }\n        }\n        fields.push_back(field);\n        if (i < n && line[i] == ',') ++i;\n        else break;\n    }\n    return fields;\n}\n\nbool isInteger(const std::string& s) {\n    if (s.empty()) return false;\n    size_t start = 0;\n    if (s[0] == '-' || s[0] == '+') start = 1;\n    if (start >= s.size()) return false;\n    for (size_t i = start; i < s.size(); ++i) {\n        if (!std::isdigit(static_cast<unsigned char>(s[i]))) return false;\n    }\n    return true;\n}",
+    "prose0": "Tides are the ocean's slow breathing, a rise and fall that happens twice almost every day, and the reason starts with gravity. The Moon pulls on everything on Earth, including the water covering most of our planet. But here is the key detail: it pulls more strongly on the side of Earth facing the Moon than on the far side. Imagine grabbing a lump of soft clay and stretching it slightly from both ends. That is essentially what the Moon does to our oceans. The near side bulges toward the Moon because the pull is strongest there, and the far side bulges outward because Earth is actually being pulled toward the Moon a bit more than the water on the opposite side is. These two bulges are what we experience as high tide, and they sit roughly opposite each other on the globe. As Earth rotates, most coastlines pass through both bulges and the quieter zones between them, giving us two high tides and two low tides in about twenty-four hours and fifty minutes.\n\nThe Sun also tugs on our oceans, though it is so far away that its tidal influence is only about half the Moon's. When the Sun and Moon line up on the same side of Earth, which happens at new moon and full moon, their forces add together and we get spring tides, the most extreme high-and-low pattern of the month. The word \"spring\" here has nothing to do with the season; it means the water springs up higher and drops lower. When the Sun and Moon sit at right angles to each other, as they do during the first and third quarter phases, their pulls partially cancel out and we get neap tides, where the difference between high and low water is unusually small.\n\nNow, why does a bay in Nova Scotia see tides of fifty feet while nearby New England coastlines see barely three? The answer is geometry and resonance. The Bay of Fundy, for example, is shaped like a narrowing funnel, and its length happens to match the time it takes a tidal wave to travel through it. Water sloshes back and",
+    "prose1": "# The Bottle\n\nMaren found it on a Tuesday, wedged between two rocks below the tide line where the sea had been particularly aggressive overnight. The cork was green with age, the glass yellowed like a tooth. She held it up to the gray morning light and saw the roll of paper inside, dry despite everything.\n\nThe handwriting was her father's.\n\nShe knew it immediately—the angular letters, the way he crossed his t's with a slight upward flick, as if each one were a small act of defiance. She hadn't seen his handwriting in thirty-eight years. Not since the morning he left and didn't come back.\n\n*Dear Maren,*\n\n*If you're reading this, then I failed, and the sea took me before I could tell you why. The commission in Halifax—I couldn't sign it. Not after what happened at the harbor. Not after those men. I'm leaving it on the table. I'm going to do what I think is right, and I need you to believe that I loved you more than I was afraid.*\n\n*Keep the lighthouse burning.*\n\n*All my love,*\n*Your Papa*\n\nShe read it twice more standing on the wet rocks, salt spray collecting on her lips. Then she went inside and climbed the one hundred and fourteen steps to the lantern room. The mechanism still turned smoothly—she oiled it well, after all—but the light itself had gone dim these past months, the old bulb flickering like something uncertain.\n\nShe replaced it that afternoon, working by headlamp until the beam cut clean through the dark.\n\nHer father had never signed the commission. He'd gone to the harbor master instead and filed a report about the cargo that came off the Norwegian freighter—weapons, probably, or something worse. Men who'd noticed a quiet man asking questions. She understood now why he'd disappeared, why the family had moved twice more, why he'd never explained himself to anyone, not even her mother.\n\nHe'd kept the lighthouse burning in his own way.",
+    "edit0": "```python\n\"\"\"A small job queue with retries, used by the nightly report builder.\"\"\"\n\nfrom __future__ import annotations\n\nimport json\nimport logging\nimport time\nfrom dataclasses import dataclass, field\nfrom pathlib import Path\nfrom typing import Callable, Dict, List, Optional\n\nlog = logging.getLogger(__name__)\n\n\n@dataclass\nclass Job:\n    name: str\n    payload: dict\n    attempts: int = 0\n    max_attempts: int = 3\n    not_before: float = 0.0\n    errors: List[str] = field(default_factory=list)\n\n    def ready(self, now: float) -> bool:\n        return self.attempts < self.max_attempts and now >= self.not_before\n\n\nclass RetryQueue:\n    \"\"\"Jobs run in the order they were added; a failed job waits longer after every attempt.\"\"\"\n\n    def __init__(self, path: Path, base_delay: float = 2.0) -> None:\n        self.path = path\n        self.base_delay = base_delay\n        self.jobs: List[Job] = []\n        self.handlers: Dict[str, Callable[[dict], None]] = {}\n        if path.exists():\n            self.load()\n\n    def register(self, name: str, handler: Callable[[dict], None]) -> None:\n        if name in self.handlers:\n            raise ValueError(f\"handler for {name} is already registered\")\n        self.handlers[name] = handler\n\n    def add(self, name: str, payload: dict, max_attempts: int = 3) -> Job:\n        job = Job(name=name, payload=payload, max_attempts=max_attempts)\n        self.jobs.append(job)\n        self.save()\n        return job\n\n    def next_job(self, now: Optional[float] = None) -> Optional[Job]:\n        now = time.time() if now is None else now\n        for job in self.jobs:\n            if job.ready(now):\n                return job\n        return None\n\n    def step(self) -> bool:\n        job = self.next_job()\n        if job is None:\n            return False\n        handler = self.handlers.get(job.name)\n        if handler is None:\n            job.errors.append(\"no handler\")\n            job.attempts = job.max_attempts\n            self.save()\n            return True\n        job.attempts += 1\n        try:\n            handler(job.payload)\n        except Exception as exc:\n            job.errors.append(repr(exc))\n            job.not_before = time.time() + self.base_delay * 2 ** (job.attempts - 1)\n            log.warning(\"job %s failed (attempt %d of %d): %s\", job.name, job.attempts, job.max_attempts, exc)\n        else:\n            self.jobs.remove(job)\n            log.info(\"job %s done\", job.name)\n        self.save()\n        return True\n\n    def pending(self) -> int:\n        now = time.time()\n        return sum(1 for job in self.jobs if job.attempts < job.max_attempts)\n\n    def save(self) -> None:\n        data = [job.__dict__ for job in self.jobs]\n        tmp = self.path.with_suffix(\".tmp\")\n        tmp.write_text(json.dumps(data, indent=2))\n        tmp.replace(self.path)\n\n    def load(self) -> None:\n        self.jobs = [Job(**item) for item in json.loads(self.path.read_text())]\n```"
+   },
+   "detail": {
+    "code": [
+     224.5,
+     228.9,
+     227.9,
+     265.3,
+     267.9,
+     266.5
+    ],
+    "prose": [
+     165.1,
+     165.2,
+     165.1,
+     138.0,
+     138.7,
+     138.1
+    ],
+    "edit": [
+     430.3,
+     441.5,
+     443.2
+    ],
+    "pp512": {
+     "tokens": 635,
+     "rates": [
+      1227,
+      1265,
+      1278,
+      1281
+     ]
+    },
+    "pp2048": {
+     "tokens": 2167,
+     "rates": [
+      1393,
+      1350,
+      1390,
+      1406
+     ]
+    },
+    "pp8192": {
+     "tokens": 10300,
+     "rates": [
+      1333,
+      1338
+     ]
+    }
+   },
+   "load_s": 21.0,
+   "code": 247.10693181572827,
+   "prose": 151.8967414006857,
+   "edit": 441.5153239123913,
+   "pp512": 1271.2861881193976,
+   "pp2048": 1391.6004890984264,
+   "pp8192": 1335.5532218202648,
+   "temps_max": {
+    "gpu0.edge": 48,
+    "gpu0.junction": 60,
+    "gpu0.mem": 56,
+    "gpu1.edge": 52,
+    "gpu1.junction": 65,
+    "gpu1.mem": 62
+   },
+   "time": "2026-12-19T09:58:55+00:00"
+  }
+ ]
+}

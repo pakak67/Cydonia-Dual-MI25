@@ -1,0 +1,72 @@
+{
+ "ticket": {
+  "id": "T-105",
+  "title": "Retarget DEC-02: apply k_ffn5 SGPR/wave-uniform techniques to the default k_ffm",
+  "kind": "code",
+  "lane": "decode",
+  "exact": true,
+  "expected_gain_pct": 0.6,
+  "files": [
+   "src/models/qwen4-35b-a3b/qwen4_rsplit.inc",
+   "src/models/qwen4-35b-a3b/rs_ffn5.inc"
+  ],
+  "why": "Trunk plain decode (nt=1) runs k_ffm<Q4_K,Q5_K,1> because G9_RS_FFM defaults to 1 (qwen4_rsplit.inc:1242-1258); k_ffn is only used for G9_RS_FFM=0 and the external Q8_0 MTP head's FFN (kern2 is null for Q8_0). Seed DEC-02 targets k_ffn (upstream k_ffn5 f245ef0), so as written it cannot affect plain decode. Upstream's k_ffn5 reports micro WIN on all four arms and prose MTP +4.0% (commit cc0ef7e) on dual MI25s; the fork's k_ffm is at 128 VGPRs with 65-67 SGPRs spilled to VGPR lanes and 23.5-24.3 KB code (commit 35804b6). Taking 3-4% off FFN time: plain FFN 2.47/8.94=27.6% ->0.83-1.1% plain pass (score 0.20 -> 0.17-0.22%); width-5 verify FFN 5.66/14.37=39.4% ->1.2-1.6% pass, ~0.8-1.1% of MTP cycle (score 0.40 -> 0.3-0.45%); total ~0.5-0.7% score.",
+  "how": "Do not copy k_ffn5 wholesale (k_ffm is newer and default). Port its two techniques into k_ffm: (1) readfirstlane wave index and each item's expert id where all lanes agree (ldg, fm_kq/fm_q8/fm_q6 base addresses, item loop chunk index ce[]/cn[]/cz[]) so row/chunk bases become SGPRs and only lane offsets stay VGPRs; (2) keep the column loop rolled and move any per-chunk constant tables (chunk expert, column list) to readfirstlane/scalar registers; compare VGPR/SGPR spills with hg9 kstats on k_ffm<Q4_K,Q5_K,1> and <...,3>. Upstream rs_ffn5.inc is at upstream-pin? Use `git show upstream/main:src/models/qwen4-35b-a3b/rs_ffn5.inc` (f245ef0) as reference, not as code to include. Also test whether upstream's shared-down unroll-by-2 applies to k_ffm's shared path. Keep every floating-point operation and its order identical; hg9 exact + --check 1..24 + G9_FFN_TS; one change at a time with hg9 quick decode.",
+  "accept": "hg9 exact; --check 1..24 equal; kstats shows lower SGPR->VGPR spill/scratch or code size without new VGPR spills; locked A/B score >= +0.4% with plain and code/prose/edit not down >1%.",
+  "risks": "k_ffm's packed 16-bit dot loop is different from k_ffn; SGPR pressure may not be the limiter there. If k_ffn5 is faster than k_ffm at nt=1, also A/B G9_RS_FFM=0 with the port as a switch, but remember trunk currently uses k_ffm at all widths.",
+  "review_note": "Retarget DEC-02 to default k_ffm FM1 (k_ffn bypassed; G9_RS_FFM=1 runs k_ffm<Q4_K,Q5_K,1> 22,248 B/0 vspill); 0.2-0.4%, after T-145/T-157; serialize qwen4_rsplit."
+ },
+ "result": {
+  "status": "blocked",
+  "summary": "Blocked by /var/lib/study/HALT ('2026-12-20T05:11:53Z 0000:09:00.0 mem unreadable', still latched at 2026-12-21T01:54Z): docs/directive.md v2 forbids GPU work, so hg9 exact, hg9 quick decode, --check 1..24 and hg9 ab could not run and no gate number is claimed. CPU work is committed on t/T-105 as 80bd43e (clean worktree, cut from trunk fb5aa18). k_ffm: the wave index in the chunk table, per-wave buffers and hidden records is the scalar readfirstlane(tid/64) (wq = NW ? sw : wv); at FM=3 the down row-group base is recomputed at its use (ffn_no_hoist) instead of hoisted/spilled; the shared FFN router takes its wave index as readfirstlane(threadIdx.x/64); FfnArgs strides are uint32 with a host <4 GiB guard and uint64 products. G9_RS_FFM_W defaults 1; 0 selects the previous k_ffm<...,false> codegen. Every FP expression, width and order is unchanged. hg9 build OK in 113 s. kstats (forge.profiler.kstats with absolute llvm-readelf; hg9 kstats itself prints 0 kernels): active k_ffm FM1 20,980-21,764 B (was 21,800-22,816), FM2 23,480-24,312 (was 24,636-25,664), FM3 26,280-27,460 (was 27,884-30,652); VGPR 123-128 (was 128), 0 VSPILL and 0 scratch on all 12 active variants (was 2-6 VSPILL / 12-24 B scratch on three FM3 variants), sspill 26-50 (was 26-77); k_ffn 31,336-34,280 B (was 31,776-35,568), 0 VSPILL/0 scratch. All 12 active k_ffm and 5 k_ffn kernels keep identical static FP-instruction counts to trunk, 0 scratch/buffer spill memory ops, and k_ffm static instruction count is 3.5-9.4% lower. Tested and rejected: unrolling k_ffm's shared-down sb loop by 2 grew code +364..+1620 B with sspill within -1..+2 because ldd already loads all 4 superblocks. CPU address check: 200,000 boundary/random cases bad 0. Next step: gate t/T-105 after HALT clears.",
+  "exact": true,
+  "expected_gain_pct": 0.3,
+  "switch": "G9_RS_FFM_W",
+  "evidence": [
+   "HALT: `cat /var/lib/study/HALT` -> `2026-12-20T05:11:53Z 0000:09:00.0 mem unreadable` (root-owned 49 B, mtime Dec 20 05:11, still present at 2026-12-21T01:53Z); docs/directive.md:3,9,37 forbid all GPU work under HALT; forge/gpu.py:401-403 blocks every lease while HALT exists. No GPU lease, hg9 exact, hg9 quick, hg9 ab or profile was run.",
+   "Commit 80bd43e6b7676ad72f903af7184d3ff33262b92e on t/T-105 (parent fb5aa18, clean worktree): docs/env.md +1 (G9_RS_FFM_W row at :225), src/models/qwen4-35b-a3b/qwen4_rsplit.inc +49/-24 (78 changed lines). No changes to forge/, config.env, systemd/, prompts, run/state or run/engine. T-105's other file src/models/qwen4-35b-a3b/rs_ffn5.inc does not exist in trunk (upstream-pin only); not touched.",
+   "Build: `HG9_WT=.../wt/T-105 hg9 build` -> `BUILD OK in 113 s (full log: .../build-hg9.log)`; build/bin/g9-api-test, g9-gen, g9-kld, g9-server, g9-vbench exist. CPU-only, no GPU lease.",
+   "`hg9 kstats` still prints `0 kernels, 0 changed or new` (bare llvm-readelf bug, forge/profiler.py:96-108). Calling forge.profiler.kstats(Path('run/wt/T-105/build/kstats.co'), readelf='/home/user/therock-gfx900/lib/python3.12/site-packages/_rocm_sdk_devel/llvm/bin/llvm-readelf') gives 278 kernels, byte-for-byte equal to /tmp/t105_v5.co compiled from this source.",
+   "Default plain-decode kernel k_ffm<Q4_K,Q5_K,1,true>: trunk {vgpr 128, vspill 0, sgpr 100, sspill 26, scratch 0, lds 15024, code 21800} -> final {vgpr 127, vspill 0, sgpr 100, sspill 26, scratch 0, lds 15024, code 21116} (-684 B, -3.1%; static instructions 4141->4004, FP ops 644->644).",
+   "k_ffm active (NW=true) code bytes, FM1/FM2/FM3 Q4_K/Q5_K, Q4_K/Q6_K, Q5_K/Q5_K, Q5_K/Q6_K: final 21116/23480/26280, 21488/24312/26808, 20980/23804/27140, 21764/24276/27460; trunk 21800/24636/28364, 22368/25364/27884, 22248/25228/30652, 22816/25664/29384. VGPR 123-128 (was 128); all 12 active variants 0 VSPILL and 0 scratch; FM3 Q4_K/Q5_K was 2 VSPILL/12 B scratch (sgpr 104, sspill 57), Q5_K/Q5_K was 6 VSPILL/24 B scratch (sgpr 104, sspill 77).",
+   "k_ffn final: Q4_K/Q5_K 32488, Q4_K/Q6_K 34000, Q5_K/Q5_K 32792, Q5_K/Q6_K 34280, Q8_0/Q8_0 31336 B (trunk 33184/34600/34144/35568/31776); all 0 VSPILL/0 scratch, VGPR 122 or 127, sspill 23-27 (trunk 27-39); LDS 28256 unchanged.",
+   "ISA check on /tmp/v5_qwen35.asm vs /tmp/trunk_qwen35.asm: all 12 active k_ffm and all 5 k_ffn kernels have identical static FP-instruction counts to trunk (0 differing FP families; 644-1076 ops k_ffm, 1462-1485 k_ffn) and 0 buffer_load/buffer_store/scratch memory ops; k_ffm static instruction count is 3.5-9.4% lower. Source diff changes no FP expression, only integer indexing/addresses and pragmas.",
+   "readfirstlane safety by source: k_ffm computes wv=tid/64 and sw=readfirstlane(wv) (qwen4_rsplit.inc:767-771); tid=64w+lane makes tid/64 constant = w across all 64 lanes of a wave, so sw/wq equals the old wave value at every use (lv, chunk count, rg/ru, lh). ffn_router_ uses readfirstlane(threadIdx.x/64) at :185 at kernel entry with all lanes active; same constant w per wave. ffn_no_hoist (:572) is an empty asm '+s' returning the same int rd; rx is still rd (:929,:944).",
+   "Address math: FfnArgs gm/gr/dm/dr/sgr/sdr are uint32 (:16); every product casts to uint64 before multiplying; host returns false if any stride > 0xFFFFFFFF (:1232-1233). CPU check of (uint64)(uint32)i*s + (uint64)(uint32)j*t vs the old size_t expression over 200,000 random/boundary 32-bit cases: bad 0.",
+   "Switch: qwen4_rsplit.inc:1265-1269 reads G9_RS_FFM_W (default 1) and dispatches k_ffm<...,true> (scalar wq, ffn_no_hoist) vs k_ffm<...,false>. The NW=false arm compiles: k_ffm<Q4_K,Q5_K,3,false> 26776 B, vspill 2, scratch 12, sgpr 104 (same old spill as trunk's 28364 B/2/12/104). docs/env.md:225 documents the switch, default 1, experimental, with these clang 23 numbers and that hg9 exact/quick/ab were blocked by HALT.",
+   "Tested and rejected shared-down unroll-by-2: changing k_ffm's shared-down sb loop from `#pragma unroll 1` to `#pragma unroll 2` (source diff only, then reverted) grew all 12 active k_ffm variants by +364..+1620 B (e.g. Q4_K/Q5_K FM1 21116->21480, FM3 26280->27576) with sspill within -1..+2 (e.g. 46->46, 41->43) and no new VGPR spill; ldd already loads all 4 superblocks (68 words) into wd before the down loop, so upstream k_ffn5's unroll-by-2 has no load-latency win here.",
+   "Not run because HALT blocks every GPU lease: hg9 exact (10 widths + greedy code/prose/edit), hg9-vbench --check 1..24, G9_FFN_TS phase timers, hg9 quick decode, hg9 ab. exact=true is claimed by construction and static FP-count proof only; performance/acceptance is unmeasured and must be gated."
+  ],
+  "lessons": [
+   "HALT has blocked every GPU lease since 2026-12-20T05:11:53Z; under directive v2 only CPU build/kstats/ISA work can run, so the GPU gate must be a follow-up after the owner clears HALT.",
+   "hg9 kstats prints 0 kernels because forge/profiler.py calls bare llvm-readelf and LLVM 23 rejects an argv[0] without a slash; use forge.profiler.kstats with the absolute $ROCM_PATH/llvm/bin/llvm-readelf.",
+   "The retargeted k_ffm work is small and focused: scalar wave index in k_ffm, ffn_no_hoist at FM3, scalar wave in the shared router, and 32-bit FfnArgs strides; it cuts active k_ffm code 3-10%, removes the FM3 VSPILL/scratch, and keeps identical static FP counts on all 12 k_ffm and 5 k_ffn kernels.",
+   "The shared router's readfirstlane wave index also helps k_ffn (code 31,336-34,280 B vs 31,776-35,568, sspill 23-27 vs 27-39) and costs nothing in k_ffm; the k_ffn LDS item table/rolled kq_sb_r work from DEC-02's t/DEC-02 is not needed for T-105 and was left to T-175.",
+   "k_ffm's shared-down path already preloads all 4 superblocks (68 words) in ldd; unrolling its 4-trip sb loop by 2 only adds 364-1620 B of code (sspill unchanged/+2), so upstream k_ffn5's unroll-by-2 does not apply.",
+   "The default k_ffm<Q4_K,Q5_K,1> keeps sspill 26 while code drops 684 B; its v_readlane SGPR restores rise 58->88, all in the once-per-block sums/swap tail (offsets 0x4d7c-0x5100), so the gate must measure whether the net effect is a win.",
+   "G9_RS_FFM_W=0 still leaves the shared router readfirstlane and uint32 stride fields active; only the k_ffm wave indexing and down-base hoist revert (NW=false retains the old FM3 spill), which is documented in docs/env.md:225."
+  ],
+  "follow_ups": [
+   {
+    "title": "Gate T-105 k_ffm scalar wave/32-bit strides after HALT clears",
+    "kind": "code",
+    "lane": "decode",
+    "exact": true,
+    "expected_gain_pct": 0.3,
+    "confidence": 0.4,
+    "cost": "S",
+    "files": [
+     "src/models/qwen4-35b-a3b/qwen4_rsplit.inc",
+     "docs/env.md"
+    ],
+    "seed_branch": "t/T-105",
+    "priority": 90,
+    "source": "T-105",
+    "why": "Branch t/T-105 (80bd43e) applies the k_ffn5 wave-uniform scalar indexing to default k_ffm<Q4_K,Q5_K,1> (and FM2/FM3), fixes the shared router wave index, and makes FfnArgs strides 32-bit; active k_ffm code drops 3.1-9.4% with 0 VSPILL/0 scratch (FM3 spills removed) and identical static FP-instruction counts to trunk on all 12 k_ffm and 5 k_ffn kernels. All GPU checks were blocked by /var/lib/study/HALT so the gate has never run.",
+    "how": "After the owner clears /var/lib/study/HALT and T-140/T-141 pass, build t/T-105 with hg9 build; run hg9 exact (must pass widths and greedy code/prose/edit text identical to trunk), hg9 quick decode, hg9 ab once (second pair if near +0.5%), and optionally hg9-vbench --check 1..24 plus G9_FFN_TS. Compare G9_RS_FFM_W=0 vs default to confirm the old k_ffm arm. If accepted, record the local ms/pass and tok/s in docs/env.md:225 and update status from experimental; if not, report no_gain and either set default 0 or drop the branch.",
+    "accept": "hg9 exact passes at every width/text; kstats shows code/spill reduction without new VGPR spills; locked A/B score >= +0.4% with plain and code/prose/edit not down more than 1%.",
+    "risks": "Unmeasured on GPU; default FM1 code/instructions are down only 3.1-3.3% and its tail SGPR restores rise 58->88 (sspill unchanged at 26), so the real gain may be neutral or below the +0.5% accept line; FM3 Q4_K/Q5_K removes 2 VSPILL/12 B scratch. Requires HALT recovery before any GPU check."
+   }
+  ]
+ }
+}

@@ -1,0 +1,13 @@
+diff --git a/hg9/config.json b/hg9/config.json
+index 942e8d3..cbf1cd4 100644
+--- a/hg9/config.json
++++ b/hg9/config.json
+@@ -1,6 +1,7 @@
+ {
+  "env": {
+-  "G9_RSPLIT": "1,0",
++  "G9_SPLIT": "1,0:23",
++  "G9_QSA_QG": "24",
+   "G9_KV_HOST": "1"
+  },
+  "args": [

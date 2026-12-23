@@ -1,0 +1,156 @@
+=== Qwen4 First Pass Config Screening (PLAN.md §3) (2026-12-22T05:26:30Z) ===
+--- RUN: run_q4.py s01 f0 coding --trial base1 ---
+ready 20.5
+coding greedy code_lru: 175.26 tok/s ttft=0.193s n=256
+coding greedy edit_patch: 162.0 tok/s ttft=0.209s n=256
+coding greedy tool_call: 232.26 tok/s ttft=0.353s n=84
+coding sampled_topk20 code_lru: 172.5 tok/s ttft=0.137s n=256
+coding sampled_topk20 edit_patch: 153.5 tok/s ttft=0.192s n=256
+coding sampled_topk20 tool_call: 243.15 tok/s ttft=0.338s n=101
+coding sampled_fullvocab code_lru: 108.76 tok/s ttft=0.158s n=256
+coding sampled_fullvocab edit_patch: 107.8 tok/s ttft=0.201s n=256
+coding sampled_fullvocab tool_call: 129.42 tok/s ttft=0.339s n=74
+fresh_prefill 2048: 1326.7 tok/s (1.544s) reused=0
+fresh_prefill 8192: 1183.02 tok/s (6.925s) reused=0
+fresh_prefill 32768: 1131.98 tok/s (28.948s) reused=0
+ctx64k cold: pp=1097.4 tok/s decode=202.7 tok/s
+ctx64k append +31: reused=65535/65567 fresh=32
+ctx64k append +128: reused=65598/65695 fresh=97
+ctx64k append +512: reused=65726/66207 fresh=481
+[exit 0, 137 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-052634-318689.log]
+--- RUN: run_q4.py s01 hc4 boundary ---
+ready 21.1
+512 0.63
+513 0.58
+514 0.55
+1024 0.89
+1025 0.82
+2048 1.59
+8192 7.0
+27823 24.47
+549 0.59
+549 0.11
+1025 0.5
+549 0.11
+[exit 0, 60 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-052854-337897.log]
+--- RUN: run_q4.py s01 hc4 widths ---
+
+[exit 0, 29 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-053000-347260.log]
+--- RUN: run_q4.py s01 hc4 latency ---
+
+[exit 0, 38 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-053035-352209.log]
+--- RUN: run_q4.py s01 hc4 screen ---
+ready 20.5
+code 0 0 218.87
+code 1 0 260.02
+prose 0 0 161.39
+prose 1 0 135.94
+edit 0 0 407.69
+pp2048 0 0 1207.7
+[exit 0, 36 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-053118-358319.log]
+--- RUN: run_q4.py s01 pc1152 boundary ---
+ready 20.5
+512 0.62
+513 0.58
+514 0.54
+1024 0.88
+1025 0.82
+2048 1.57
+8192 7.0
+27823 24.48
+549 0.59
+549 0.11
+1025 0.51
+549 0.11
+[exit 0, 60 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-053157-363685.log]
+--- RUN: run_q4.py s01 pc1152 prefill ---
+ready 21.0
+pp512 0 0 1063.47
+pp512 0 1 1133.03
+pp2048 0 0 1224.38
+pp2048 0 1 1256.27
+pp8192 0 0 1166.95
+pp8192 0 1 1167.55
+[exit 0, 44 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-053303-372838.log]
+--- RUN: run_q4.py s01 pc1536 boundary ---
+ready 20.5
+512 0.64
+513 0.59
+514 0.55
+1024 0.89
+1025 0.82
+2048 1.56
+8192 6.9
+27823 23.69
+549 0.59
+549 0.11
+1025 0.5
+549 0.11
+[exit 0, 59 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-053350-379651.log]
+--- RUN: run_q4.py s01 pc1536 prefill ---
+ready 21.0
+pp512 0 0 1064.07
+pp512 0 1 1147.83
+pp2048 0 0 1225.4
+pp2048 0 1 1269.25
+pp8192 0 0 1209.23
+pp8192 0 1 1198.37
+[exit 0, 44 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-053455-388657.log]
+--- RUN: run_q4.py s01 pc1792 boundary ---
+ready 21.0
+512 0.65
+513 0.58
+514 0.54
+1024 0.9
+1025 0.82
+2048 1.57
+8192 6.84
+Traceback (most recent call last):
+  File "/home/user/helios900/helios-g9/recovery/guard.py", line 127, in main
+    snapshot(f)
+    ~~~~~~~~^^^
+  File "/home/user/helios900/helios-g9/recovery/guard.py", line 114, in snapshot
+    print(json.dumps(dict(time=time.time(), links=widths, cards=sensors())), file=f, flush=True)
+                                                                ~~~~~~~^^
+  File "/home/user/helios900/helios-g9/recovery/guard.py", line 66, in sensors
+    require(all(0 < t < lim for t, lim in zip(temps, [87, 97, 80])), f"sensor on {bus}: {temps}")
+    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/helios900/helios-g9/recovery/guard.py", line 24, in require
+    raise RuntimeError(reason)
+RuntimeError: sensor on 06: [33.0, 99.0, 99.0]
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/home/user/helios900/helios-g9/recovery/guard.py", line 156, in <module>
+    main()
+    ~~~~^^
+  File "/home/user/helios900/helios-g9/recovery/guard.py", line 149, in main
+    kernel()
+    ~~~~~~^^
+  File "/home/user/helios900/helios-g9/recovery/guard.py", line 104, in kernel
+    require(not FAULT.search(lines), "kernel fault")
+    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/helios900/helios-g9/recovery/guard.py", line 24, in require
+    raise RuntimeError(reason)
+RuntimeError: kernel fault
+[exit 1, 47 s; full output /home/user/helios900/helios-g9/run/logs/agent-gpu/1222-053542-395224.log]
+Traceback (most recent call last):
+  File "/home/user/helios900/helios-g9/antigravity_qwen4/run_q4.py", line 204, in <module>
+    main()
+    ~~~~^^
+  File "/home/user/helios900/helios-g9/antigravity_qwen4/run_q4.py", line 193, in main
+    sp.run(
+    ~~~~~~^
+        [HG9, "gpu", "--max", limit, "-e", "RECOVERY_STRICT=1", "--", "python3", "-u", str(HERE / "guard.py"), tag, *cmd],
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<2 lines>...
+        check=True,
+        ^^^^^^^^^^^
+    )
+    ^
+  File "/usr/lib/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '[PosixPath('/home/user/helios900/helios-g9/bin/hg9'), 'gpu', '--max', '600', '-e', 'RECOVERY_STRICT=1', '--', 'python3', '-u', '/home/user/helios900/helios-g9/recovery/guard.py', 's01-pc1792-boundary', 'python3', '-u', '/home/user/helios900/helios-g9/recovery/trial.py', 'boundary', '/home/user/helios900/helios-g9/run/wt/recover-p2p/build/bin/g9-server']' returned non-zero exit status 1.
+ERROR: KFD still busy

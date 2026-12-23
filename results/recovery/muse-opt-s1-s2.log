@@ -1,0 +1,65 @@
+115000000
+115000000
+AER_BEFORE: TOTAL_ERR_COR 0;TOTAL_ERR_FATAL 0;TOTAL_ERR_NONFATAL 0;TOTAL_ERR_COR 0;TOTAL_ERR_FATAL 0;TOTAL_ERR_NONFATAL 0;
+=== §1.1 SWA Ring (2560) vs Staged-KV Parity (2048, 2560, 4096, 8192) ===
+SWA parity n=2048: ring=11bcf7d9b7b3 staged=11bcf7d9b7b3 match=PASS
+  ring:   prefill 2048 tokens 13.15 s (155.8 tok/s)   decode 32 tokens 1.16 s (27.5 tok/s)
+  staged: prefill 2048 tokens 13.21 s (155.1 tok/s)   decode 32 tokens 1.16 s (27.6 tok/s)
+SWA parity n=2560: ring=4ddd301f6db9 staged=4ddd301f6db9 match=PASS
+  ring:   prefill 2560 tokens 16.97 s (150.9 tok/s)   decode 32 tokens 1.17 s (27.3 tok/s)
+  staged: prefill 2560 tokens 16.99 s (150.6 tok/s)   decode 32 tokens 1.17 s (27.4 tok/s)
+SWA parity n=4096: ring=27edc4e7418b staged=27edc4e7418b match=PASS
+  ring:   prefill 4096 tokens 28.62 s (143.1 tok/s)   decode 32 tokens 1.18 s (27.2 tok/s)
+  staged: prefill 4096 tokens 28.62 s (143.1 tok/s)   decode 32 tokens 1.19 s (27.0 tok/s)
+SWA parity n=8192: ring=6cc0556f9b11 staged=6cc0556f9b11 match=PASS
+  ring:   prefill 8192 tokens 61.98 s (132.2 tok/s)   decode 32 tokens 1.23 s (26.1 tok/s)
+  staged: prefill 8192 tokens 62.01 s (132.1 tok/s)   decode 32 tokens 1.23 s (25.9 tok/s)
+=== §1.2 vbench --check widths 1..16 (short + SWA-cross) ===
+check short(P=64) width 1: 0 of 48 columns differ -> PASS
+check short(P=64) width 2: 0 of 63 columns differ -> PASS
+check short(P=64) width 3: 0 of 70 columns differ -> PASS
+check short(P=64) width 4: 0 of 63 columns differ -> PASS
+check short(P=64) width 5: 0 of 66 columns differ -> PASS
+check short(P=64) width 6: 0 of 63 columns differ -> PASS
+check short(P=64) width 7: 0 of 64 columns differ -> PASS
+check short(P=64) width 8: 0 of 62 columns differ -> PASS
+check short(P=64) width 9: 0 of 63 columns differ -> PASS
+check short(P=64) width 10: 0 of 62 columns differ -> PASS
+check short(P=64) width 11: 0 of 63 columns differ -> PASS
+check short(P=64) width 12: 0 of 60 columns differ -> PASS
+check short(P=64) width 13: 0 of 62 columns differ -> PASS
+check short(P=64) width 14: 0 of 62 columns differ -> PASS
+check short(P=64) width 15: 0 of 62 columns differ -> PASS
+check short(P=64) width 16: 0 of 60 columns differ -> PASS
+check swa-cross(P=2040) width 1: 0 of 48 columns differ -> PASS
+check swa-cross(P=2040) width 2: 0 of 63 columns differ -> PASS
+check swa-cross(P=2040) width 3: 0 of 70 columns differ -> PASS
+check swa-cross(P=2040) width 4: 0 of 63 columns differ -> PASS
+check swa-cross(P=2040) width 5: 0 of 66 columns differ -> PASS
+check swa-cross(P=2040) width 6: 0 of 63 columns differ -> PASS
+check swa-cross(P=2040) width 7: 0 of 64 columns differ -> PASS
+check swa-cross(P=2040) width 8: 0 of 62 columns differ -> PASS
+check swa-cross(P=2040) width 9: 0 of 63 columns differ -> PASS
+check swa-cross(P=2040) width 10: 0 of 62 columns differ -> PASS
+check swa-cross(P=2040) width 11: 0 of 63 columns differ -> PASS
+check swa-cross(P=2040) width 12: 0 of 60 columns differ -> PASS
+check swa-cross(P=2040) width 13: 0 of 62 columns differ -> PASS
+check swa-cross(P=2040) width 14: 0 of 62 columns differ -> PASS
+check swa-cross(P=2040) width 15: 0 of 62 columns differ -> PASS
+check swa-cross(P=2040) width 16: 0 of 60 columns differ -> PASS
+=== §2.1 Corrected Baseline: 512 / 2048 / 8192 plain + 8192 / 16384 DFlash2 ===
+--- plain n=512 -n 32 ---
+g9-gen: VRAM 8.2 of 17.2 GB in use
+prefill 512 tokens 3.28 s (156.1 tok/s)   decode 32 tokens 1.12 s (28.6 tok/s)
+--- plain n=2048 -n 32 ---
+g9-gen: VRAM 8.2 of 17.2 GB in use
+prefill 2048 tokens 13.31 s (153.9 tok/s)   decode 32 tokens 1.17 s (27.3 tok/s)
+--- plain n=8192 -n 128 ---
+g9-gen: VRAM 8.2 of 17.2 GB in use
+prefill 8192 tokens 61.90 s (132.4 tok/s)   decode 128 tokens 4.91 s (26.1 tok/s)
+--- dflash n=8192 -n 128 ---
+dflash2: /home/user/models/muse-glimmer-1.5-30b/dflash-Muse-Glimmer-1.5-30B-Q4_K_M.gguf: 1.66 GB on the card, taps at layers 2 14 26 38 50
+g9-gen: VRAM 8.2 of 17.2 GB in use
+prefill 8192 tokens 62.41 s (131.3 tok/s)   decode 128 tokens 3.08 s (41.5 tok/s)
+dflash: 36 cycles, 4.19 drafts and 2.58 accepted a cycle; draft 18.05 ms, verify 67.56 ms a cycle; confidence scale 1.02
+8K plain vs DFlash2 greedy parity: plain=4245cac5fd8f dflash=ceb5c300cb35 match=FAIL

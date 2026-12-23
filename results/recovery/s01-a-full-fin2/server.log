@@ -1,0 +1,47 @@
+g9-server: MTP head: /home/user/ruby red/assets/mtp-Qwen4-35B-A3B-1207-Q8_0.gguf (--mtp-file) | depth 6 (auto: the head file's 3, raised), gap 4 (the head file's), draft vocab 65536 (the head file's), controller off (the head file's settings)
+g9-server: drafts: as long as they are likely all right (G9_MTP_JOINT=0: the head file's gap)
+fit: card 1 (far): weights 12.6 GB + buffers 2.5 GB + KV 0 KiB a token x 196608 tokens: 15.2 of 17.1 GB free
+fit: card 0 (home): weights 12.1 GB + buffers 2.5 GB + KV 0 KiB a token x 196608 tokens: 14.8 of 17.1 GB free
+fit: layer split: most that fits --ctx 4194304
+g9: layer split: layers 0-22 on card 1, 23-39 and the head on card 0
+g9: tune /home/user/helios900/helios-g9/run/wt/mi25-stability/build/bin/../../tune/Qwen4-35B-A3B-UD-Q4_K_XL.tune: 2 entries
+weights: 239 matrices + 137 arrays, 11.23 GB on the device, 4.3 s
+weights: 316 matrices + 188 arrays, 12.64 GB on the device, 3.9 s
+qwen4: n-gram table /home/user/models/qwen4-udq4/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf, 11.52 GB (host mmap)
+weights: 19 matrices + 11 arrays, 0.92 GB on the device, 0.5 s
+qwen35: MTP head: /home/user/ruby red/assets/mtp-Qwen4-35B-A3B-1207-Q8_0.gguf (a separate file; the built-in head is not loaded)
+qwen4: host KV: 5.0 GB host RAM a slot (196608 ctx), VRAM ring 4096 rows + 12288 cached blocks a layer (0.08 s)
+g9: split: weights 12.64 GB on card 1, 11.23 GB on card 0; free 2.77 / 3.12 GB
+g9-server: warm-up prefill 2.53 s (G9_WARMUP=0 skips)
+g9-server: VRAM 14.3 of 17.2 GB in use
+g9-server: hg9 on http://127.0.0.1:52545 (ctx 196608 a slot, 1 slots, mtp 6)
+g9-server: slot 0: waited 0.00 s, read 0.20 s, wrote 0.13 s: prompt 26 (0 reused), 9 generated (stop), 69.7 tok/s, greedy, 3 MTP cycles (2.00 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.28 s, wrote 5.19 s: prompt 79 (0 reused), 480 generated (length), 92.5 tok/s, greedy, 120 MTP cycles (3.00 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.02 s, wrote 5.05 s: prompt 79 (78 reused), 480 generated (length), 95.0 tok/s, greedy, 118 MTP cycles (3.07 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.02 s, wrote 5.05 s: prompt 79 (78 reused), 480 generated (length), 95.0 tok/s, greedy, 118 MTP cycles (3.07 drafts accepted a cycle)
+g9-server: gpu1 throttled: 880 MHz (top 1500), cap 115 W (at start 115 W), edge 33 C
+g9-server: slot 0: waited 0.00 s, read 0.27 s, wrote 4.54 s: prompt 84 (0 reused), 480 generated (length), 105.8 tok/s, greedy, 92 MTP cycles (4.23 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.02 s, wrote 4.55 s: prompt 84 (83 reused), 480 generated (length), 105.5 tok/s, greedy, 92 MTP cycles (4.23 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.02 s, wrote 4.58 s: prompt 84 (83 reused), 480 generated (length), 104.9 tok/s, greedy, 92 MTP cycles (4.23 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.25 s, wrote 6.04 s: prompt 79 (0 reused), 420 generated (length), 69.6 tok/s, greedy, 186 MTP cycles (1.25 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.02 s, wrote 6.03 s: prompt 79 (78 reused), 420 generated (length), 69.6 tok/s, greedy, 186 MTP cycles (1.25 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.02 s, wrote 6.04 s: prompt 79 (78 reused), 420 generated (length), 69.5 tok/s, greedy, 186 MTP cycles (1.25 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.23 s, wrote 6.68 s: prompt 64 (0 reused), 420 generated (length), 62.9 tok/s, greedy, 231 MTP cycles (0.82 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.02 s, wrote 6.68 s: prompt 64 (63 reused), 420 generated (length), 62.9 tok/s, greedy, 231 MTP cycles (0.82 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.02 s, wrote 6.69 s: prompt 64 (63 reused), 420 generated (length), 62.8 tok/s, greedy, 231 MTP cycles (0.82 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 1.11 s, wrote 5.92 s: prompt 792 (0 reused), 755 generated (stop), 127.5 tok/s, greedy, 62 MTP cycles (11.18 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.02 s, wrote 5.85 s: prompt 792 (791 reused), 755 generated (stop), 129.0 tok/s, greedy, 61 MTP cycles (11.38 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.02 s, wrote 5.86 s: prompt 792 (791 reused), 755 generated (stop), 128.9 tok/s, greedy, 61 MTP cycles (11.38 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.91 s, wrote 0.04 s: prompt 621 (0 reused), 1 generated (stop), 25.7 tok/s, greedy, 1 MTP cycles (0.00 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.89 s, wrote 0.03 s: prompt 623 (0 reused), 1 generated (stop), 38.1 tok/s, greedy, 1 MTP cycles (0.00 drafts accepted a cycle)
+g9-server: gpu1 throttled: 924 MHz (top 1500), cap 115 W (at start 115 W), edge 34 C
+g9-server: slot 0: waited 0.00 s, read 0.92 s, wrote 0.03 s: prompt 636 (0 reused), 1 generated (stop), 30.9 tok/s, greedy, 1 MTP cycles (0.00 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 0.90 s, wrote 0.03 s: prompt 631 (0 reused), 1 generated (stop), 30.5 tok/s, greedy, 1 MTP cycles (0.00 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 2.37 s, wrote 0.03 s: prompt 2161 (0 reused), 1 generated (stop), 34.0 tok/s, greedy, 1 MTP cycles (0.00 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 2.37 s, wrote 0.03 s: prompt 2161 (0 reused), 1 generated (stop), 35.0 tok/s, greedy, 1 MTP cycles (0.00 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 2.40 s, wrote 0.03 s: prompt 2165 (0 reused), 1 generated (stop), 29.2 tok/s, greedy, 1 MTP cycles (0.00 drafts accepted a cycle)
+g9-server: slot 0: waited 0.00 s, read 2.36 s, wrote 0.03 s: prompt 2163 (0 reused), 1 generated (stop), 33.6 tok/s, greedy, 1 MTP cycles (0.00 drafts accepted a cycle)
+g9-server: gpu0 throttled: 1098 MHz (top 1500), cap 115 W (at start 115 W), edge 37 C
+g9-server: slot 0: waited 0.00 s, read 9.57 s, wrote 0.03 s: prompt 10275 (0 reused), 1 generated (stop), 33.0 tok/s, greedy, 1 MTP cycles (0.00 drafts accepted a cycle)
+g9-server: slot 0 reads 10296 of 10296 tokens: the prompt differs from slot 0's chat (10276 tokens) from token 17 on
+g9-server: slot 0: waited 0.00 s, read 9.57 s, wrote 0.03 s: prompt 10296 (0 reused), 1 generated (stop), 28.8 tok/s, greedy, 1 MTP cycles (0.00 drafts accepted a cycle)

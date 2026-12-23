@@ -1,0 +1,107 @@
+{
+ "ticket": {
+  "id": "T-116",
+  "title": "Draft head: score the text's rare token rows beside the fixed 65,536-token shortlist",
+  "kind": "code",
+  "lane": "spec",
+  "exact": true,
+  "expected_gain_pct": 0.6,
+  "files": [
+   "src/models/qwen4-35b-a3b/qwen4_host.inc",
+   "src/models/qwen3.8-27b/qwen35.h",
+   "src/models/qwen3.8-27b/qwen35.hip",
+   "tools/g9-server.cpp",
+   "docs/env.md"
+  ],
+  "why": "On this rig the 12-07 head metadata records ruby.mtp.depth=3, gap=4.0, draft_vocab=65536 (GGUF parse), and mtp_head.cpp:105 turns the SpecCtl controller off, so g9-server uses a fixed 65536-token draft vocab (g9-server.cpp:2537-2539). Engine's draft_head()/rs_lm truncate the output head to token ids 0..65535 (qwen4_host.inc:786-793, qwen35.hip:4162-4173,4330-4340): any true next token with id>=65536 can never be proposed, breaking a draft chain at rare code identifiers/names. ninfer-all solves this with DraftMentions: the last 512 text tokens not in the shortlist get their full output-head rows in BF16 (draft_mentions.h:12-17, .cpp:18-57; docs/qwen4-drafting.md:27-31), joined to draft logits; its measured proposal-head vs whole-head gain on an RTX5090 was +1.7% on 14 greedy prompts (other machine, docs/qwen4-drafting.md:293-305). Here the extra table is only 512*2048*2 = 2.0 MiB/card. Arithmetic: code metric weight 0.20; if recovering rare drafts adds ~2.5% on code (guess; the bench code prompts are new Python/C++ code full of identifiers) and ~0.5-1% on prose/edit, score gain ~0.20*2.5% + 0.15*0.5% + 0.05*1% ~0.6%; set expected 0.6, confidence 0.35.",
+  "how": "Add G9_DRAFT_MENTIONS (default 0 first, document in docs/env.md).\n1) Host-side ring of up to 512 distinct recent token ids >= mtp_vocab from (a) prompt tokens at request start and (b) every emitted token, in g9-server's Slot/first()/emit/settle path or inside Qwen35 for g9-gen too. Maintain a std::vector<int32_t> ring + hash set, rebuild/update changed rows only.\n2) Build BF16 rows of output.weight (Q6_K, type 14, dims [2048,248320]) for those ids from the model's host GGUF mmap using ggml_get_type_traits(type)->to_float on a row buffer (same row layout/rounding as the device weight; verify max diff against a device dequant of the same row). Upload rows (512*2048*2 = 2 MiB) and the 512-entry id map to device scratch per card when dirty; keep initial fill with first unlisted ids until the ring fills (as ninfer-all does).\n3) Draft head: after hc_head produces xn_ row 0, compute the 512 extra logits (dot of xn_ with each BF16 row; a tiny GEMV kernel, ~2M weights per draft step = 2 MB read, <0.01 ms at 796 GB/s) into a 512-float buffer after mtplog_, extending the score range to mtp_vocab+512. Row split: compute 256 extra rows on each card (or all on rank0 and zero on rank1) and extend topk_rows/rs_merge to map local row index >= mtp_vocab to the device id map; ensure no duplicate ids between first 65536 and mentions (ring only ids>=mtp_vocab).\n4) mtp_nlog_ must include +512 in all draft_head call sites (full vocab mtp_vocab==0 keeps old path). Keep topk K=1/2 for DraftStop/gap; do not change verification (full 248320 logits) or accept rule.\n5) Verify hg9 exact, greedy text same, and measure tokens/cycle, acceptance, id>=65536 draft-hit rate with G9_SPEC_TRACE on the bench code/edit prompts; then hg9 ab. If code shows no acceptance gain, mark no_gain and drop.",
+  "accept": "Gate A/B: score at least +0.5 % and larger than standard error, no metric down more than 1 %. hg9 exact passes; greedy replies byte-identical to trunk; G9_SPEC_TRACE shows higher accepted drafts/tokens a cycle on code/edit when rare ids are drafted; G9_DRAFT_MENTIONS=0 restores old path.",
+  "risks": "Host Q6_K dequantization rounding must match device bit-for-bit or draft acceptance could change/invalidate exactness checks (draft proposals themselves do not change greedy output because verify is full vocab). Row-split id remapping/topk merge must handle extra rows on one/both cards without duplicates. Ring rebuild per request/token must be cheap on host and not delay decode; small VRAM +2 MiB/card. Gain could be below +0.5% score if bench outputs rarely use ids>=65536 (then a clean no_gain).",
+  "review_note": "Draft rare token rows beyond fixed 65536 shortlist: 512 BF16 rows=2 MiB/card, compute <0.01 ms; benefit unmeasured on this rig (needs token-id histogram new ticket T-168 and T-119/T-120 acceptance); other-machine +1.7% on RTX5090. T-169 (CPU token-id audit, results/T-169-token-audit.md): measured ring-mode optimistic upper bound +0.72% score (code +3.28%, prose +0.50%, edit 0.00%); unattainable all-rare ceiling +2.43% score. The 512-row initial window 65536..66047 hits 0/2544 golden reply tokens and 0 non-control prompt tokens; only repeated rare ids enter the ring (code0 8/480, code1 0/480, prose0 1/420, prose1 1/420, edit0 22/744 all prompt-shared and already lookup-draftable). Golden reply estimate: 5 replies, 2544 tokens, canonical re-tokenization of stored text."
+ },
+ "result": {
+  "status": "blocked",
+  "summary": "BLOCKED by /var/lib/study/HALT at 2026-12-21T02:11:57Z: still '2026-12-20T05:11:53Z 0000:09:00.0 mem unreadable' (49 B, mtime 2026-12-20 05:11:53), run/gpu.want='gate DEC-01', run/STATUS.txt warns gpu_halt. docs/directive.md rules 9/10/29/37 and forge/gpu.py:401-403 forbid every GPU lease/job while HALT exists, so hg9 exact, hg9 quick decode, G9_SPEC_TRACE and hg9 ab could not run; no GPU command or lease was started and no throughput/acceptance/exactness number is claimed.\n\nCPU work committed on t/T-116 as 957ea37 (cut from trunk fb5aa18): G9_DRAFT_MENTIONS (default 0, docs/env.md:149). Qwen35 keeps a host ring of up to 512 distinct tokens with ids >= the listed draft vocab (the listed count is the rounded one the engine's draft head actually scores: 65536 for the 12-07 head in row split and the v4 one-card path; ring filters t < listed, so no duplicate with listed ids). g9-server feeds prompt T in first() (tools/g9-server.cpp:827) and every emitted token in emit() (:592); g9-gen feeds prompt tokens and emitted tokens (:229-232,482); one ring is shared by the engine's slots. Initial rows are the first unlisted ids listed..listed+511; changed rows are tracked as the circular segment behind dml_next_ (dml_setup/dml_upload, src/models/qwen4-35b-a3b/qwen4_host.inc:55-108).\n\nRows: dml_row_bytes_=ggml_row_size(output.weight type,2048)=1680 B; row id is read from the host GGUF mmap via ggml_get_type_traits(type)->to_float into a float row and rounded with ggml_fp32_to_bf16_row_ref (qwen4_host.inc:97-105). Device table dml_w_ (512*2048*2=2 MiB) plus 512-id map dml_id_ and 512-float logits dml_log_ live on the head card only (rank 0 in row split, home card in layer split; rank 1 allocates none); changed rows and the id map are copied stream-ordered from pinned staging. k_dml_dot (qwen4_host.inc:17-34) is one 64-block, 256-thread dot kernel over xn_ (fp32) x BF16 rows; 512 logits go to dml_log_ and a 2 KiB pinned D2H copy is queued behind them. Draft head integration in q4_mtp (qwen4_host.inc:949-966), draft_head (qwen35.hip:4177-4196) and rs_draft_head (rsplit27.inc:37-44): after the listed rows are scored, dml_score runs and mtp_nlog_ += 512 (mtp_ment_out_=true). topk_rows (qwen35.hip:4258-4282) keeps the listed top-K over nv=dml_listed_ (the existing k_topk/rs_merge/rs_id path is untouched), then merges the host-side top-K of the 512 mention logits by value with lower-id tie-break (dml_merge, qwen4_host.inc:123-148). Full-vocab draft (mtp_vocab==0), unquantized q4 one-card head, tensor split, reader, and non-reduced layouts keep the old path (dml_use, qwen4_host.inc:45-53); verification still scores all 248,320 logits and the accept rule is unchanged, so drafts only change, not accepted text. Default 0 makes dml_on_ false: no allocation, no upload, no merge, mtp_nlog_ unchanged.\n\nCPU verification only: hg9 build OK in 110 s; a host-only Q6_K check on the real output.weight row read from the mmap (ggml to_float + bf16) ran 512 rows (ids 65536..66047) in 12.51 ms, 0 non-finite, max relative bf16 error 0.00389 (2^-8 rounding). That is load-time cost once (~12.5 ms) plus ~24 us per new rare token dequantised in dml_upload (pinned staging; uploads stream-order before the draft head). VRAM delta 2 MiB + 4 KiB head card, host pinned 2 MiB + 2 KiB, within the 0.8 GiB/card cap; fit_qwen_ctx/T-136 ledger does not yet count it. Not measured on GPU: hg9 exact, greedy text, tokens/cycle, id>=65536 draft hits, hg9 ab; all are left for the follow-up after HALT clears.",
+  "exact": true,
+  "switch": "G9_DRAFT_MENTIONS",
+  "expected_gain_pct": 0.6,
+  "evidence": [
+   "HALT at 2026-12-21T02:11:57Z: /var/lib/study/HALT mtime 2026-12-20T05:11:53.470Z content '2026-12-20T05:11:53Z 0000:09:00.0 mem unreadable'; run/gpu.want='gate DEC-01'; run/STATUS.txt WARNING gpu_halt; docs/directive.md rules 9/10/29/37 forbid any GPU lease/job. No hg9 exact/quick/ab/profile/gpu lease or g9-server was started.",
+   "Branch t/T-116 commit 957ea37 (parent fb5aa18), 7 files changed (+245/-7): src/models/qwen3.8-27b/qwen35.h, qwen35.hip, rsplit27.inc, src/models/qwen4-35b-a3b/qwen4_host.inc, tools/g9-server.cpp, tools/g9-gen.cpp, docs/env.md; git status clean.",
+   "hg9 build: 'BUILD OK in 110 s' (build-hg9.log lines 186-192 compiled qwen35.hip.o and linked libg9core.a, bin/g9-server, bin/g9-gen); no warnings from the changed files in build-hg9.log.",
+   "Host GGUF parse of /home/user/models/qwen4-udq4/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf: output.weight n_dims=2 ne=[2048,248320] type=14 (Q6_K), file offset 24015863904 (metadata data_offset 11006560 + tensor rel 24004857344); token_embd.weight type=20 (IQ4_NL) [2048,248320]; n_vocab=248320.",
+   "Host-only mmap row test (g++ against worktree libggml-base.a, /tmp/t116_dqtest using ggml_get_type_traits(GGML_TYPE_Q6_K)->to_float + ggml_fp32_to_bf16_row_ref on output.weight rows 65536..66047): row_bytes 1680; 512 rows 12.51 ms; bad(non-finite) 0; max relative BF16 error 0.00389; first dequant values -0.0126235, -0.",
+   "qwen4_host.inc:11-178 implements G9_DRAFT_MENTIONS: k_dml_dot (17-34), dml_listed_rows/dml_use (36-53), dml_setup (55-84: 512 distinct ids >= listed, initial fill listed..listed+511, 2 MiB dml_w_, 512-int dml_id_, 512-float dml_log_, pinned dml_up_/dml_logh_), dml_upload (86-108: dirty circular segment rows only, ggml to_float -> bf16, async H2D of rows and id map), dml_score (110-121), dml_merge (123-148), draft_mentions_prepare (150-158), draft_mention (160-178).",
+   "qwen4_host.inc:949-966 q4_mtp draft head: after listed rows (rs_lm or mvq(Wr)), dml_use()&&dml_score(xn_, listed) adds DML_ROWS to mtp_nlog_ and sets mtp_ment_out_; rs branch computes listed=min(roundup512(mtp_vocab),V), one-card branch Wr.L.N; full-vocab else path untouched and mtp_ment_out_=false at :950.",
+   "qwen35.hip:2617-2627 constructor enables dml only when G9_DRAFT_MENTIONS is set, MTP on, not reader, not tensor split (rs_ or single/layer split), host output/token_embd tensor has ne[0]==n_embd, ne[1]==n_vocab, and a ggml to_float dequantiser; qwen35.hip:4177-4196 draft_head and rsplit27.inc:37-44 rs_draft_head add mentions and mtp_nlog_+=512; qwen35.hip:4258-4282 topk_rows scans only dml_listed_ listed rows then merges the 512 mention logits in host top-K order.",
+   "tools/g9-server.cpp:423 calls m_->draft_mentions_prepare() at load after setting mtp_vocab from the 12-07 head (draft_vocab=65536); first() feeds prompt T at :827; emit() feeds every non-eog/non-cancelled emitted token at :592, including accepted drafts and settle's next token. tools/g9-gen.cpp:229-232 feeds prompt tokens and prepares before timing; MTP emit lambda feeds each token at :482.",
+   "G9_DRAFT_MENTIONS=0 (default) and full-vocab draft (mtp_vocab==0) old path: dml_on_/dml_use false -> draft_mention/draft_mentions_prepare return before allocation, draft heads skip dml_score, mtp_nlog_/mtp_ment_out_ and topk_rows behave as trunk; topk K=1/2 and DraftStop/gap calls unchanged; verify still full 248320 logits and accept rule unchanged.",
+   "Row split accounting: G9_DRAFT_MENTIONS mentions are scored only on rank 0 (all 512 rows, not split across the two cards; allowed by ticket), dml_score/draft_mention/dml_setup guard rs_&&ts_rank_!=0, rank 1 allocates no dml buffers; device add 2 MiB + 4 KiB on rank 0, 0 on rank 1; host pinned add 2 MiB + 2 KiB on rank 0. No duplicate ids: ring only accepts t >= listed rows actually scored (65536 in release), listed ids are 0..listed-1.",
+   "Not done: no GPU exactness, greedy-text, G9_SPEC_TRACE acceptance/hit-rate or hg9 ab number exists for this branch because HALT blocks all GPU work; no device-vs-host Q6_K row max-diff measurement was possible. CPU build + host row dequant/bf16 check only."
+  ],
+  "lessons": [
+   "HALT remains latched (2026-12-21T02:11Z) and blocks all GPU work; T-116 could only deliver the switch-gated implementation, docs and CPU build/host-row validation, with GPU exactness/gain left as a follow-up.",
+   "Host Q6_K dequant + BF16 rounding of output.weight rows is cheap at load (~12.5 ms for the initial 512 rows on this CPU) but ~24 us per newly mentioned rare token; changed-row-only upload and stream-ordered pinned staging keep steady-state decode overhead at one 64-block GEMV, one 2 KiB D2H copy and a 512-float host top-K merge per draft step.",
+   "Doing the 512-row scoring only on the head rank under row split avoids cross-card id remapping in k_topk/rs_merge: the existing listed topk/rs_merge stays bit-for-bit unchanged, listed and mention top-K are merged on the host by value with lower-id tie-break; no listed/mention id duplicates because the ring threshold is the rounded listed row count actually scored."
+  ],
+  "follow_ups": [
+   {
+    "title": "Measure T-116 G9_DRAFT_MENTIONS on the rig after HALT clears (exact, trace hits, A/B)",
+    "kind": "measure",
+    "lane": "spec",
+    "exact": true,
+    "expected_gain_pct": 0.6,
+    "confidence": 0.35,
+    "cost": "M",
+    "priority": 72,
+    "seed_branch": "t/T-116",
+    "files": [
+     "src/models/qwen3.8-27b/qwen35.h",
+     "src/models/qwen3.8-27b/qwen35.hip",
+     "src/models/qwen4-35b-a3b/qwen4_host.inc",
+     "tools/g9-server.cpp",
+     "tools/g9-gen.cpp",
+     "docs/env.md"
+    ],
+    "why": "T-116 implemented G9_DRAFT_MENTIONS (commit 957ea37, default 0, build OK) but HALT blocked every GPU lease, so exactness, greedy equality, acceptance and hg9 ab are unmeasured on this rig; the only number is the other machine's RTX5090 +1.7% proposal-head vs whole-head result (docs/qwen4-drafting.md:293-305), which is not a number of this rig.",
+    "how": "After the owner clears HALT and the bounded hg9 gpu --max 120 query passes: (1) hg9 build; (2) run hg9 exact with G9_DRAFT_MENTIONS=1 (env override in hg9 gpu or worktree config) and compare greedy replies byte-for-byte against G9_DRAFT_MENTIONS=0/trunk on the bench code/prose/edit prompts; (3) on the bench code/edit prompts run g9-server with G9_SPEC_TRACE set and G9_DRAFT_MENTIONS=0 vs 1 and count tokens/cycle, accepted drafts/cycle and how often an accepted draft or emitted token has id>=65536 (the trace 'C ... | tokens' lines contain emitted token ids); also check startup stderr has 'draft mentions: 512 BF16 rows ... ids >= 65536' only when 1; (4) compare host time: G9_SRV_PROF=1 and G9_WARMUP load time with 0/1, and run a bounded prompt with many rare identifiers to check no slow step from dml_upload dequant (~24 us/row on CPU); (5) run hg9 ab with G9_DRAFT_MENTIONS=1 in the worktree config; (6) if code/edit acceptance does not rise or gate score < +0.5% (or any metric down >1%), close T-116 no_gain and drop G9_DRAFT_MENTIONS; if accepted, document the measured figure in docs/env.md and keep default 0 until gate.",
+    "accept": "hg9 exact passes widths 1..24; greedy bench replies byte-identical to trunk with G9_DRAFT_MENTIONS=1; G9_SPEC_TRACE shows higher accepted drafts or tokens a cycle on code/edit when rare ids (>=65536) are drafted; G9_DRAFT_MENTIONS=0 restores trunk timings; hg9 ab gate score >= +0.5% and > SE with no metric down >1%; VRAM delta <= 0.8 GiB/card; no slow-step or hang beyond the bounded host timeout.",
+    "risks": "HALT and card-09 row-split fault (T-174) may keep blocking; host dequant of prompt rare tokens could add a one-time stall on the first cycle of a request if a prompt has hundreds of rare ids; BF16 weight rounding differs from Q6_K device arithmetic and could reduce or negate rare-token acceptance; row-split trace/counting must not overcount mentions when mtp_vocab changes; row0/rank1 allocation asymmetry must be checked in VRAM log.",
+    "depends": []
+   },
+   {
+    "title": "Check device dequant parity of G9_DRAFT_MENTIONS BF16 rows and add rare-token hit counters to G9_SPEC_TRACE",
+    "kind": "code",
+    "lane": "spec",
+    "exact": true,
+    "expected_gain_pct": 0.0,
+    "confidence": 0.55,
+    "cost": "S",
+    "priority": 55,
+    "seed_branch": "t/T-116",
+    "files": [
+     "tools/g9-server.cpp",
+     "tools/g9-dqtest.cpp",
+     "src/models/qwen4-35b-a3b/qwen4_host.inc",
+     "docs/env.md"
+    ],
+    "why": "Ticket T-116 step 2 asks to verify the host Q6_K->BF16 mention rows against a device dequant of the same row, and accept asks G9_SPEC_TRACE to show the id>=65536 draft-hit rate; the current branch only ran a host ggml to_float/bf16 check (512 rows, max rel 0.00389, 0 bad) and G9_SPEC_TRACE only logs raw token ids, so a GPU parity and hit-rate measurement is still missing.",
+    "how": "On the HALT-cleared rig, use the existing tools/g9-dqtest.cpp (or a small CPU/GPU probe) to dequantise the same output.weight rows 65536..66047 on gfx900 (e.g. via mv_f32 on a 512x2048 BF16 table or the existing Q6_K device dequant path) and compare against dml_upload's host BF16 values; print max abs/rel diff and count signed-zero/NaN differences. Separately extend G9_SPEC_TRACE with summary counters per request or cycle: how many drafts were id>=draft_vocab, how many were accepted, and how many emitted tokens were >=draft_vocab (off by default when G9_SPEC_TRACE unset; keep existing line format for parsers if possible via a new prefix or sidecar file documented in docs/env.md).",
+    "accept": "Device-vs-host row check on this rig reports the measured max abs/rel difference for rows 65536..66047 (or a documented reason if gfx900 path cannot serve as oracle), and G9_SPEC_TRACE prints rare-token draft/accept/hit counts that match the raw token ids; default run and G9_DRAFT_MENTIONS=0 unchanged.",
+    "risks": "g9-dqtest current interface may need flags/offset selection; device dequant path layout (v4/ROW/lm9_pack) may differ in summation order; G9_SPEC_TRACE format changes must not break existing trace parsers (for example by adding a new 'M' summary line or env-gated field).",
+    "depends": []
+   }
+  ]
+ },
+ "t169_note": {
+  "ticket": "T-169",
+  "report": "results/T-169-token-audit.md",
+  "data": "results/T-169-token-audit.json",
+  "ring_mode_score_upper_pct": 0.724,
+  "all_rare_score_upper_pct": 2.427,
+  "window_512_hit_reply_tokens": 0,
+  "window_512_reply_tokens_total": 2544,
+  "measured_upper_bound": "+0.72% score optimistic ring-mode upper bound (code +3.28%, prose +0.50%, edit 0.00%); all-rare unreachable ceiling +2.43% score. 512-row window 65536..66047 matched no golden reply token.",
+  "caveat": "5 golden greedy replies (2544 reply tokens), canonical tokenization of stored text; estimate for sampled replies."
+ }
+}

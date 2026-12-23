@@ -1,0 +1,330 @@
+{
+ "scout": "R07",
+ "summary": "R07 speculation arithmetic (base hg9/trunk 7e7ba3f). Using the measured cost table T(c) from two MI25s at 250 W (8.94,10.32,12.30,14.37,18.20,22.28,27.67,32.3,38.1 ms at 1,2,3,5,8,12,16,20,24 columns; T(4)=13.34 interpolated) and 0.98 ms per MTP draft step (commit 49eea37), with E(p,d)=1+p+...+p^d: optimal fixed depth is d*=1 (2 cols, 141.6 tok/s) at p=.60, d*=3 (4 cols, 168.0) at .75, d*=4 (5 cols, 202.8) at .85, d*=11 (12 cols, 278.1) at .95. The release config uses the 12-07 head (metadata depth=3,gap=4,vocab=65536 -> raised depth 6, spec=false, DraftStop pmin=.5,pdrop=.3,Dmax=6). Default DraftStop loses 2.9%/0%/0.3%/4.9% vs those optima; optimal stop rule is column-aware: include draft k iff pj>rate*(T(k+2)-T(k+1)), continue iff pj*p_next>rate*(t_d+T(k+3)-T(k+2)); a scalar pmin cannot fit all acceptance levels (CFG-09/10 predicted mixed; CFG-11 G9_SPEC_VOCAB is a no-op under the head file). Lookup width: with MTP confirmation (default G9_NGRAM agree=1, cost T(w+1)+0.98) w*=3/4/8/12; without head (G9_LOOKUP_RUN, cost T(w+1)) w*=3/4/6/11 for p=.60/.75/.85/.95. w=23 loses 36% at p=.85 but wins at p>=.98, matching measured NMAX16->24 edit gains (+4.2%, p~.98) and the plain cap LKFIRST=7. SPEC-03 (NMAX32, w=31) loses 17-21% at p=.95 and wins only near p=1. Sensitivity: 0.1 ms off T(5) at fixed d=4 gives +0.69/+0.92/+1.11/+1.36 tok/s (+0.55% metric, +0.22% score all-MTP; below the +0.5% gate; needs 0.23 ms). 0.1 ms off every draft step at optimal depth gives +1.26/+3.16/+4.53/+9.57 tok/s (+0.89/+1.88/+2.24/+3.44% metric; +0.36/+0.75/+0.89/+1.36% score); 0.057 ms off each of 4 draft steps reaches +0.5% score. Per single draft step it is +0.89/+0.62/+0.55/+0.30% metric. Derived: draft lm_head at 65536 vocab is ~0.146 ms/step; ~0.83 ms is body/top-k/host. Script and full output: run/scratch/R07/spec_arith_r07.py, spec_arith_r07.out. results/BASELINE.md did not exist yet; costs are from another 250 W/x16 rig, not this 150 W/x8-card machine, so absolute tok/s and 0.1-ms gains must be recomputed from baseline.",
+ "findings": [
+  {
+   "claim": "Engine cost model inputs: T(c) measured on two MI25s at 250 W is 8.94, 10.32, 12.30, 14.37, 18.20, 22.28, 27.67, 32.3, 38.1 ms for c=1,2,3,5,8,12,16,20,24 columns; t_draft=0.98 ms per MTP draft step; NMAX=24 (depth/width <=23). T(4)=13.34 ms used at the 75% and 85% optima is interpolated, not measured.",
+   "evidence": [
+    "sources/digests/ruby-gfx900.md:27-34 table and draft step 0.98 ms, measured at 250 W on the author's machine",
+    "engine commit 143172f: widths 1 8.94, 2 10.32 ms a pass (g9-vbench, two MI25s)",
+    "engine commit 2427e65: width 3 12.30, 5 14.37, 8 18.20, 12 22.28, 16 27.67 ms a pass",
+    "engine commit 0be2596: width 16 27.8, 20 32.3, 24 38.1 ms a pass",
+    "engine commit 49eea37: rocprof draft step 1.18 -> 0.98 ms (two MI25s, 12-07 head, G9_RSPLIT=0,1)",
+    "engine src/models/qwen3.8-27b/qwen35.h:110: static constexpr int NMAX = 24",
+    "run/scratch/R07/spec_arith_r07.py + spec_arith_r07.out sections 0-1 (quadratic fit T=8.204+1.179c+0.0022c^2; step/quad robustness)"
+   ],
+   "kind": "read in source",
+   "confidence": 0.95,
+   "applies_to_gfx900": true,
+   "effect": "All tok/s numbers below are model outputs from this cost table; on this rig (150 W cap per results/host.json:19,33, GPU0 x8) T(c) and t_draft must be remeasured before absolute predictions."
+  },
+  {
+   "claim": "Optimal fixed MTP depth under independent per-draft acceptance p: p=0.60 -> d*=1 (2 columns, 141.6 tok/s); p=0.75 -> d*=3 (4 columns, 168.0); p=0.85 -> d*=4 (5 columns, 202.8); p=0.95 -> d*=11 (12 columns, 278.1). E(p,d)=1+p+...+p^d, cost T(d+1)+d*0.98 ms. Robustness: quadratic T picks d*=2 at p=0.60 (142.8) and d*=9 at p=0.95 (276.3); conservative upper-step T keeps d*=1,4,11 at 60/85/95% and picks d*=4 (166.8, -0.7%) at 75%.",
+   "evidence": [
+    "run/scratch/R07/spec_arith_r07.py tps_mtp/E/T_lin/T_quad/T_step",
+    "run/scratch/R07/spec_arith_r07.out section 1 (fixed MTP depth table, top alternatives and robustness lines)",
+    "sources/digests/ruby-gfx900.md:29-34 marginal pass cost roughly 1.0-2.0 ms/column next to 0.98 ms/draft step",
+    "results/BASELINE.md does not exist at 09:26 UTC (ls results showed only host.json, ceilings.json)"
+   ],
+   "kind": "derived",
+   "confidence": 0.85,
+   "applies_to_gfx900": true,
+   "effect": "Shows the depth is acceptance-driven and non-monotonic in marginal column cost; d=4 (5 columns) is optimal only near 85% acceptance."
+  },
+  {
+   "claim": "SpecCtl's hard depth cap of 2 is far below the arithmetic optimum when acceptance is uniform: depth 2 yields 137.4 (-2.9%), 162.2 (-3.5%), 180.4 (-11.0%), 200.0 (-28.1%) tok/s at p=0.60/0.75/0.85/0.95 against d*=1/3/4/11. Its up/down rule (up 0.85, down 0.75) picks depth 1 below 0.85 and 2 above, so at 85% it loses 11% and at 95% 28% on cycles it controls.",
+   "evidence": [
+    "engine src/core/spec_ctl.h:9-12,37,49-52,65,96-99 (dmax/depth, up=0.85, down=0.75, depth only 1 or 2)",
+    "engine src/core/mtp_head.cpp:86-95 (--mtp auto gives Qwen4 depth 2 with SpecCtl unless a head file gives depth)",
+    "run/scratch/R07/spec_arith_r07.out section 1 (SpecCtl d1/d2 losses vs d*)"
+   ],
+   "kind": "derived",
+   "confidence": 0.85,
+   "applies_to_gfx900": true,
+   "effect": "Release launch.json passes --mtp-file with the 12-07 head, which sets spec=false and bypasses SpecCtl; this loss applies if the controller path is used or SPEC-02 re-enables it."
+  },
+  {
+   "claim": "The release configuration (workflow/launch.json: --mtp auto, --mtp-file mtp, 12-07 head) actually runs: head metadata ruby.mtp.depth=3, gap=4.0, draft_vocab=65536; resolve_mtp_head raises depth 3 -> 6 because G9_MV_NC6 and G9_MTP_JOINT default on; spec=false disables SpecCtl; DraftStop is on with pmin=0.5, pdrop=0.3 and max 6 drafts; G9_NGRAM prompt lookup is off (ngk=0), while server long lookup (G9_LOOKUP, LKFIRST=7, run up to 23) is active.",
+   "evidence": [
+    "GGUF metadata command on /home/user/ruby red/assets/mtp-Qwen4-35B-A3B-1207-Q8_0.gguf: ruby.mtp.depth=3, gap=4.0, draft_vocab=65536",
+    "engine src/core/mtp_head.cpp:89-95 raises depth to 6; :104-106 sets s.spec=false when a head file records depth",
+    "engine tools/g9-server.cpp:2533-2539 sets joint_on and spec_on; :568-569,841 pass to DraftStop/SpecCtl",
+    "engine src/core/spec_ctl.h:110-124 DraftStop defaults a=0.83,b=0.50,cap=10,pmin=0.5,pdrop=0.3",
+    "engine tools/g9-server.cpp:916-929 LKMAX=4, NV=24, LKFIRST=7, LKWIDE=24, LRMIN=7; :990 long lookup only when ctl.ngk==0",
+    "workflow/launch.json: args --mtp auto, mtp=mtp, env G9_RSPLIT=0,1, G9_KV_HOST=1"
+   ],
+   "kind": "read in source",
+   "confidence": 0.95,
+   "applies_to_gfx900": true,
+   "effect": "Determines which switches can affect the gated score: G9_MTP_* DraftStop/long-lookup switches yes; G9_SPEC_* controller switches no under the current head."
+  },
+  {
+   "claim": "Seed ticket CFG-11 (G9_SPEC_VOCAB=65536) is a no-op under the release configuration: the 12-07 head already fixes vfix=draft_vocab=65536, and SpecCtl reads G9_SPEC_VOCAB into vcut only when vfix==0 && adapt. G9_MTP_VOCAB does override the head file (mtp_settings checks getenv before head metadata), so a reduced-vocab test must use G9_MTP_VOCAB, not G9_SPEC_VOCAB.",
+   "evidence": [
+    "engine src/core/spec_ctl.h:50,56-57,63: vfix = max(0,fixed_vocab); vcut = vfix==0 && adapt ? ... : 0; draft_vocab() returns vfix first",
+    "engine tools/g9-server.cpp:841 S.ctl.init(mtp_d_, qwen4 && spec_on, draft_vocab) with draft_vocab=65536 from the head",
+    "engine src/core/mtp_head.cpp:117-121: --draft-vocab > G9_MTP_VOCAB > head file ruby.mtp.draft_vocab",
+    "GGUF metadata: ruby.mtp.draft_vocab = 65536"
+   ],
+   "kind": "read in source",
+   "confidence": 0.95,
+   "applies_to_gfx900": true,
+   "effect": "Saves a wasted GPU A/B; CFG-11 cannot change draft vocab in the release config."
+  },
+  {
+   "claim": "DraftStop defaults (pmin=0.5, pdrop=0.3, Dmax=6) under constant p choose D=2 at p=0.60, D=3 at 0.75, D=5 at 0.85, D=6 at 0.95, losing 2.9%, 0.0%, 0.3% and 4.9% tok/s against the optimal fixed depth. With Dmax=23 (no 6 cap) it still loses 2.9%, 0.0%, 0.3% and 3.6% (D=14 at p=0.95). The 6-cap costs at most 4.9% at p=0.95; at p=0.98 it loses 11.5% vs d*=17.",
+   "evidence": [
+    "engine src/core/spec_ctl.h:110-124 DraftStop::see",
+    "run/scratch/R07/spec_arith_r07.out section 2 (default DraftStop path, pj sequences, Dmax=23 comparison)",
+    "run/scratch/R07/spec_arith_r07.py sim_draftstop()"
+   ],
+   "kind": "derived",
+   "confidence": 0.85,
+   "applies_to_gfx900": true,
+   "effect": "The default stop rule is near-optimal around p=0.75-0.85 but over-drafts at 60% and caps too early at 95%+."
+  },
+  {
+   "claim": "Optimal stop rule under cost model: include draft k as last iff pj > rate*(T(k+2)-T(k+1)) (pdrop threshold); go on to draft k+1 iff pj*p_next > rate*(t_draft+T(k+3)-T(k+2)) (pmin threshold). At each optimum pdrop*=0.280, 0.174, 0.259, 0.375 for p=0.60/0.75/0.85/0.95; a single constant pmin reproduces fixed depth d* iff p^(d*) < pmin <= p^(d*-1), i.e. (0.600,1], (0.422,0.562], (0.522,0.614], (0.569,0.599]. Optimal pmin varies with column because delta-T jumps from 1.98 ms at 2->3 columns to 1.02-1.35 ms later.",
+   "evidence": [
+    "run/scratch/R07/spec_arith_r07.py: stop rule formulas and column-aware threshold table",
+    "run/scratch/R07/spec_arith_r07.out section 2: pdrop*/pmin intervals and k=0..11 table at rate 0.20 tok/ms, p_next=0.85 (pdrop 0.276..0.396, pmin_go 0.471..0.696)",
+    "engine src/core/spec_ctl.h:118-123 DraftStop::see returns 0/1/2 on pj=pdrop/pmin thresholds",
+    "engine tools/g9-gen.cpp:492-502 / tools/g9-server.cpp:972-981 draft lambda calls DraftStop::see(k, lead)"
+   ],
+   "kind": "derived",
+   "confidence": 0.85,
+   "applies_to_gfx900": true,
+   "effect": "Gives the implementer exact formulas and thresholds for a column/rate-aware stop rule."
+  },
+  {
+   "claim": "No single global pmin fixes all acceptance levels under the constant-p model: sweep pmin=0.30..0.75 with pdrop=0.3,Dmax=6 gives best mean loss at pmin=0.55 (-1.94% mean), vs default 0.50 (-2.03%). pmin=0.40 loses 2.9% at p=.60 but is 0.7% off at .75; pmin=0.60 loses 3.5% at .75 while still over-drafting at .60 (0.60 is not < 0.60); pmin=0.62 fixes .60 but loses 3.4% at .85. Column-aware pmin/pdrop is needed; scalar seed tickets CFG-09/CFG-10 are likely mixed/no-gain.",
+   "evidence": [
+    "run/scratch/R07/spec_arith_r07.out section 2 pmin sweep table",
+    "workflow/backlog.json CFG-09 (G9_MTP_PMIN=0.4) and CFG-10 (G9_MTP_PMIN=0.6)",
+    "results/host.json:19,33 power caps 150 W on both cards (cost ratios may differ from the 250 W table)"
+   ],
+   "kind": "derived",
+   "confidence": 0.8,
+   "applies_to_gfx900": true,
+   "effect": "Recommend spending gate GPU time on cost-aware column thresholds (or trace-driven tuning) rather than scalar pmin changes."
+  },
+  {
+   "claim": "Lookup cost differs by path: default G9_NGRAM prompt lookup (agree=1) and the server's plain long-lookup cycle pay one full MTP draft-0 step (0.98 ms) plus T(w+1) because SpecCtl::mtp_first()/agreement needs md0 (m.mtp called with want_logits=true); the G9_LOOKUP_RUN path checks w+1 columns with no MTP head call at all; G9_NGRAM_AGREE=0 still calls m.mtp with want_logits=false (MTP body paid, draft lm_head+topk skipped).",
+   "evidence": [
+    "engine src/core/spec_ctl.h:80-89 mtp_first/take require md0 when agree",
+    "engine tools/g9-server.cpp:1000-1014 d0=ng==0||ctl.mtp_first(), m.mtp(...d0), take(...,md0)",
+    "engine tools/g9-server.cpp:935-966 lookup run path calls forward_n directly without m.mtp",
+    "engine src/models/qwen4-35b-a3b/qwen4_host.inc:742-781 q4_mtp returns after hc_post when want_logits=false",
+    "engine tools/g9-gen.cpp:517-533 same cycle structure",
+    "run/scratch/R07/spec_arith_r07.out section 3(a)-(c)"
+   ],
+   "kind": "read in source",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "Any lookup-width arithmetic that ignores the 0.98 ms confirmation step overstates confirmed-lookup throughput by about 5% at 7 columns."
+  },
+  {
+   "claim": "Lookup width with MTP confirmation (cost T(w+1)+0.98 ms): optimal w*=3/4/8/12 at p=0.60/0.75/0.85/0.95, giving 152.0/198.7/253.6/395.5 tok/s (w+1=4/5/9/13 columns). Default LKMAX=4 loses 1.2%/0%/4.7%/25.5% on lookup-hit cycles vs those optima; LKFIRST=7 is within 0.3% at p=0.85 but -11.3% at p=0.95; w=23 loses 16-58% across the range.",
+   "evidence": [
+    "run/scratch/R07/spec_arith_r07.out section 3(a) confirmed lookup table with w=2,4,7,23 comparisons",
+    "engine tools/g9-server.cpp:916 LKMAX default 4; tools/g9-gen.cpp:351 NL default 4",
+    "engine tools/g9-server.cpp:926 LKFIRST default 7; :918-921 NV=24, LRMIN=7"
+   ],
+   "kind": "derived",
+   "confidence": 0.85,
+   "applies_to_gfx900": true,
+   "effect": "LKMAX=4 is too narrow above 85% acceptance on prompt-lookup cycles; plain long lookup cap 7 matches p~85%."
+  },
+  {
+   "claim": "Lookup width with no head step (G9_LOOKUP_RUN path, cost T(w+1)): optimal w*=3/4/6/11 at p=0.60/0.75/0.85/0.95, giving 163.2/212.3/267.6/412.6 tok/s; w=23 gives 65.6/104.9/171.4/371.7 (-60%/-51%/-36%/-10%). At p=0.98-1.0 wider pays: best width 19-23 and width23 514.5/563.8/629.9 vs width11 483.1/509.9/538.6. This explains the engine's design: plain long lookups cap at 7 (effective p~85%), runs on >=24-token matches go to 23 (measured rlong +4.2% from NMAX 16->24 matches constant p~0.98).",
+   "evidence": [
+    "run/scratch/R07/spec_arith_r07.out sections 3(b), 6(b),(c),(f)",
+    "engine tools/g9-server.cpp:918-929 caps and run conditions",
+    "engine commit 0be2596: NMAX 16->24 measured rlong 474.1 -> 494.0 tok/s (+4.2%), edit 473.4 -> 479.9",
+    "engine commit 10427ff: offering 15 drafts in a plain cycle lost (redit 295 -> 302, mredit 288 -> 301 with cap 7)"
+   ],
+   "kind": "derived",
+   "confidence": 0.8,
+   "applies_to_gfx900": true,
+   "effect": "Supports keeping LKFIRST=7 for plain cycles and 23 for long runs; a single global width would lose on one regime."
+  },
+  {
+   "claim": "Seed ticket SPEC-03 (raise NMAX 24->32, prompt lookup up to 31 drafts) does not pay under the cost table: extrapolating T(32)=47.4-49.7 ms, width31 yields 324.5-340.3 tok/s at p=0.95 vs best width11 412.6 (-17.5% to -21.4%), and 479-502 vs 511.8 at p=0.98 (-1.8% to -6.4%). It only wins at perfect p=1.0 over width23 (+2.2% to +7.2%, 643.9-675.4 vs 629.9 tok/s), and requires changing NMAX in kernels, buffers, graphs and VRAM fit.",
+   "evidence": [
+    "run/scratch/R07/spec_arith_r07.out section 6(a): width31 vs best width at p=0.95,0.98,1.0",
+    "engine src/models/qwen3.8-27b/qwen35.h:110 NMAX=24; src/models/qwen4-35b-a3b/qwen4_rsplit.inc:63 CM=24",
+    "workflow/backlog.json SPEC-03 expected_gain_pct 0.8, cost M",
+    "engine commit 0be2596: T(24)=38.1 ms, marginal 20-24 columns ~1.45 ms/column"
+   ],
+   "kind": "derived",
+   "confidence": 0.8,
+   "applies_to_gfx900": true,
+   "effect": "Rule out or deprioritize SPEC-03 unless a trace shows near-100% acceptance on long copies; width beyond ~12-18 is not supported by the cost table."
+  },
+  {
+   "claim": "Acceptance decay shrinks both depth and width: with conditional acceptance p_k = p0*q^(k-1), p0=0.95 gives MTP d*=4 (208.9 tok/s), confirmed lookup w*=4 (248.9), no-head w*=4 (265.8) at q=0.90, and d*=3/3/3 at q=0.85; flat p=0.95 gave d*=11/w*=12/w*=11. p0=0.85,q=0.90 gives d*=3 (181.1), confirmed w*=4 (210.1), no-head w*=4 (224.5).",
+   "evidence": [
+    "run/scratch/R07/spec_arith_r07.py section 7 decay loop (Edec)",
+    "run/scratch/R07/spec_arith_r07.out section 7 tables q=1.0,0.95,0.90,0.85"
+   ],
+   "kind": "derived",
+   "confidence": 0.75,
+   "applies_to_gfx900": true,
+   "effect": "If per-draft acceptance falls with depth, the flat-p optimal depths 11/12 are too high; a q=0.90 chain stops around 4 drafts."
+  },
+  {
+   "claim": "0.1 ms off a 5-column check (T(5)=14.37 ms, fixed d=4, C=18.29 ms) gains 0.69/0.92/1.11/1.36 tok/s at p=0.60/0.75/0.85/0.95, a constant +0.55% metric (0.1/C). At each p's optimal depth the gain is 0 because only p=0.85 uses d*=4 (5 columns); d*=1/3/11 use 2/4/12 columns. If every T(c) is 0.1 ms cheaper, reoptimised optimal gain is +1.26/+1.04/+1.11/+0.84 tok/s (+0.89/+0.62/+0.55/+0.30%). Score: +0.22% all-MTP if all cycles see the 5-col gain, +0.36% max if all T gain; both below the +0.5% gate. Needs 0.229 ms off T(5) at d=4 (all MTP) to reach +0.5% score.",
+   "evidence": [
+    "run/scratch/R07/spec_arith_r07.out sections 4(a),(b) and 5",
+    "run/scratch/R07/spec_arith_r07.py section 4 exact differences",
+    "forge/bench.py:19 WEIGHTS: code .20, prose .15, edit .05, plain .20 (decode .60), prefill .40",
+    "engine commit 2427e65 T(5)=14.37 ms; T(4)=13.34 interpolated"
+   ],
+   "kind": "derived",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "A 0.1 ms check-kernel win alone cannot pass the gate; it must be larger (~0.23-0.26 ms) or compound with other decode wins."
+  },
+  {
+   "claim": "0.1 ms off every draft step at optimal depth gains: p=0.60 d*=1 +1.26 tok/s (+0.89%); p=0.75 d*=3 +3.16 (+1.88%); p=0.85 d*=4 +4.53 (+2.24%); p=0.95 d*=11 +9.57 (+3.44%). Per single draft step call (one of d*) it gains +1.26/+1.04/+1.11/+0.84 tok/s (+0.89/+0.62/+0.55/+0.30%). Score if code+prose+edit all move alike: all-steps +0.36/+0.75/+0.89/+1.36%; single-step +0.36/+0.25/+0.22/+0.12%. A 0.057 ms cut on each of 4 steps (or 0.038 ms on each of 11) reaches +0.5% score; confirmed-lookup confirmation step 0.1 ms cheaper gains +1.07..1.61 tok/s (+0.41-0.70%) at w*=3..12.",
+   "evidence": [
+    "run/scratch/R07/spec_arith_r07.out sections 4(c),(d) and 5",
+    "run/scratch/R07/spec_arith_r07.py exact differences and score_gain",
+    "engine commit 49eea37 draft step 1.18 -> 0.98 ms; tools/g9-gen.cpp:572-574 G9_MTP_PROF phases",
+    "sources/digests/ruby-gfx900.md:34 MTP draft step 0.98 ms"
+   ],
+   "kind": "derived",
+   "confidence": 0.9,
+   "applies_to_gfx900": true,
+   "effect": "Draft-step cost is the highest-leverage speculation lever: 0.06 ms off every step already passes the score gate if acceptance is ~0.75+."
+  },
+  {
+   "claim": "Measured consistency: commit 49eea37 cut the draft step 1.18 -> 0.98 ms (+0.20 ms) and measured g9-gen code MTP auto 151.9 -> 154.3 tok/s (+1.6%). The cost model predicts +1.8% at d*=1, +3.7% at d*=3, +4.4% at d*=4, +6.7% at d*=11 for a 0.20 ms cut on every step; the measured +1.6% is consistent with a cycle averaging ~1-2 draft steps or overhead outside the step, and with the ~1% per 0.1 ms scale in finding above.",
+   "evidence": [
+    "engine commit 49eea37 message: rocprof draft step 1.18 -> 0.98 ms; 5 alternating rounds MTP auto 151.9 -> 154.3 tok/s",
+    "run/scratch/R07/spec_arith_r07.out section 6(d)"
+   ],
+   "kind": "reported by others",
+   "confidence": 0.75,
+   "applies_to_gfx900": true,
+   "effect": "Cross-checks the sensitivity formula against an in-engine measured draft-step change on the same two-MI25 setup."
+  },
+  {
+   "claim": "Derived draft-step breakdown with the 12-07 head: the model has 248,320 vocab rows x 2048 dims Q6_K (0.417 GB output head, digest); draft_vocab=65536 makes the draft lm_head read 26.4% of rows = 0.110 GB total, 0.055 GB per card, ~0.146 ms per draft step at 378 GB/s per card. The other ~0.83 ms of the 0.98 ms step is MTP block body + draft top-k + host round-trip (guess; G9_MTP_PROF needed). Cutting 65536 -> 32768 saves ~0.073 ms/step; at d=4 break-even acceptance loss is only 0.82-0.84 percentage points.",
+   "evidence": [
+    "GGUF metadata: model token_type count 248320; qwen4exp embedding_length=2048; head ruby.mtp.draft_vocab=65536",
+    "sources/digests/earlier-findings.md:11 output head Q6_K 0.417 GB; sources/digests/ruby-gfx900.md:34 half output head 0.552 ms at 378 GB/s",
+    "engine src/models/qwen4-35b-a3b/qwen4_host.inc:786-793 reduced draft vocab rs_lm/mvq path",
+    "run/scratch/R07/spec_arith_r07.out section 6(e): vocab bytes and break-even p_min table"
+   ],
+   "kind": "derived",
+   "confidence": 0.65,
+   "applies_to_gfx900": true,
+   "effect": "At most ~0.15 ms of a draft step is the lm_head; a cheaper draft step must attack the MTP body/top-k/host chain, while a 32K vocab is a cheap config test worth only if acceptance drops <0.8 pp."
+  },
+  {
+   "claim": "The measured T(c) is a forward_n pass only (g9-vbench), excluding per-cycle verify top-k, commit and host work. Adding a fixed per-cycle overhead c0 to C shifts the optimum depth upward: c0=1.0 ms moves p=0.85 from d*=4 to 5; c0=2.0 ms moves p=0.60 to 2, p=0.75 to 4, p=0.85 to 5 (p=0.95 stays 11 through c0=2). So the zero-overhead d* table is a lower bound on depth if the real cycle has 1-2 ms of unmodeled fixed cost.",
+   "evidence": [
+    "run/scratch/R07/spec_arith_r07.out section 2 fixed-overhead table",
+    "engine tools/g9-vbench.cpp:117-130 times forward_n only",
+    "engine tools/g9-gen.cpp:488,572-574 G9_MTP_PROF phases include verify top-k and commit+host separately",
+    "engine tools/g9-server.cpp:1080-1112 settle does topk_rows and commit after forward_n"
+   ],
+   "kind": "derived",
+   "confidence": 0.8,
+   "applies_to_gfx900": true,
+   "effect": "G9_MTP_PROF/G9_SRV_PROF should measure real cycle overhead before hard-coding depths; another reason to use a cost-aware rule with measured rate."
+  },
+  {
+   "claim": "Applicability caveat: results/BASELINE.md did not exist during this scout (results had only host.json and ceilings.json). The pass-cost table was measured on another two-MI25 machine at 250 W with both cards x16; results/host.json shows this rig's cards at power_cap_w=150 W and GPU0 at x8. sources/digests/rig-facts.md:43 reports decode barely follows the power cap (MI-Scream 150->125 W: decode -1.7%), so ratios may carry over, but absolute tok/s and per-0.1-ms gains must be recomputed from this rig's baseline T(c) and t_draft.",
+   "evidence": [
+    "ls results at 09:26 UTC: host.json, ceilings.json only; no BASELINE.md",
+    "results/host.json:16,19 (GPU0 path_width 8, power_cap_w 150), :30,33 (GPU1 path_width 16, power_cap_w 150)",
+    "sources/digests/ruby-gfx900.md:27-34 (250 W table); sources/digests/rig-facts.md:10-11,16,27,43",
+    "run/scratch/R07/spec_arith_r07.out header and section 7"
+   ],
+   "kind": "read in source",
+   "confidence": 0.95,
+   "applies_to_gfx900": true,
+   "effect": "Controller should rerun spec_arith_r07.py with baseline widths_ms and measured draft step before trusting absolute predictions; formulas and score weights are unchanged."
+  }
+ ],
+ "tickets": [
+  {
+   "id": "R07-STOP-COST",
+   "title": "Column- and rate-aware DraftStop/SpecCtl depth and stop rule",
+   "kind": "code",
+   "lane": "spec",
+   "exact": true,
+   "expected_gain_pct": 0.8,
+   "confidence": 0.3,
+   "cost": "M",
+   "priority": 84,
+   "source": "R07",
+   "files": [
+    "src/core/spec_ctl.h",
+    "tools/g9-server.cpp",
+    "tools/g9-gen.cpp"
+   ],
+   "why": "Under the measured T(c) table and t_draft=0.98 ms, optimal fixed depth is d*=1/3/4/11 at p=0.60/0.75/0.85/0.95. The release config (12-07 head, DraftStop pmin=0.5/pdrop=0.3/Dmax=6) loses 2.9% at p=0.60 and 4.9% at p=0.95 vs those optima; at p=0.98 the Dmax=6 cap loses 11.5% vs d*=17. SpecCtl's hard depth cap 2 loses 3.5/11.0/28.1% at p=0.75/0.85/0.95 when it controls cycles. Recovering ~2% on MTP code+prose (weights .20+.15) is ~+0.7% score: (1.02)^0.40-1=+0.80% if edit also moves; 1.5% on code+prose alone is +0.52% score. Scalar pmin changes (CFG-09/10) cannot fix all acceptance levels: pmin=.60 still over-drafts at p=.60 and loses 3.5% at .75, while pmin=.62 loses 3.4% at .85.",
+   "how": "1) First collect a trace on trunk with G9_SPEC_TRACE=/tmp/spec.trace on the server bench code/prose/edit prompts (release env, 12-07 head). Trace lines 'C n_past ng lb D draft_ms cycle_ms accepted | ... leads ...' give actual pj paths and per-cycle ms. Write a small replay script that runs current DraftStop vs candidate rules on that trace plus the measured cost table; require candidate >= current on every prompt and +1% on at least code or prose before building. 2) Implement thresholds in src/core/spec_ctl.h DraftStop::see: keep the lead->pj logistic update, then let k be the 0-based draft index and c=k+2 the column count if this draft is included. Given running rate in tok/ms (smoothed accepted tokens / cycle wall ms; use a decaying average over >=32 cycles) and p_next = 1/(1+exp(a-b*lead)) or a conservative rolling acceptance estimate: return 0 (drop) if pj <= rate*(T(c)-T(c-1)); return 1 (check and stop) if pj*p_next <= rate*(t_draft + T(c+1)-T(c)); else return 2. T(c) comes from the measured table (default digest values 8.94,10.32,12.30,13.34,14.37,15.65,16.92,18.20,19.22,20.24,21.26,22.28,23.63,24.98,26.32,27.67,28.83,29.98,31.14,32.30,33.75,35.20,36.65,38.10 ms; allow G9_SPEC_TABLE or refresh at startup from a timed g9-vbench pass) and t_draft=0.98 ms. Remove the effective 6-draft cap in resolve_mtp_head/g9-server for the joint path (allow up to min(Dmax,NMAX-1)=23) while keeping the stop rule; return 0/1/2 semantics already match engine. 3) In SpecCtl, replace the depth 1<->2 toggle with argmax_d E(a0,d)/(T(d+1)+d*t_draft) over d=1..min(Dmax,23), using running a0 and the same cost table, with hysteresis (change only if another d wins by >=2%) to avoid flapping. Callers already use ctl.mtp_depth() in g9-server.cpp:1012 and g9-gen.cpp:530. 4) Traps: DraftStop::see currently takes only (k,lead); pass the running rate into init/see. Do not change the accept rule or committed tokens; only drafts change, so text stays identical. Clamp c to NMAX=24 and never call forward_n with >24 columns. Note release uses 12-07 head (spec=false); both DraftStop and SpecCtl paths must be correct.",
+   "accept": "Gate A/B >= +0.5% score, no metric down >1%, greedy text identical, sampled distribution unchanged; hg9 exact passes at all widths. Report the trace-replay predicted gain and actual per-prompt D distribution.",
+   "risks": "Constant-p model is an idealization: if real acceptance decays with depth (q=0.90 gives d*=4 at p0=.95) or cycles carry 1-2 ms of unmodeled overhead (optimal depth shifts up by 1), a hard-coded table can over-draft; keep the trace replay and smoothing. Changing DraftStop may change sampled acceptance only through drafts, never the output distribution."
+  },
+  {
+   "id": "R07-DRAFT-PROF",
+   "title": "Profile the 0.98 ms MTP draft step by phase on this rig",
+   "kind": "measure",
+   "lane": "spec",
+   "exact": true,
+   "expected_gain_pct": 0.0,
+   "confidence": 0.9,
+   "cost": "S",
+   "priority": 80,
+   "source": "R07",
+   "files": [
+    "tools/g9-gen.cpp",
+    "tools/g9-server.cpp"
+   ],
+   "why": "Draft-step cost is the largest arithmetic lever: 0.1 ms off every draft step is worth +0.89/+1.88/+2.24/+3.44% metric at p=0.60/0.75/0.85/0.95 (+0.36/+0.75/+0.89/+1.36% score if code+prose+edit move alike), and 0.057 ms off each of 4 steps reaches +0.5% score. The derived 0.146 ms draft lm_head estimate leaves ~0.83 ms in the MTP body/top-k/host chain, but that is a guess; G9_MTP_PROF exists (g9-gen.cpp:488,572-574) and has phases draft body, draft lm_head, draft top-k, verify body, verify lm_head, verify top-k, commit+host.",
+   "how": "On trunk (or a scratch worktree, do not edit trunk in place), run g9-gen with the release model, 12-07 MTP head, --mtp auto, greedy code and prose prompts from bench/prompts/bench.json and G9_MTP_PROF=1 through hg9 gpu (pass G9_MTP_PROF via hg9's env option; also set G9_RSPLIT=0,1,G9_KV_HOST=1 as launch.json). Record the printed 'mtp prof, ms a cycle' line and cycle count for code, prose and a long-context prompt, plus the cycle summary (drafts accepted/cycle, depth histogram). Repeat on g9-server with G9_SRV_PROF=1 for the server path. Also run one g9-gen pass with G9_MTP_VOCAB=32768 to measure whether acceptance per cycle drops. Deliver a table: phase, ms/cycle, ms/draft step, share of 0.98 ms, calls; identify the largest reducible phase and write one follow-up code ticket with its arithmetic.",
+   "accept": "Table covers >=90% of wall cycle time; the draft step phases sum to the measured draft step (within 10% of 0.98 ms or report this rig's actual value); code and prose results and variance over at least 3 repeats are shown.",
+   "risks": "G9_MTP_PROF syncs every phase and changes timings slightly; compare against the unprofiled wall cycle time. Uses GPU time through hg9 only."
+  },
+  {
+   "id": "R07-VOCAB-32K",
+   "title": "Draft head over 32,768 tokens (G9_MTP_VOCAB=32768) config A/B",
+   "kind": "config",
+   "lane": "spec",
+   "exact": true,
+   "expected_gain_pct": 0.5,
+   "confidence": 0.25,
+   "cost": "S",
+   "priority": 58,
+   "source": "R07",
+   "config_patch": {
+    "env": {
+     "G9_MTP_VOCAB": "32768"
+    }
+   },
+   "why": "With the 12-07 head fixed at draft_vocab=65536, the draft lm_head reads ~0.110 GB total (0.146 ms/step derived). Dropping to 32768 halves that to ~0.073 ms saved per draft step; at d=4 that is +1.56% metric ((T5+4*0.98)/(T5+4*0.907)-1) and +0.58% score if code+prose+edit move alike; at d=11 +2.3% metric/+0.86% score. Break-even only requires acceptance not to fall more than ~0.82 percentage points (output section 6e); greedy text is unchanged because the verify is exact. G9_SPEC_VOCAB=65536 (CFG-11) is a no-op because the head already sets vfix=65536; G9_MTP_VOCAB is the env that overrides the head file (mtp_head.cpp:117-121).",
+   "how": "Config-only: add G9_MTP_VOCAB=32768 to launch env (do not use G9_SPEC_VOCAB; it is ignored when vfix!=0). Run the gate A/B. If it gains or is flat, also test 49152 and 16384 in later config tickets; inspect g9-gen cycle stats (or G9_SPEC_TRACE) for accepted drafts/cycle to see the acceptance loss directly.",
+   "accept": "Gate A/B >= +0.5% score, no metric down >1%, greedy text identical (sampled distribution preserved since verify is exact).",
+   "risks": "Acceptance may drop by more than 0.8 pp; then speed falls and the ticket should be recorded as no_gain with the measured accepted/cycle change. 248,320 total vocab rows; 32,768 covers common English/code tokens but CJK/rare tokens lose draft coverage (the head currently fixes 65536 for all text)."
+  }
+ ],
+ "open_questions": [
+  "results/BASELINE.md was not present during this scout; rerun spec_arith_r07.py with this rig's measured widths_ms and draft step as soon as it exists.",
+  "Measured T(c) and t_draft are from another two-MI25 machine at 250 W, x16 both cards; results/host.json shows 150 W caps and GPU0 at x8. Ratios may hold, absolute tok/s and per-0.1-ms gains scale with C.",
+  "Actual per-cycle acceptance and lead distributions on the release code/prose/edit prompts are unmeasured; G9_SPEC_TRACE or g9-gen cycle stats would replace the flat-p assumption.",
+  "If conditional acceptance decays with depth (tested q=0.90/0.85), optimal depths fall from 11 to 4 and confirmed lookup width from 12 to 4; trace replay is needed before baking in d>6.",
+  "Fixed per-cycle overhead outside T(c) (verify top-k, commit, host) is unknown; adding 1-2 ms shifts optimal depth up by 1 (e.g. p=.85 d*=4->5).",
+  "The 0.98 ms draft step breakdown on this rig is unknown; the 0.146 ms lm_head share is derived from bytes and 378 GB/s, body/topk/host (~0.83 ms) is a guess.",
+  "Does the 12-07 head's 65536 draft vocab leave acceptance margin? 32768 breaks even only if acceptance drops <0.82 pp.",
+  "How often do long-lookup runs break and restart, and what fraction of edit cycles are plain confirmed vs run cycles? This decides whether LKFIRST=7 or 23 dominates.",
+  "G9_NGRAM prompt lookup width (LKMAX=4) is only active when SpecCtl runs; with the 12-07 head config it is disabled and G9_LOOKUP_MAX is a no-op for the release server.",
+  "Multi-slot batching (verify_batch, G9_MTP_BATCH) and sampled MTP are not modeled; arithmetic assumes one greedy slot, B=1.",
+  "Non-independent lookup acceptance (matches break then decay) may make constant-p E(p,w) optimistic for wide plain lookups; measured commit 10427ff supports the p~85% plain-cycle picture but not a general width rule.",
+  "The effect of a cheaper check on score depends on which widths the real depth distribution uses; measure cycle depth histogram to weight T(2)..T(12) savings."
+ ]
+}

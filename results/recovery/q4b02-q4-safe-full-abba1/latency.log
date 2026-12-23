@@ -1,0 +1,39 @@
+g9: G9_RS_P2P: rank 0 (card 1) writes its halves and flags into card 0's VRAM (uncached, 3.0 MiB)
+g9: G9_RS_P2P: rank 1 (card 0) writes its halves and flags into card 1's VRAM (uncached, 3.0 MiB)
+g9: G9_RS_P2P=2: symmetric (can-access-peer 1->0 1, 0->1 1)
+g9: row split: half of the heads and of every expert's rows on card 1, half on card 0, the rest on both
+g9: tune /home/user/helios900/helios-g9/run/wt/recover-q4-safe/build/bin/../../tune/Qwen4-35B-A3B-UD-Q4_K_XL.tune: 2 entries
+weights: 574 matrices + 336 arrays, 12.90 GB on the device, 7.7 s
+qwen4: n-gram table /home/user/models/qwen4-udq4/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf, 11.52 GB (host mmap)
+qwen35: MTP head: built-in
+qwen4: host KV: 0.1 GB host RAM a slot (4096 ctx), VRAM ring 4096 rows + 12288 cached blocks a layer (0.02 s)
+g9: tune /home/user/helios900/helios-g9/run/wt/recover-q4-safe/build/bin/../../tune/Qwen4-35B-A3B-UD-Q4_K_XL.tune: 2 entries
+weights: 574 matrices + 336 arrays, 12.90 GB on the device, 8.0 s
+qwen4: n-gram table /home/user/models/qwen4-udq4/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf, 11.52 GB (host mmap)
+qwen35: MTP head: built-in
+qwen4: host KV: 0.1 GB host RAM a slot (4096 ctx), VRAM ring 4096 rows + 12288 cached blocks a layer (0.01 s)
+qwen4 ple gather: 1250 calls 16110 tokens 85.098 ms (0.0053 ms a token; max call 10.446 ms)
+width 1: 9.64 ms a pass (median of 24; min 9.28)
+width 2: 11.30 ms a pass (median of 24; min 11.05)
+width 3: 13.38 ms a pass (median of 24; min 13.03)
+width 4: 14.69 ms a pass (median of 24; min 14.46)
+width 5: 15.68 ms a pass (median of 24; min 15.18)
+width 6: 17.10 ms a pass (median of 24; min 16.47)
+width 7: 18.64 ms a pass (median of 24; min 18.17)
+width 8: 20.57 ms a pass (median of 24; min 19.88)
+width 9: 21.28 ms a pass (median of 24; min 20.71)
+width 10: 21.99 ms a pass (median of 24; min 21.42)
+width 11: 23.93 ms a pass (median of 24; min 22.75)
+width 12: 25.36 ms a pass (median of 24; min 24.33)
+width 13: 26.99 ms a pass (median of 24; min 26.47)
+width 14: 28.10 ms a pass (median of 24; min 27.53)
+width 15: 29.18 ms a pass (median of 24; min 28.46)
+width 16: 31.85 ms a pass (median of 24; min 30.97)
+width 17: 32.87 ms a pass (median of 24; min 32.03)
+width 18: 34.92 ms a pass (median of 24; min 33.42)
+width 19: 36.24 ms a pass (median of 24; min 34.66)
+width 20: 38.34 ms a pass (median of 24; min 36.76)
+width 21: 40.22 ms a pass (median of 24; min 38.15)
+width 22: 42.80 ms a pass (median of 24; min 41.77)
+width 23: 43.33 ms a pass (median of 24; min 42.34)
+width 24: 44.54 ms a pass (median of 24; min 43.20)

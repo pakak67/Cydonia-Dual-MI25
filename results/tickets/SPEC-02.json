@@ -1,0 +1,97 @@
+{
+ "ticket": {
+  "id": "SPEC-02",
+  "title": "Draft depth from the measured cost of a pass on this rig",
+  "kind": "code",
+  "lane": "spec",
+  "exact": true,
+  "expected_gain_pct": 1.5,
+  "why": "SpecCtl chooses depth from acceptance alone (up at 0.85, down at 0.75). The right depth also depends on what a column costs, and that ratio differs here: capped clocks, one x8 link.",
+  "how": "Feed the controller a cost table in milliseconds by columns (from results/BASELINE.md, refreshed at start-up by timing a few passes) and the draft step's cost. Choose the depth with the highest expected tokens a millisecond from the running acceptance. Keep the output identical: it only picks drafts.",
+  "accept": "The gate's own A/B: at least +0.5 % on the score, no metric down more than 1 %. Same greedy text.",
+  "risks": "A noisy cost table makes the depth flap: smooth it.",
+  "files": [
+   "src/core/spec_ctl.h",
+   "tools/g9-server.cpp"
+  ],
+  "review_note": "Premise wrong for release: DraftStop depth6/gap4/vocab65536/controller off, not SpecCtl; T-119 trace and T-118 DraftStop rule first; do not double count with T-118. Cap ~0.6%."
+ },
+ "result": {
+  "status": "blocked",
+  "summary": "BLOCKED by /var/lib/study/HALT and superseded by T-118; no code changed or committed on t/SPEC-02. At 2026-12-21T01:59Z HALT still reads '2026-12-20T05:11:53Z 0000:09:00.0 mem unreadable' (49 B, mtime Dec 20 05:11); run/gpu.lease.json is absent, the last run/gpu-hours.jsonl entry is 2026-12-20T05:11:54 gate CFG-06, and run/STATUS.txt warns gpu_halt. docs/directive.md rules 9/10/29/37 and forge/gpu.py:401-403 forbid any GPU lease or run under HALT, so hg9 quick/exact/ab/profile/gpu, G9_SPEC_TRACE and a timed startup refresh cannot run; no GPU command or lease was started.\n\nTwo further facts decide the ticket. (1) The release path does not use SpecCtl: --mtp auto with the 12-07 head file sets spec=false and depth 6/gap 4/vocab 65536 (src/core/mtp_head.cpp:103-107,125; docs/spec.md:46,101), tools/g9-server.cpp:2539+841 passes spec_on=false and :2537-2538+842 activates DraftStop, :977-981. SpecCtl runs only if forced with --mtp 2 --mtp-gap 0 --draft-vocab 0 (docs/mtp-head.md:128-131). (2) T-118 is already ready (run/state/campaign.json status='ready', branch t/T-118, commit b0c17ec0912a48981b5921d35c60aa9338771e57) and already implements this ticket's mechanism in the same files: SpecCost T(c) table + t_draft + G9_SPEC_TABLE/G9_SPEC_TDRAFT, SpecCtl::best_depth argmax of E(a0,d)/(T(d+1)+d*t_draft) with 2% hysteresis, and the same cost model inside DraftStop::see with a 32-cycle smoothed tokens/ms rate, plus the head depth cap raised 6->23. I therefore did not duplicate T-118's src/core/spec_ctl.h/tools/g9-server.cpp changes (forced merge conflict and double count; review note says T-118 first, do not double count, cap ~0.6%). The two unique gaps left for SPEC-02 are (a) T-118 defaults to the other machine's 250 W digest table (8.94..38.10 ms, t_draft 0.98 ms) while this rig has only 6 measured trunk widths (1:9.01, 2:11.185, 3:12.92, 5:15.11, 8:19.33, 12:23.66 ms) and T-119 failed WALL_CLOCK with no draft-step measurement; (b) T-118 has no start-up timing refresh. Both need GPU work after HALT clears; follow-ups 1 and 2 cover them. CPU-only check: linear interpolation/extrapolation of the 6 widths gives a provisional 24-entry rig table (only the 6 points are measured); in a synthetic constant-p DraftStop model (3000 cycles, 0.98 ms) rig vs digest table differed by +0.74% at p=.65, +2.06% at p=.98 and +7.61% at p=.99 (one seed; model only, not this rig's accepted text). Worktree is clean at fb5aa18; expected_gain_pct is 0.0 for this blocked result and T-118 owns the capped ~0.6% mechanism.",
+  "exact": true,
+  "expected_gain_pct": 0.0,
+  "evidence": [
+   "Blocker: at 2026-12-21T01:59Z `cat /var/lib/study/HALT` -> `2026-12-20T05:11:53Z 0000:09:00.0 mem unreadable` (49 B, mtime Dec 20 05:11); `ls run/gpu.lease.json` absent; `tail -2 run/gpu-hours.jsonl` last entry `2026-12-20T05:11:54 gate CFG-06`; run/STATUS.txt warns gpu_halt. docs/directive.md rules 9/10/29/37 and forge/gpu.py:401-403 forbid any GPU lease/job while HALT exists. No hg9 command, lease or server was started.",
+   "Release path uses DraftStop, not SpecCtl: src/core/mtp_head.cpp:103-107 sets s.spec=false for a head file under --mtp auto; :125 logs ', controller off (the head file's settings)'. tools/g9-server.cpp:2539 sets spec_on=ms.spec; :841 S.ctl.init(mtp_d_, m.cfg().qwen4 && spec_on, draft_vocab); :2537-2538 sets joint_on; :842 S.stop.init(joint_on); :977-981 draft() returns S.stop.see(k,ld[k]) when on. docs/spec.md:46,101 records depth 6/gap 4/vocab 65536/controller off; docs/mtp-head.md:128-131 says pass --mtp 2 --mtp-gap 0 --draft-vocab 0 to run the controller anyway.",
+   "T-118 is ready and overlaps this ticket: run/state/campaign.json T-118 status='ready', branch t/T-118, commit b0c17ec0912a48981b5921d35c60aa9338771e57, title 'Column- and rate-aware DraftStop/SpecCtl depth and stop rule'; its agent summary names SpecCost, SpecCtl::best_depth and DraftStop::see/seen. `git show --stat fdf0236` -> docs/env.md, src/core/mtp_head.cpp, src/core/mtp_head.h, src/core/spec_ctl.h +134, tools/g9-gen.cpp, tools/g9-server.cpp +10, tools/spec_replay.py +303.",
+   "In b0c17ec:src/core/spec_ctl.h:45-84 SpecCost has 24-entry T[] (digest 8.94..38.10 ms), td=0.98, G9_SPEC_TABLE/G9_SPEC_TDRAFT parsing; :95-119 exp_tokens/depth_rate/best_depth argmax over 1..min(dmax,23); :171-174 SpecCtl picks argmax with 2% hysteresis; :194-228 DraftStop::see/seen uses a smoothed tokens/ms rate and marginal T(c) costs. b0c17ec:tools/g9-server.cpp:931,975 clamps maxD=min(Dmax,ctl.mtp_depth(),NM-1,room-1) and :1030 calls S.stop.seen per head cycle; src/core/mtp_head.cpp:96 raises the joint depth cap to SpecCost::MAXD=23 when G9_SPEC_RATE=1.",
+   "T-118 default table is other-machine digest, not this rig: b0c17ec:docs/env.md:189 documents the digest table and says this rig's measured trunk widths (9.01,11.185,12.92,15.11,19.33,23.66 at 1,2,3,5,8,12) go into G9_SPEC_TABLE with extrapolated values past 12 until T-119/T-170 measure the full curve and draft step; :190 gives G9_SPEC_TDRAFT default 0.98. b0c17ec:tools/spec_replay.py:19 defines RIG={1:9.01,...,12:23.66} and :24 make_rig() performs the interpolation/extrapolation.",
+   "T-119 failed and draft step is unmeasured here: run/state/campaign.json T-119 status='failed', why_closed='the implementer did not deliver: WALL_CLOCK: no result after 353 s'. docs/spec.md:46,51 says 0.98 ms a draft step is a source comment (src/models/qwen4-35b-a3b/qwen4_host.inc:755-757), not a this-rig measurement, and T-119 must measure phases here. run/state/campaign.json metrics.trunk.widths_ms = {'1':9.01,'2':11.185,'3':12.92,'5':15.11,'8':19.33,'12':23.66} (docs/spec.md:121); widths 13..24 and t_draft are unmeasured here.",
+   "CPU-only arithmetic with the 6 measured widths (linear interpolation; 12->24 extrapolation at the 8-12 slope 1.0825 ms/col): provisional rig table 9.01,11.19,12.92,14.02,15.11,16.52,17.92,19.33,20.41,21.49,22.58,23.66,24.74,25.83,26.91,27.99,29.07,30.16,31.24,32.32,33.40,34.49,35.57,36.65 ms; only the 6 points are measured. In a synthetic constant-p DraftStop simulation (3000 cycles, t_draft=0.98, random seed 1) using the rig table vs T-118's digest table gave +0.74% at p=.65, +2.06% at p=.98 and +7.61% at p=.99 (model only, not this rig's accepted-text measurement).",
+   "Worktree t/SPEC-02 clean at fb5aa18, no commit: `git status --short --branch` -> `## t/SPEC-02` only. I deliberately did not add a duplicate SpecCost/SpecCtl implementation or untestable startup GPU timer: T-118's ready branch already edits src/core/spec_ctl.h and tools/g9-server.cpp in exactly those regions, its review note says T-118 first / do not double count / cap ~0.6%, and a startup timer would run GPU passes and depend on unmerged T-118 code under HALT with no way to test or gate it.",
+   "Trunk state: `git -C run/engine log --oneline -3 hg9/trunk` -> fb5aa18 (green/0002-T-112-MTP-hotfix); T-118 commit b0c17ec is on hg9/merge/T-118 and t/T-118 only. run/engine/hg9/config.json launch is env G9_RSPLIT=1,0 / G9_KV_HOST=1 and args --mtp auto with the mtp head file, so the release path indeed runs controller-off DraftStop; no gate can advance trunk while HALT blocks leases."
+  ],
+  "lessons": [
+   "At 01:56-01:59Z T-118 was already ready (commit b0c17ec) when SPEC-02 started; SPEC-02's depth/cost mechanism is a duplicate of T-118 except for the startup refresh. Do not merge or add both gains (review cap ~0.6%); controller should sequence or fold SPEC-02 into T-118.",
+   "Release runs --mtp auto with the 12-07 head file: mtp_head.cpp sets spec=false, depth 6, gap 4, vocab 65536; DraftStop in spec_ctl.h is active and SpecCtl is dead unless forced with --mtp 2 --mtp-gap 0 --draft-vocab 0. Any SpecCtl-only tuning cannot move the release score.",
+   "This rig has measured trunk widths only at 1,2,3,5,8,12 columns (9.01,11.185,12.92,15.11,19.33,23.66 ms); widths 13..24 and t_draft are unmeasured (T-119 failed WALL_CLOCK). T-118 still defaults to the other-machine digest table (8.94..38.10 ms, td 0.98); measure or pass G9_SPEC_TABLE/G9_SPEC_TDRAFT before judging DraftStop gains.",
+   "HALT has been latched since 2026-12-20T05:11:53Z with no lease since 05:11:54; all GPU acceptance (hg9 quick/exact/ab/profile/gpu, G9_SPEC_TRACE, startup timing) is impossible. Do not request leases under HALT; CPU build/arithmetic only.",
+   "Cost-table choice matters mostly at high acceptance (p>=.95) and near p~.65 in constant-p arithmetic. A startup timing refresh adds GPU passes, heat and noise; prefer a measured static table plus G9_SPEC_TABLE override, and if startup calibration is added use median of 3-5 passes, smoothing, a total timeout and fallback.",
+   "T-118's tools/spec_replay.py already supports --table rig and replays G9_SPEC_TRACE; the next GPU step is to collect the release trace plus full 1..24 widths and draft-step timing and replay before any further code change."
+  ],
+  "follow_ups": [
+   {
+    "title": "Measure this rig's full T(c) and draft-step cost, then feed T-118 and replay",
+    "kind": "measure",
+    "lane": "spec",
+    "exact": true,
+    "expected_gain_pct": 0.0,
+    "confidence": 0.9,
+    "cost": "S",
+    "files": [
+     "src/core/spec_ctl.h",
+     "tools/g9-server.cpp",
+     "tools/spec_replay.py",
+     "docs/env.md"
+    ],
+    "why": "T-119 failed WALL_CLOCK (no result after 353 s) and HALT blocks all GPU work, so T-118/SPEC-02 still use the other machine's digest table (8.94..38.10 ms, t_draft 0.98 ms); this rig's 6 measured trunk widths are 5-8% slower and only cover columns 1,2,3,5,8,12. T-118's release-path DraftStop thresholds (G9_SPEC_RATE=1) depend on T(c) and t_draft, so a wrong table can mis-size the depth/stop rule.",
+    "how": "After HALT clears and owner recovery/T-140/T-141 health checks pass: on trunk or the T-118 branch run hg9 gpu -e G9_RSPLIT=1,0 -e G9_KV_HOST=1 -- g9-vbench <model> --ctx 4096 --reps 24 --widths 1,2,...,24 with release env and record median ms per width; time the MTP draft step with G9_MTP_PROF/G9_SRV_PROF per T-119 (3 repeats) to get t_draft on this rig; run release g9-server with G9_SPEC_TRACE=/tmp/spec.trace (release env, ctx 196608, --mtp auto --mtp-file 12-07 head, G9_SPEC_RATE=1) on bench code/prose/edit prompts; replay with python3 tools/spec_replay.py /tmp/spec.trace --table '<24 measured ms>' --tdraft <measured> vs --table digest and --table rig; report per-prompt D histogram and predicted gain. Pass the measured table via G9_SPEC_TABLE and t_draft via G9_SPEC_TDRAFT in the A/B arm; if a static default is wanted, commit the measured values into SpecCost and docs/env.md.",
+    "accept": "Reported table of median ms for all 24 widths, measured t_draft ms and phase split, G9_SPEC_TRACE replay predicted gain for measured vs digest/rig tables on code/prose/edit, per-prompt D histogram, and no GPU run before HALT clears and owner recovery/bounded device query pass. No default changed unless trace replay shows candidate >= old on every prompt.",
+    "risks": "HALT persistence; row-split card-09 fault (T-174) requires owner approval; trace holds chat token ids; vbench at ctx 4096 differs from server ctx 196608/host KV, so record both if possible; replay extrapolates leads beyond old trace D.",
+    "depends": [
+     "T-118",
+     "T-140",
+     "T-141"
+    ],
+    "priority": 70,
+    "source": "SPEC-02"
+   },
+   {
+    "title": "Add optional startup calibration of SpecCost on top of T-118 (smoothed, bounded)",
+    "kind": "code",
+    "lane": "spec",
+    "exact": true,
+    "expected_gain_pct": 0.1,
+    "confidence": 0.25,
+    "cost": "M",
+    "files": [
+     "src/core/spec_ctl.h",
+     "tools/g9-server.cpp",
+     "docs/env.md"
+    ],
+    "why": "SPEC-02's how asks for the cost table to be refreshed at start-up by timing a few passes; T-118 added only a static digest default plus G9_SPEC_TABLE/G9_SPEC_TDRAFT overrides. Caps/clocks/links changed on this rig (115 W caps now, 140 W target, x8/x16 links) and can shift T(c) and t_draft. This is additive to T-118, not a separate gain claim (T-118 review cap ~0.6% combined).",
+    "how": "After T-118 gates on trunk and HALT clears: in tools/g9-server.cpp after Engine::warmup, behind a switch (G9_SPEC_CALIBRATE, default 0 first), on slot 0 with reset state prefill ~256 tokens, time forward_n at widths 1,2,3,5,8,12 (median of 5 after 2 warm passes, hipStreamSynchronize each; total cap <=1.5 s and a wall-clock timeout that falls back to the default table), interpolate/extrapolate the 24 values as tools/spec_replay.py make_rig does, and time one single-pair m.mtp draft step from mtp_h for t_draft; smooth each timing toward the default/previous (median then EWMA or geometric mean) to avoid noise; install the result as a SpecCost override before first request (G9_SPEC_TABLE/G9_SPEC_TDRAFT env still wins), log the table, and keep G9_SPEC_CALIBRATE=0 reproducing old behavior. Extend tests/tools for parsing/hysteresis if a CPU harness fits; verify hg9 exact/ab and startup time delta.",
+    "accept": "On HALT-cleared rig: startup adds <=1.5 s; calibrated table within 10% of separate g9-vbench widths 1..24 and t_draft within 10% of G9_MTP_PROF; greedy text identical (hg9 exact); A/B gate on T-118+candidate >= +0.5% score or clean no_gain with no metric down >1%; G9_SPEC_CALIBRATE=0 reproduces old timing and calibration failure/timeout falls back to default; docs/env.md updated.",
+    "risks": "Extra GPU passes on every server start add heat/throttle and jitter; startup timing at short n_past/ctx may not match steady-state decode; failure or bad table could mis-size depth; untestable under HALT and depends on unmerged T-118, so do not land before T-118.",
+    "depends": [
+     "T-118",
+     "T-140",
+     "T-141"
+    ],
+    "priority": 35,
+    "source": "SPEC-02"
+   }
+  ]
+ }
+}

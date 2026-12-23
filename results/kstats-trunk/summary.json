@@ -1,0 +1,50 @@
+{
+ "qwen35": {
+  "source": "src/models/qwen3.8-27b/qwen35.hip",
+  "commit": "fb5aa18e6e6f841242c2d4e45f811b839143a35c",
+  "co_bytes": 3869872,
+  "co_sha256": "40748f8828ea711806531b26c47f5e3139e137813d4fe6169fbfa32af1295c2b",
+  "compile_seconds": 66.3,
+  "command": "/home/user/therock-gfx900/lib/python3.12/site-packages/_rocm_sdk_devel/llvm/bin/clang++ -DG9_GFX900 -DGGML_USE_CPU -DGGML_USE_HIP -DUSE_PROF_API=1 -D__HIP_PLATFORM_AMD__=1 -D__HIP_ROCclr__=1 -I/home/user/helios900/helios-g9/run/wt/T-157/src/core -I/home/user/helios900/helios-g9/run/wt/T-157/src/kernels -I/home/user/helios900/helios-g9/run/wt/T-157/src/models/qwen3.8-27b -I/home/user/helios900/helios-g9/run/wt/T-157/src/models/qwen4-35b-a3b -I/home/user/helios900/helios-g9/run/wt/T-157/src/models/inkling-2-mini -I/home/user/helios900/helios-g9/run/wt/T-157/src/models/qwen3-embed -I/home/user/helios900/helios-g9/run/wt/T-157/src/text -I/home/user/helios900/helios-g9/run/wt/T-157/third_party/llama.cpp/ggml/include -I/home/user/helios900/helios-g9/run/wt/T-157/third_party/llama.cpp/include -I/home/user/helios900/helios-g9/run/wt/T-157/third_party/llama.cpp/common -I/home/user/helios900/helios-g9/run/wt/T-157/third_party/llama.cpp/ggml/src -I/home/user/helios900/helios-g9/run/wt/T-157/third_party/llama.cpp/ggml/src/ggml-cuda -I/home/user/helios900/helios-g9/run/wt/T-157/third_party/llama.cpp/ggml/src/../include -I/home/user/helios900/helios-g9/run/wt/T-157/third_party/llama.cpp/src/../include -O3 -DNDEBUG -std=gnu++17 --offload-arch=gfx900 -fPIC -O3 -Wno-unused-result -Wno-unused-function -Wno-pass-failed -ffp-contract=off -x hip --cuda-device-only --no-gpu-bundle-output -o /home/user/helios900/helios-g9/run/scratch/T-157/qwen35.co /home/user/helios900/helios-g9/run/wt/T-157/src/models/qwen3.8-27b/qwen35.hip",
+  "log": "/home/user/helios900/helios-g9/run/scratch/T-157/qwen35.co.log",
+  "kstats_json": "/home/user/helios900/helios-g9/run/scratch/T-157/kstats_qwen35.json",
+  "kernels": 266,
+  "total_code_bytes": 3298660,
+  "gt32k": 12,
+  "vspill_gt0": 14,
+  "sspill_gt0": 27,
+  "default_kstats_kernels": 0
+ },
+ "gemm": {
+  "source": "src/kernels/gemm.hip",
+  "commit": "fb5aa18e6e6f841242c2d4e45f811b839143a35c",
+  "co_bytes": 1149328,
+  "co_sha256": "bad3f6c777cfab743b07a6287680068670745fa2611adf125d9cafc3ca092414",
+  "compile_seconds": 22.1,
+  "command": "/home/user/therock-gfx900/lib/python3.12/site-packages/_rocm_sdk_devel/llvm/bin/clang++ -DG9_GFX900 -DGGML_USE_CPU -DGGML_USE_HIP -DUSE_PROF_API=1 -D__HIP_PLATFORM_AMD__=1 -D__HIP_ROCclr__=1 -I/home/user/helios900/helios-g9/run/wt/T-157/src/core -I/home/user/helios900/helios-g9/run/wt/T-157/src/kernels -I/home/user/helios900/helios-g9/run/wt/T-157/src/models/qwen3.8-27b -I/home/user/helios900/helios-g9/run/wt/T-157/src/models/qwen4-35b-a3b -I/home/user/helios900/helios-g9/run/wt/T-157/src/models/inkling-2-mini -I/home/user/helios900/helios-g9/run/wt/T-157/src/models/qwen3-embed -I/home/user/helios900/helios-g9/run/wt/T-157/src/text -I/home/user/helios900/helios-g9/run/wt/T-157/third_party/llama.cpp/ggml/include -I/home/user/helios900/helios-g9/run/wt/T-157/third_party/llama.cpp/include -I/home/user/helios900/helios-g9/run/wt/T-157/third_party/llama.cpp/common -I/home/user/helios900/helios-g9/run/wt/T-157/third_party/llama.cpp/ggml/src -I/home/user/helios900/helios-g9/run/wt/T-157/third_party/llama.cpp/ggml/src/ggml-cuda -I/home/user/helios900/helios-g9/run/wt/T-157/third_party/llama.cpp/ggml/src/../include -I/home/user/helios900/helios-g9/run/wt/T-157/third_party/llama.cpp/src/../include -O3 -DNDEBUG -std=gnu++17 --offload-arch=gfx900 -fPIC -O3 -Wno-unused-result -Wno-unused-function -Wno-pass-failed -x hip --cuda-device-only --no-gpu-bundle-output -o /home/user/helios900/helios-g9/run/scratch/T-157/gemm.co /home/user/helios900/helios-g9/run/wt/T-157/src/kernels/gemm.hip",
+  "log": "/home/user/helios900/helios-g9/run/scratch/T-157/gemm.co.log",
+  "kstats_json": "/home/user/helios900/helios-g9/run/scratch/T-157/kstats_gemm.json",
+  "kernels": 104,
+  "total_code_bytes": 972260,
+  "gt32k": 7,
+  "vspill_gt0": 3,
+  "sspill_gt0": 3,
+  "default_kstats_kernels": 0
+ },
+ "mv_gfx900": {
+  "source": "src/kernels/mv_gfx900.hip",
+  "commit": "fb5aa18e6e6f841242c2d4e45f811b839143a35c",
+  "co_bytes": 1017400,
+  "co_sha256": "22960d216a1db1a69acc024d0e082f93b604b00cad5abf33be5bacfcffd5cfde",
+  "compile_seconds": 14.4,
+  "command": "/home/user/therock-gfx900/lib/python3.12/site-packages/_rocm_sdk_devel/llvm/bin/clang++ -DG9_GFX900 -DGGML_USE_CPU -DGGML_USE_HIP -DUSE_PROF_API=1 -D__HIP_PLATFORM_AMD__=1 -D__HIP_ROCclr__=1 -I/home/user/helios900/helios-g9/run/wt/T-157/src/core -I/home/user/helios900/helios-g9/run/wt/T-157/src/kernels -I/home/user/helios900/helios-g9/run/wt/T-157/src/models/qwen3.8-27b -I/home/user/helios900/helios-g9/run/wt/T-157/src/models/qwen4-35b-a3b -I/home/user/helios900/helios-g9/run/wt/T-157/src/models/inkling-2-mini -I/home/user/helios900/helios-g9/run/wt/T-157/src/models/qwen3-embed -I/home/user/helios900/helios-g9/run/wt/T-157/src/text -I/home/user/helios900/helios-g9/run/wt/T-157/third_party/llama.cpp/ggml/include -I/home/user/helios900/helios-g9/run/wt/T-157/third_party/llama.cpp/include -I/home/user/helios900/helios-g9/run/wt/T-157/third_party/llama.cpp/common -I/home/user/helios900/helios-g9/run/wt/T-157/third_party/llama.cpp/ggml/src -I/home/user/helios900/helios-g9/run/wt/T-157/third_party/llama.cpp/ggml/src/ggml-cuda -I/home/user/helios900/helios-g9/run/wt/T-157/third_party/llama.cpp/ggml/src/../include -I/home/user/helios900/helios-g9/run/wt/T-157/third_party/llama.cpp/src/../include -O3 -DNDEBUG -std=gnu++17 --offload-arch=gfx900 -fPIC -O3 -Wno-unused-result -Wno-unused-function -Wno-pass-failed -ffp-contract=off -fopenmp -x hip --cuda-device-only --no-gpu-bundle-output -o /home/user/helios900/helios-g9/run/scratch/T-157/mv_gfx900.co /home/user/helios900/helios-g9/run/wt/T-157/src/kernels/mv_gfx900.hip",
+  "log": "/home/user/helios900/helios-g9/run/scratch/T-157/mv_gfx900.co.log",
+  "kstats_json": "/home/user/helios900/helios-g9/run/scratch/T-157/kstats_mv_gfx900.json",
+  "kernels": 83,
+  "total_code_bytes": 924312,
+  "gt32k": 0,
+  "vspill_gt0": 0,
+  "sspill_gt0": 35,
+  "default_kstats_kernels": 0
+ }
+}

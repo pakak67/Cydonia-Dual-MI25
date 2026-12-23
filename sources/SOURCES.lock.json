@@ -1,0 +1,20 @@
+{
+ "note": "Every source this package was built from. `clone`: the controller clones it on the rig at this commit, for the scouts.",
+ "repos": [
+  {"name": "ruby-gfx900", "url": "https://github.com/vega-bench/ruby-gfx900", "branch": "gfx900-mi25", "commit": "bf79ba3dfa83c6241f5c762ed565e30eaa41311c", "license": "MIT", "role": "the base of the engine (cloned on demand by forge/engine.py)"},
+  {"name": "ruby-gfx906", "url": "https://github.com/G0ldd1/ruby-gfx906", "branch": "main", "commit": "a6a15b8eaf7ec9cfb6f6ff5bb16fb8317e71892e", "version": "2.1.3", "license": "MIT", "role": "upstream reference"},
+  {"name": "mi-scream", "url": "https://github.com/ken2425pm/mi-scream", "branch": "main", "commit": "8c872e7", "license": "MIT", "role": "second MI25 engine: ideas and numbers", "clone": true},
+  {"name": "ninfer-all", "url": "https://github.com/iamwavecut/ninfer-all", "branch": "master", "commit": "832e5285c", "license": "Apache-2.0", "role": "CUDA engine: speculation and layout ideas, no code for gfx900", "clone": true},
+  {"name": "llama.cpp", "url": "https://github.com/ggml-org/llama.cpp", "commit": "15dd330d5529f7fbb158f2b0a9e93cec5fbcf548", "license": "MIT", "role": "CPU reference for the KLD gate, and the quantizer"},
+  {"name": "deepseek-harness", "url": "https://github.com/deepseek-ai/deepseek-harness", "tag": "dsh-v0.3.0-rc.4", "commit": "22a53e17", "role": "the agent harness (npm @deepseek-ai/dsh 0.3.0-rc.4)"}
+ ],
+ "pages": [
+  {"name": "ruby-gfx906 discussion 2", "url": "https://github.com/G0ldd1/ruby-gfx906/discussions/2", "read": "2026-12-18"},
+  {"name": "DeepSeek pricing", "url": "https://api-docs.deepseek.com/quick_start/pricing/", "read": "2026-12-18"}
+ ],
+ "uploads": [
+  {"file": "sources/helios/architecture-spec.md", "what": "HELIOS-900 MASTER_ARCHITECTURE_SPEC"},
+  {"file": "sources/helios/adjudication.md", "what": "HELIOS Wave 5 adjudication (HELIOS-NATIVE wins with 4.9625)"},
+  {"file": "sources/helios/red-team-errata.md", "what": "HELIOS Wave 6 errata RT-01 to RT-33"}
+ ]
+}
