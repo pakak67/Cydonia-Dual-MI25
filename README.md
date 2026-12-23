@@ -1,9 +1,39 @@
 # CYDONIA
 
-An unattended campaign harness **and published dual-MI25 campaign archive** for building and tuning inference engines for **Qwen4-35B-A3B** and **Muse Glimmer 1.5 30B** on **two AMD MI25 (gfx900)** GPUs, built on [`vega-bench/ruby-gfx900`](https://github.com/vega-bench/ruby-gfx900) (a gfx900/MI25 fork of [`G0ldd1/ruby-gfx906`](https://github.com/G0ldd1/ruby-gfx906)). Every campaign agent is DeepSeek Flash in DeepSeek Harness; `config.env` also sends the configured `ALT_SHARE` fraction through OpenRouter for additional agent capacity (set `ALT_SHARE=0` if you do not use OpenRouter).
+Dual-MI25 (**gfx900**) inference engines, optimization campaign harness, and published benchmark archive for **Qwen4-35B-A3B** and **Muse Glimmer 1.5 30B**, built on [`vega-bench/ruby-gfx900`](https://github.com/vega-bench/ruby-gfx900) (a gfx900/MI25 fork of [`G0ldd1/ruby-gfx906`](https://github.com/G0ldd1/ruby-gfx906)).
+
+## Quick Start: Just Run the Engine (No API Keys)
+
+If you have a Linux x86_64 machine with **two AMD MI25 (gfx900)** GPUs and either **Docker** or a **native ROCm** install, you can build and run our verified finalist engines directly—no DeepSeek API key or 48-hour campaign required:
 
 ```bash
 git clone https://github.com/pakak67/Cydonia-Dual-MI25.git cydonia && cd cydonia
+
+# Build & serve Qwen4-35B-A3B (recover/q4-safe, up to 413 tok/s edit @ 115 W):
+./serve.sh qwen4
+
+# Or build & serve Muse Glimmer 1.5 30B (feature/muse-opt + DFlash2):
+./serve.sh muse
+```
+
+`./serve.sh` automatically clones `vega-bench/ruby-gfx900`, applies the finalist branch from `engine/cydonia-engine.bundle`, compiles `g9-server` for `gfx900` (using native ROCm if present, or Docker `rocm/dev-ubuntu-24.04:6.3.4-complete`), downloads the HuggingFace GGUF + draft/MTP weights (reusing any copies already in `--models-dir` or `~/models`), orders the two cards with the widest PCIe link first, and serves OpenAI- and Anthropic-compatible APIs on `http://127.0.0.1:8080`.
+
+Useful flags (run `./serve.sh --help` for all options):
+```bash
+./serve.sh qwen4 --dry-run                       # inspect resolved runtime, cards, env, and command
+./serve.sh qwen4 --host 0.0.0.0 --port 8080      # listen on the network
+./serve.sh qwen4 --models-dir /data/models       # reuse or store GGUF weights elsewhere
+./serve.sh qwen4 --no-p2p                        # fallback if your motherboard doesn't support PCIe P2P
+./serve.sh muse  --runtime docker                # force ROCm 6.3.4 Docker build & runtime
+```
+
+---
+
+## Optional: Run the Unattended 48-Hour Optimization Campaign
+
+Every campaign agent is DeepSeek Flash in DeepSeek Harness; `config.env` also sends the configured `ALT_SHARE` fraction through OpenRouter for additional agent capacity (set `ALT_SHARE=0` if you do not use OpenRouter).
+
+```bash
 ./kickoff.sh
 ```
 
@@ -11,7 +41,7 @@ git clone https://github.com/pakak67/Cydonia-Dual-MI25.git cydonia && cd cydonia
 
 > **Archive vs. fresh campaign:** This repository includes the completed scouts (`research/`), expert reviews (`reviews/`), hardware/benchmark logs (`results/`), and rig-specific rewritten `docs/` from our dual-MI25 run. Running `./kickoff.sh` directly on this checkout reuses those committed `research/` and `reviews/` files (skipping scouts, verification, and reviews). To run a fresh campaign from scratch on a new machine, remove the committed `research/R*.json`, `research/verification.json`, `research/RESEARCH.md`, and `reviews/r*.json` / `reviews/adjudication.json` files first, and set `ALT_SHARE=0` in `config.env` if you only have a DeepSeek API key.
 
-Needed: your sudo password once, a DeepSeek API key with balance (found by itself where dsh keeps it), about 130 GB of free disk (93 GB if the model files are already there). `./kickoff.sh --check` tests the machine and starts nothing.
+Needed for `./kickoff.sh`: your sudo password once, a DeepSeek API key with balance (found by itself where dsh keeps it), about 130 GB of free disk (93 GB if the model files are already there). `./kickoff.sh --check` tests the machine and starts nothing.
 
 ## What happens
 
@@ -54,6 +84,7 @@ The simulation runs the shipped controller and injects failures: a broken build,
 
 ## Repository layout
 
+- `serve.sh`, `engine/` — one-command dual-MI25 build/serve launcher and unified incremental git bundle (`recover/q4-safe`, `recover/p2p-short`, `feature/muse-opt`, `feature/muse-gguf`, `feature/muse-int4`) over public `vega-bench/ruby-gfx900` (`bf79ba3`)
 - `forge/`, `bin/`, `systemd/`, `kickoff.sh`, `config.env` — campaign controller, CLI (`./hg9`), root helper, and machine setup
 - `docs/`, `roles/`, `workflow/`, `bench/` — architecture/operations docs, agent role prompts, phase graph, seed backlogs, schemas, and benchmark suites
 - `sources/` — pinned source lockfile (`SOURCES.lock.json`), HELIOS reference docs, and source digests (the base `ruby-gfx900` fork is cloned on demand from GitHub rather than vendored)

@@ -1,7 +1,7 @@
 c2337e3a22ca29dc6803f21cccfa4d11ffa0ffb28db1b98670dfe486ba88a07c  ./.gitignore
 d2d43cf3e26b4ea9b956990f38ba4f6a6d6ce41b20905f11da58308e4d659983  ./AGENTS.md
 4629a3cab75a5ca033bf3368ecd6ebf990884cc220808190580ed81ac1a6570d  ./LICENSE
-5df099f5a2267eeb80b4087caeda8e36047f55ab07d18b57c041b6118aa63540  ./README.md
+30d7a772e9fa87133238140c2341c73f736fa470f6ed96fac7ca003b4953a40c  ./README.md
 c8a4c2201bd3c563be51ac0e28d89c096050c150b1d29686fc8f5060fa0d9a4d  ./antigravity_qwen4/PLAN.md
 b1e967680931bd12288036cdf594c47c8b909b487179a6b50ebdca874564d0e3  ./antigravity_qwen4/coding_suite.py
 1a2b922397f88db737bf5e4b433f31f8b3417cc2d5f2728718b910cd1a39b224  ./antigravity_qwen4/run_q4.py
@@ -22,6 +22,8 @@ fbd1c7e742a5168456796391ae656ecbbe095bca269d4124d29305b4a58dba5d  ./config.env
 738a79222ce705ceaeb8f036126534a790b65f83ad85b5238258a6e53a5ec74b  ./docs/orchestrator.md
 3c5dd02dc0daeaf4edf971aa00086bdc0dccb3f9afaca2e5fbef8742643a413f  ./docs/spec.md
 3fc29784e96e323d626f7957f748fe13dbcaf0cdbb3dfeb8b9c0047b1920da08  ./docs/workflow.md
+aecd7534edb8f3035c44120a134d2017059d17f4de10d6fb2b298933b4320546  ./engine/README.md
+1849d33e67f2de3eb24415587121b9fecab1f8ba896dfa753ab16cd19328c6e5  ./engine/cydonia-engine.bundle
 db30b1b452e2dabb97b6699ef3d9607af664f25536ff6b9092c9406cf1fce7b2  ./forge/__init__.py
 307299fda7b77d22c64cb51430ec75e5f59d78e9c948786afb3b2544fe45e4b7  ./forge/__main__.py
 f5e96538439f11bd6bfcb39774a10d621e5ed328de8fc9a362a7d50270bad4b2  ./forge/agent.py
@@ -1896,6 +1898,7 @@ ac2fb3294b6ab4040d87c210884fdee0f64ea065bce62f3c7a18adf26f5ef050  ./roles/orches
 72a3393c356c6add8b2b22b4005ced533e8dcf7f9b68d86d77e091b2627680b8  ./roles/scout.md
 4dabef4aabecbb9bfd6f780d465e99a3203c97a8d6022a7b9a666177792bba57  ./roles/synthesizer.md
 79cffb128e4ea394ba3584b5daabe55a360aec0b9fb9e93c89309deae5936321  ./roles/verifier.md
+8c7fd390fff36bde5343a755bd8fdc95169532db75910d66b26d3e0f44c9cf53  ./serve.sh
 58c7a8c11bb8bc6e3d9795ea587f971aa5ed171cffbd925b7c5e80b8f7f15815  ./sources/SOURCES.lock.json
 d1c447ec49727697de246ae6098bc2bd78b28bb9884c284efa36a0299d142429  ./sources/digests/discussion-2.md
 2643beaef229c48db7c9dce7fce3ac635cdd0098fb1d529d78899057e658fd7e  ./sources/digests/earlier-findings.md
