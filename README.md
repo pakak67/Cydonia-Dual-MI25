@@ -1,6 +1,6 @@
 # CYDONIA
 
-An unattended campaign that builds the fastest correct engine it can for **Qwen4-35B-A3B on two MI25 (gfx900)**. Every agent is DeepSeek Flash in DeepSeek Harness; this configuration also sends the `ALT_SHARE` fraction configured in `config.env` through OpenRouter, for more agent capacity. You start it once; the end is a running server and `REPORT.md`.
+An unattended campaign harness **and published dual-MI25 campaign archive** for building and tuning inference engines for **Qwen4-35B-A3B** and **Muse Glimmer 1.5 30B** on **two AMD MI25 (gfx900)** GPUs. Every campaign agent is DeepSeek Flash in DeepSeek Harness; `config.env` also sends the configured `ALT_SHARE` fraction through OpenRouter for additional agent capacity (set `ALT_SHARE=0` if you do not use OpenRouter).
 
 ```bash
 git clone https://github.com/pakak67/Cydonia-Dual-MI25.git cydonia && cd cydonia
@@ -8,6 +8,8 @@ git clone https://github.com/pakak67/Cydonia-Dual-MI25.git cydonia && cd cydonia
 ```
 
 (Or from a release archive: `tar xzf cydonia.tar.gz && cd cydonia && ./kickoff.sh`.)
+
+> **Archive vs. fresh campaign:** This repository includes the completed scouts (`research/`), expert reviews (`reviews/`), hardware/benchmark logs (`results/`), and rig-specific rewritten `docs/` from our dual-MI25 run. Running `./kickoff.sh` directly on this checkout reuses those committed `research/` and `reviews/` files (skipping scouts, verification, and reviews). To run a fresh campaign from scratch on a new machine, remove the committed `research/R*.json`, `research/verification.json`, `research/RESEARCH.md`, and `reviews/r*.json` / `reviews/adjudication.json` files first, and set `ALT_SHARE=0` in `config.env` if you only have a DeepSeek API key.
 
 Needed: your sudo password once, a DeepSeek API key with balance (found by itself where dsh keeps it), about 130 GB of free disk (93 GB if the model files are already there). `./kickoff.sh --check` tests the machine and starts nothing.
 
@@ -42,8 +44,10 @@ They run with full shell access as your user, without asking. Root is limited to
 ## Tests
 
 ```bash
-python3 tests/test_units.py      # seconds
-python3 tests/run_sim.py         # a whole campaign with a pretend machine, engine and model, about 5 minutes
+python3 tests/test_units.py              # controller unit tests (seconds)
+python3 recovery/test_recovery.py        # recovery harness tests (seconds)
+python3 antigravity_qwen4/test_run_q4.py # Qwen4 candidate runner tests (seconds)
+python3 tests/run_sim.py                 # full campaign simulation with mock machine/engine (~5 minutes)
 ```
 
 The simulation runs the shipped controller and injects failures: a broken build, changed text, a crash, a merge conflict, a hung agent, API errors, heat (also in the finished server), the HALT latch of `mi25-watchdog`, a change that loses accuracy behind the gates, and `kill -9` of the controller at random moments. It needs no GPU, and none of its numbers mean anything.

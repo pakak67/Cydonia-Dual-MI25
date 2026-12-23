@@ -5,6 +5,7 @@ ancestry, config, boot, AER, watchdog, link, timeout, and hg9 lease invariant.
 """
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -87,15 +88,26 @@ def expected_env(name):
     return {**F0_ENV, **CANDIDATES[name]["extra_env"]}
 
 
+def sha256_file(path):
+    h = hashlib.sha256()
+    with Path(path).open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 def verify_manifest(binary_tree, manifest):
-    sp.run(
-        ["sha256sum", "-c", "-"],
-        input=manifest.strip() + "\n",
-        text=True,
-        cwd=binary_tree,
-        check=True,
-        stdout=sp.DEVNULL,
-    )
+    tree = Path(binary_tree)
+    lines = [line.strip() for line in manifest.splitlines() if line.strip()]
+    require(bool(lines), "empty sha256 manifest")
+    for line in lines:
+        parts = line.split(None, 1)
+        require(len(parts) == 2, f"malformed sha256 manifest line: {line}")
+        expected, rel = parts[0], parts[1].lstrip("*")
+        target = tree / rel
+        require(target.is_file(), f"missing manifest file: {rel}")
+        actual = sha256_file(target)
+        require(actual == expected, f"sha256 mismatch for {rel}: got {actual} want {expected}")
 
 
 def arm_candidate(name, wt_root=WT, result_root=RESULT):

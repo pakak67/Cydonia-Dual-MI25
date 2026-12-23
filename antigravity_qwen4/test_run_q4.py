@@ -38,7 +38,10 @@ class TestRunQ4(unittest.TestCase):
         short = _git(p2p, "rev-parse", "--short", "HEAD")
         (p2p / "build/bin").mkdir(parents=True)
         (p2p / "build/bin/g9-server").write_text("elf")
-        sha = sp.check_output(["sha256sum", "hg9/config.json", "build/bin/g9-server"], cwd=p2p, text=True)
+        sha = "".join(
+            f"{run_q4.sha256_file(p2p / rel)}  {rel}\n"
+            for rel in ("hg9/config.json", "build/bin/g9-server")
+        )
         bdir = res_root / f"build-p2p-{short}"
         bdir.mkdir()
         (bdir / "commit").write_text(f0_commit + "\n")
@@ -107,13 +110,13 @@ class TestRunQ4(unittest.TestCase):
             wt_root, res_root, f0_commit, p2p, _ = self._init_fake_repo(Path(tmp))
             (p2p / "build/bin/g9-server").write_text("tampered")
             with patch.object(run_q4, "F0_COMMIT", f0_commit):
-                with self.assertRaises(sp.CalledProcessError):
+                with self.assertRaisesRegex(RuntimeError, "sha256 mismatch"):
                     run_q4.arm_candidate("hc4", wt_root=wt_root, result_root=res_root)
 
     def test_rejects_missing_prereq_and_stale_boot(self):
         with tempfile.TemporaryDirectory() as tmp:
             wt_root, res_root, f0_commit, _, _ = self._init_fake_repo(Path(tmp))
-            with patch.object(run_q4, "F0_COMMIT", f0_commit):
+            with patch.object(run_q4, "F0_COMMIT", f0_commit), patch.object(run_q4.supervised, "boot_id", return_value="current-boot-id"):
                 with self.assertRaisesRegex(RuntimeError, "missing pass"):
                     run_q4.require_prereq("s01", "hc4", "boundary", None, wt_root=wt_root, result_root=res_root)
                 f0b = res_root / "s01-f0-boundary"
